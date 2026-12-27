@@ -13,7 +13,9 @@ _OTHER = (r"(?:[Nn]ghị\s+định|[Tt]hông\s+tư(?:\s+liên\s+tịch)?|[Nn]gh�
           r"|[Cc]hỉ\s+thị|[Cc]ông\s+văn|[Vv]ăn\s+bản\s+hợp\s+nhất)")
 _ANY = rf"(?:{_LAW}|[Bb]ộ\s+luật|luật|pháp\s+lệnh|{_OTHER}|Hiến\s+pháp)"
 KIND_RE = re.compile(rf"(?<!\w)(?<![Pp]háp ){_ANY}(?!\w)")
-_NUM = r"(\d+\s*/\s*(?:\d{4}\s*/\s*)?[A-ZĐ][A-ZĐ0-9]*(?:-[A-ZĐ0-9]+)*)(?![\w/-])"
+# A PDF may break a number after a hyphen ("NĐ- CP"): what follows must then be a whole upper-case agency code.
+_SPLIT = r"(?:[ \t\xa0]+|[ \t\xa0]*\n[ \t\xa0]*)(?=[A-ZĐ]{2}[A-ZĐ0-9]*(?!\w))"
+_NUM = rf"(\d+\s*/\s*(?:\d{{4}}\s*/\s*)?[A-ZĐ][A-ZĐ0-9]*(?:-(?:{_SPLIT})?[A-ZĐ0-9]+(?!\w))*)(?![\w/]|-\w)"
 _DIRECT = re.compile(rf"\s*(?:số\s*:?\s*)?{_NUM}")
 # A law's name may stand between the kind and "số": no other kind, no word that starts a clause, no sentence break.
 _NOT_NAME = rf"(?:(?:tại|theo|được|là|này|đó|của|thì|khi|phải|do|số|quy\s+định|hướng\s+dẫn)(?!\w)|{_LAW}|{_OTHER})"

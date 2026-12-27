@@ -138,6 +138,37 @@ class HardPlaces(unittest.TestCase):
         self.assertEqual(run("Sửa đổi như sau:\n“Điều 5. Tên mới\n1. Nội dung.”", genre="amending"), [])
         self.assertEqual(targets("Quy định tại\nĐiều 5 Nghị định này."), [(OWN, "d5")])
 
+    def test_number_broken_after_a_hyphen(self):
+        for number in ("145/2020/NĐ- CP", "145/2020/NĐ-\nCP", "145/2020/NĐ-[^1] CP"):
+            self.assertEqual(targets(f"Theo khoản 7 Điều 11 Nghị định số {number}."), [(OTHER, "d11k7")], number)
+        head = "Căn cứ Bộ luật Lao động số 45/2019/ QH14;\n"
+        self.assertEqual(targets("Theo Điều 3 Bộ luật Lao động.", head=head), [("45_2019_QH14", "d3")])
+
+    def test_words_after_a_number_are_not_part_of_it(self):
+        for tail in (" - Bộ Nội vụ", "- Bộ Nội vụ", " - UBND tỉnh", "- Đề án", "\nBộ Nội vụ"):
+            got = run(f"Theo Nghị định số 145/2020/NĐ-CP{tail}.")
+            self.assertEqual([(r["van_ban"], r["doc_id"]) for r in got], [("Nghị định số 145/2020/NĐ-CP", OTHER)], tail)
+
+    def test_the_document_naming_itself_is_not_a_citation(self):
+        for body in ("Kèm theo Nghị định số 09/2030/NĐ-CP.", "Nghị định số 09/2030/NĐ- CP quy định."):
+            self.assertEqual(run(body), [], body)
+        head = "Luật Mẫu số 09/2030/NĐ-CP;\n"
+        self.assertEqual(run("Theo Luật Mẫu.", head=head), [])
+        self.assertEqual(targets("Theo Điều 99 của Luật này."), [(OWN, None)])
+        self.assertEqual(targets("Theo Điều 5 Nghị định số 09/2030/NĐ-CP."), [(OWN, "d5")])
+        self.assertEqual(targets("Theo Nghị định số 145/2020/NĐ-CP."), [(OTHER, None)])
+
+    def test_article_labels_of_a_form(self):
+        for label in ("Điều 1: Ông, bà", "Điều 1. Ông, bà", "Điều 2: …", "Điều 3. ......"):
+            text = f"{HEAD}Điều 1. A\nNội dung.\nPHỤ LỤC I\nMẪU\nQUYẾT ĐỊNH\n{label}\n"
+            got = cross_refs(text, 0, len(text), doc_id=OWN, nodes=parse_document(text).nodes, known_doc_ids=KNOWN)
+            self.assertEqual(got, [], label)
+
+    def test_a_wrapped_line_is_still_a_citation(self):
+        self.assertEqual(targets("Theo quy định tại\nĐiều 5 của Luật này."), [(OWN, "d5")])
+        self.assertEqual(targets("Theo quy định tại\nĐiều 5: trường hợp khác."), [(None, None)])
+        self.assertEqual(targets("Theo quy định tại\nĐiều 5.\nNgười lao động được nghỉ."), [(None, None)])
+
     def test_other_ways_to_write_a_range(self):
         for body in ("các điều từ 5 đến 8", "từ Điều 5 đến hết Điều 8", "Điều 5 đến hết Điều 8"):
             self.assertEqual(targets(f"Theo {body} Nghị định này."), [(OWN, None)], body)
