@@ -12,6 +12,7 @@ from collections.abc import Collection, Iterable, Mapping
 from intake.b4_amend import amendment_items
 from intake.b4_check import Inputs
 from intake.b4_dates import date_failure, preamble_date, source_valid_from
+from intake.b4_headings import renamed_targets
 from intake.b4_items import WARN, item
 from intake.b4_lead import lead_names
 from intake.b4_merge import walk
@@ -197,6 +198,12 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
     """
     context, items = _Context(inputs, merged_meta, manifest), []
     relations = _unique(_read(lines, context, items, by_person), items)
+    if context.is_vbhn:  # a change of a Chương or Mục name only leaves the Điều under it in force
+        renamed = renamed_targets(inputs.text, inputs.structure)
+        for row in relations:
+            if (row["type"] in _CHANGES and row["target_doc_id"] == context.original
+                    and (row["source_doc_id"], row["target_locator"]) in renamed):
+                row["partial"] = True
     for row in relations:
         key = line_key(row)
         items.append(item("agent_value", key, "Quan hệ do agent trích, người duyệt cần xem", severity=WARN,
