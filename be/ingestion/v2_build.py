@@ -23,6 +23,7 @@ from intake.schemas import validate
 from intake.structure.common import ARTICLE_RE, split_lines
 
 from .v2_chunker import chunk_document
+from .v2_contract_types import tag as tag_contract_types
 from .v2_manifest import BlockedLine, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
@@ -96,6 +97,9 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             out.warnings += [{**warning, "doc_id": doc_id} for warning in warnings]
     out.warnings += dated_warnings
     # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
+    # Must stay before deduplication, which hands the tags of a dropped chunk to the one that is kept (FR-007).
+    out.warnings += tag_contract_types([e for e, _ in entries if e.meta["doc_id"] in built], known,
+                                       manifest.contract_requirements)
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
     return out
@@ -139,7 +143,7 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
             warnings.append({"code": "consolidated_dates_not_applied",
                              "detail": "không có quan hệ sửa đổi nào từ " + ", ".join(missing)
                                        + ": phần đã gộp vẫn mang ngày của cả văn bản"})
-    return Entry(meta, result.chunks, result.nodes), warnings
+    return Entry(meta, result.chunks, result.nodes, doc.text), warnings
 
 
 def _check_appendix_id(meta: dict, known: Collection[str]) -> None:

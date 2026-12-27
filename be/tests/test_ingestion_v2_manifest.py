@@ -22,6 +22,7 @@ class ManifestTests(unittest.TestCase):
     def load(self, documents, relations=(), **options):
         fm.write_jsonl(self.folder / "manifest.jsonl", documents, **options)
         fm.write_jsonl(self.folder / "relations.jsonl", list(relations), **options)
+        (self.folder / "contract_requirements.json").write_text("[]", encoding="utf-8")
         return load_manifest(self.folder)
 
     def test_fixtures_are_valid(self):
@@ -136,6 +137,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_missing_relations_is_a_warning(self):
         fm.write_jsonl(self.folder / "manifest.jsonl", [fm.document_meta()])
+        (self.folder / "contract_requirements.json").write_text("[]", encoding="utf-8")
         result = load_manifest(self.folder)
         self.assertEqual((len(result.documents), result.relations), (1, []))
         self.assertEqual(len(result.warnings), 1)

@@ -25,6 +25,7 @@ class Entry:
     meta: dict
     chunks: list[dict]
     nodes: list[dict]
+    text: str = ""  # the whole source text; offsets of `chunks` and `nodes` point into it
 
 
 def target_of(relation: dict) -> tuple[str, str | None]:
