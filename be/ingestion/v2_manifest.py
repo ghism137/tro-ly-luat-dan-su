@@ -5,7 +5,9 @@
 `manifest.jsonl` and `relations.jsonl` are checked line by line against the schemas of spec 001. A line that cannot
 be trusted is listed in `blocked` with the reason and never reaches `documents` or `relations` (constitution V).
 Besides the schema: no repeated JSON key, every date exists, `valid_to` is not before `valid_from`.
-`contract_requirements.json` is not read here (T038).
+`contract_requirements.json` (spec 002 T038) is one JSON array: a row that fails its schema, repeats a key or repeats
+another row is listed in `blocked` (`line` = position in the array, from 1); a file that is not such an array is listed
+once and gives no row. Without the file there is only a warning.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from intake.schemas import validate
 
 _MANIFEST = "manifest.jsonl"
 _RELATIONS = "relations.jsonl"
+_REQUIREMENTS = "contract_requirements.json"
 _DATE_KEYS = {"issued_date", "valid_from", "valid_to", "status_checked_at", "checked_at", "retrieved_at",
               "effective_from", "ngay", "ngay_ap_dung", "ngay_cong_bo", "ngay_thong_qua"}
 _READABLE = ("source_doc_id", "target_doc_id")  # kept on a blocked relation line
@@ -44,12 +47,13 @@ class Manifest:
     relations: list[dict] = field(default_factory=list)
     blocked: list[BlockedLine] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    contract_requirements: list[dict] = field(default_factory=list)
 
 
 def load_manifest(folder: Path | None = None) -> Manifest:
     """Documents and relations of `folder` (default `docs_dir()`), in file order.
 
-    Raises `FileNotFoundError` without `manifest.jsonl`; a missing `relations.jsonl` is only a warning.
+    Raises `FileNotFoundError` without `manifest.jsonl`; the other two files may be missing, with a warning.
     """
     folder = Path(folder) if folder is not None else docs_dir()
     result = Manifest()
@@ -63,6 +67,10 @@ def load_manifest(folder: Path | None = None) -> Manifest:
         result.relations = _read(folder / _RELATIONS, "relation.schema.json", "relation_id", result.blocked)
     else:
         result.warnings.append(f"{_RELATIONS} not found in {folder}: no relations loaded")
+    if (folder / _REQUIREMENTS).is_file():
+        result.contract_requirements = _read_requirements(folder / _REQUIREMENTS, result.blocked)
+    else:
+        result.warnings.append(f"{_REQUIREMENTS} not found in {folder}: no contract_types added")
     return result
 
 
@@ -100,6 +108,43 @@ def _read(path: Path, schema_name: str, key: str, blocked: list[BlockedLine]) ->
             if key == "relation_id" and isinstance(record, dict):
                 known |= {name: record[name] for name in _READABLE if isinstance(record.get(name), str)}
             blocked.append(BlockedLine(path.name, number, "; ".join(errors), **known))
+        else:
+            records.append(record)
+    return records
+
+
+def _read_requirements(path: Path, blocked: list[BlockedLine]) -> list[dict]:
+    """Valid rows of the contract requirements; the others, or the whole file, are appended to `blocked`."""
+    repeated: list[str] = []
+    bad: dict[int, list[str]] = {}  # id of a parsed object -> its repeated keys
+
+    def parse(pairs: list[tuple[str, object]]) -> dict:
+        start = len(repeated)
+        record = _object(pairs, repeated)
+        if repeated[start:]:
+            bad[id(record)] = repeated[start:]
+        return record
+
+    try:
+        rows = json.loads(path.read_bytes().removeprefix(codecs.BOM_UTF8).decode("utf-8"), object_pairs_hook=parse)
+    except (ValueError, RecursionError) as error:  # not UTF-8 is a ValueError too
+        line = getattr(error, "lineno", 1)
+        reason = "not UTF-8" if isinstance(error, UnicodeDecodeError) else f"invalid JSON: {error}"
+        blocked.append(BlockedLine(path.name, line, f"{reason}; không dùng cả file"))
+        return []
+    if not isinstance(rows, list):
+        blocked.append(BlockedLine(path.name, 1, "phải là một mảng JSON; không dùng cả file"))
+        return []
+    records: list[dict] = []
+    for number, record in enumerate(rows, start=1):
+        errors = validate("contract-requirements.schema.json", [record])
+        errors += [f"khóa JSON lặp: {name if len(name) <= 40 else '<khóa dài>'}" for name in bad.get(id(record), [])]
+        if not errors and record in records:
+            errors = ["dòng lặp lại một dòng trước"]
+        if errors:
+            doc_id = record.get("doc_id") if isinstance(record, dict) else None
+            blocked.append(BlockedLine(path.name, number, "; ".join(errors),
+                                       doc_id=doc_id if isinstance(doc_id, str) else None))
         else:
             records.append(record)
     return records

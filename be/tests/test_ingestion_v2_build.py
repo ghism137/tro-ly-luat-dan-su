@@ -61,6 +61,7 @@ class BuildCase(unittest.TestCase):
     def manifest(self, *records, relations=()):
         fm.write_jsonl(self.folder / "manifest.jsonl", list(records))
         fm.write_jsonl(self.folder / "relations.jsonl", list(relations))
+        (self.folder / "contract_requirements.json").write_text("[]", encoding="utf-8")
 
     def build(self, *records, **options):
         self.manifest(*records, **options)

@@ -220,6 +220,7 @@ class ConsoleTests(BuildCase):
         fm.write_jsonl(self.folder / "manifest.jsonl",
                        [self.add(), "", fm.document_meta("05_2099_ND-CP", doc_type="bieu_mau", parent_doc_id=_MAIN),
                         "", "hỏng"])
+        (self.folder / "contract_requirements.json").write_text("[]", encoding="utf-8")
         code, log = self.run_main()
         self.assertEqual(code, 1)
         for text in ("CHẶN manifest.jsonl dòng 5", "BỎ QUA 05_2099_ND-CP", "CẢNH BÁO manifest: 1",
