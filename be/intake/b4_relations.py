@@ -7,7 +7,7 @@ Pure: every input is a record already read. A line that fails never reaches `rel
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_amend import amendment_items
 from intake.b4_check import Inputs
@@ -44,7 +44,7 @@ class _Context:
         self.files = Files(name, inputs.text, pages, flagged, notes)
 
 
-def _key(row: Mapping) -> str:
+def line_key(row: Mapping) -> str:
     def end(side: str) -> str:
         return f"{row.get(side + '_doc_id')}#{row.get(side + '_locator') or ''}"
 
@@ -72,8 +72,10 @@ def _source_meta(source: str, context: _Context) -> Mapping:
     return found[0] if len(found) == 1 else {}
 
 
-def _failure(row: Mapping, context: _Context) -> tuple[str, str] | None:
-    failure = check_value("relation", None, row["provenance"], context.files, method="agent")
+def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str] | None:
+    # A line a reviewer wrote may also say the quote was read from the file, not proposed by an agent.
+    method = "file_text" if by_person and row["provenance"].get("method") == "file_text" else "agent"
+    failure = check_value("relation", None, row["provenance"], context.files, method=method)
     if failure:
         return failure
     other, why = _other_side(row, context)
@@ -97,7 +99,8 @@ def _failure(row: Mapping, context: _Context) -> tuple[str, str] | None:
     return ("value_mismatch", why) if why else None
 
 
-def _read(lines: Iterable[str], context: _Context, items: list[dict]) -> list[tuple[int, dict]]:
+def _read(lines: Iterable[str], context: _Context, items: list[dict],
+          by_person: Collection[int]) -> list[tuple[int, dict]]:
     """`(line number, relation with relation_id)` of the lines that pass every check."""
     out = []
     for number, line in enumerate(lines, 1):
@@ -113,9 +116,9 @@ def _read(lines: Iterable[str], context: _Context, items: list[dict]) -> list[tu
             continue
         errors = validate("proposed-relation.schema.json", row)
         if errors:
-            items.append(item("schema", _key(row), f"{where}: " + "; ".join(errors), kind="relation"))
+            items.append(item("schema", line_key(row), f"{where}: " + "; ".join(errors), kind="relation"))
             continue
-        failure = _failure(row, context)
+        failure = _failure(row, context, number in by_person)
         if failure is None:
             row["relation_id"] = relation_id(row["type"], row["source_doc_id"], row["source_locator"],
                                              row["target_doc_id"], row["target_locator"])
@@ -125,7 +128,7 @@ def _read(lines: Iterable[str], context: _Context, items: list[dict]) -> list[tu
             failure = ("schema", "; ".join(errors)) if errors else None
         if failure:
             proof = row["provenance"]
-            items.append(item(failure[0], _key(row), f"{where}: {failure[1]}", kind="relation",
+            items.append(item(failure[0], line_key(row), f"{where}: {failure[1]}", kind="relation",
                               value=row["effective_from"], method=proof["method"],
                               evidence=proof.get("evidence"), evidence_file=proof.get("evidence_file")))
             continue
@@ -144,10 +147,10 @@ def _unique(rows: list[tuple[int, dict]], items: list[dict]) -> list[dict]:
         if len(group) > 1:
             lines = ", ".join(str(number) for number, _ in group)
             if len({row["effective_from"] for _, row in group}) > 1:
-                items.append(item("value_mismatch", _key(first), f"Dòng {lines} trùng quan hệ nhưng khác ngày",
+                items.append(item("value_mismatch", line_key(first), f"Dòng {lines} trùng quan hệ nhưng khác ngày",
                                   kind="relation"))
                 continue
-            items.append(item("agent_conflict", _key(first), f"Dòng {lines} trùng quan hệ, chỉ giữ một",
+            items.append(item("agent_conflict", line_key(first), f"Dòng {lines} trùng quan hệ, chỉ giữ một",
                               severity=WARN, kind="relation"))
             if any(row.get("partial") for _, row in group):
                 first["partial"] = True
@@ -156,16 +159,16 @@ def _unique(rows: list[tuple[int, dict]], items: list[dict]) -> list[dict]:
 
 
 def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mapping,
-                    manifest: Iterable[Mapping] = ()) -> tuple[list[dict], list[dict]]:
+                    manifest: Iterable[Mapping] = (), by_person: Collection[int] = ()) -> tuple[list[dict], list[dict]]:
     """`(queue entries, relations that passed)`.
 
     `lines`: `proposed.relations.jsonl`; `merged_meta`: from `check_fields`; `manifest`: rows of `manifest.jsonl`,
-    the approved meta of source documents other than this one.
+    the approved meta of source documents other than this one. `by_person`: numbers (from 1) of a reviewer's lines.
     """
     context, items = _Context(inputs, merged_meta, manifest), []
-    relations = _unique(_read(lines, context, items), items)
+    relations = _unique(_read(lines, context, items, by_person), items)
     for row in relations:
-        key = _key(row)
+        key = line_key(row)
         items.append(item("agent_value", key, "Quan hệ do agent trích, người duyệt cần xem", severity=WARN,
                           kind="relation"))
         if row["type"] == "amends" and row["target_locator"] is None:
