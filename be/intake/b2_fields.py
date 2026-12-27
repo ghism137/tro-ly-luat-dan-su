@@ -16,6 +16,7 @@ from intake.b4_values import Files, check_value
 from intake.evidence import read_date
 from intake.structure.appendix import _ISSUERS, _SPELLING
 from intake.structure.common import Line, split_lines
+from intake.structure.tail import _OFFICE
 
 _CERTIFIED = "XÁC THỰC VĂN BẢN HỢP NHẤT"
 _BEFORE_CERTIFIED = 6  # the date and number of a certification may stand just above its title
@@ -23,6 +24,11 @@ _NUMBER = re.compile(r"\d+[a-z]?(?:/\d{4})?/[^\W\d_](?:[\w-]*\w)?")
 _BROKEN = re.compile(r"[-/](?![-_])|\s+[-/]\s*(?![-_\s])")  # the number goes on after the match
 _RULE = re.compile(r"[-–—_*=]{2,}|\*")
 _NOISE = re.compile(r"CÔNG BÁO|PHẦN VĂN BẢN|^[\W\d_]*$")
+_NUMBER_WORD = re.compile(r"(?<!\w)[Ss]ố\s*:")
+_OFFICE_AFTER = re.compile(rf"(?:(?:KT|TM|TL|TUQ|Q)\.|(?:{_OFFICE})(?!\w))")
+# A digitally signed PDF keeps the number or the day out of its text layer.
+_BLANK_NUMBER = re.compile(r"\s*/[\w/-]+")
+_BLANK_DATE = re.compile(r",\s*ngày[\s._…]*(?:tháng|\d{1,2}\s+tháng[\s._…]*năm)")
 
 
 def extract_fields(text: str, excluded: list[dict], doc_type: str, file_name: str) -> tuple[dict, list[dict]]:
@@ -44,29 +50,40 @@ def extract_fields(text: str, excluded: list[dict], doc_type: str, file_name: st
 
     consolidated = doc_type == "vbhn"
     certified = _certified(lines, excluded) if consolidated else []
-    numbers, broken = [], False
-    for area in (head, certified):
-        found, bad = _numbers(_plain(text, area))
+    numbers, broken, blank = [], False, False
+    for area in (_plain(text, head), _certified_area(certified)):
+        found, bad = _numbers(area)
         numbers += [(v, q) for v, q in found if not consolidated or "/VBHN-" in v]
         broken = broken or bad
+        blank = blank or any((empty := _BLANK_NUMBER.match(area, lead.end()))
+                             and (not consolidated or "/VBHN" in empty[0]) for lead in NUMBER_LEAD.finditer(area))
     if broken:
         issues.append({"code": "number_unreadable", "detail": "official_number: số hiệu bị ngắt hoặc tách rời"})
     elif len({v for v, _ in numbers}) > 1:
         issues.append({"code": "field_ambiguous", "detail": "official_number: nhiều số hiệu khác nhau"})
     elif numbers:
         keep("official_number", *numbers[0])
+    elif blank:
+        issues.append({"code": "field_blank_in_text", "detail": "official_number: file để trống số hiệu"})
 
     # A consolidated text is dated and issued by its certification; the head counts only with the VBHN number on it.
     own_head = not consolidated or any("/VBHN-" in v for v, _ in _numbers(_plain(text, head))[0])
-    dates = [found for area in ((head if own_head else []), certified) for found in _dates(area)]
+    dated = (head if own_head else [], certified)
+    dates = [found for area in dated for found in _dates(area)] + _certification_dates(certified)
     if len({v for v, _ in dates}) > 1:
         issues.append({"code": "field_ambiguous", "detail": "issued_date: nhiều ngày khác nhau"})
     elif dates:
         keep("issued_date", *dates[0])
+    elif any(_BLANK_DATE.search(_plain(text, area)) for area in dated):
+        issues.append({"code": "field_blank_in_text", "detail": "issued_date: file để trống ngày hoặc tháng"})
 
-    issuer = (_issuer(text, certified) or _certifier(certified)) if certified else _issuer(text, head if own_head else [])
-    if issuer:
-        keep("issuer", *issuer)
+    # The certification may name no agency: the letterhead that carries the VBHN number then does.
+    top = _issuer(text, head) if own_head else None
+    certifier = (_issuer(text, certified) or _certifier(certified)) if certified else None
+    if top and certifier and _spelled(top[0]) != _spelled(certifier[0]):
+        issues.append({"code": "field_ambiguous", "detail": "issuer: phần đầu và khối xác thực nêu hai cơ quan"})
+    elif certifier or top:
+        keep("issuer", *(certifier or top))
 
     signed = [line for line in lines if any(r["reason"] in ("noi_nhan", "chu_ky")
               and r["char_start"] <= line.start < r["char_end"] for r in excluded)]
@@ -92,6 +109,19 @@ def _certified(lines: list[Line], excluded: list[dict]) -> list[Line]:
 
 def _plain(text: str, lines: list[Line]) -> str:
     return MARKS.sub("", text[lines[0].start:lines[-1].end]) if lines else ""
+
+
+def _certified_area(lines: list[Line]) -> str:
+    """The certification block, one cell per line. A table cell joins its paragraphs, so "Số:" that follows the agency
+    name in capitals starts a line of its own."""
+    out = []
+    for segment in (s for line in lines for s in _segments(line)):
+        word = _NUMBER_WORD.search(segment)
+        if word and not any(c.islower() for c in segment[:word.start()]):
+            out.append(segment[:word.start()])
+            segment = segment[word.start():]
+        out.append(segment)
+    return "\n".join(out)
 
 
 def _numbers(area: str) -> tuple[list[tuple[str, str]], bool]:
@@ -122,10 +152,29 @@ def _dates(lines: list[Line]) -> list[tuple[str, str]]:
             number = _NUMBER.match(segment, lead.end())
             if number:
                 segment = segment[number.end():]
-        match = DATE.fullmatch(re.sub(r"^[\s\-–—_*]+|[\s\-–—_*.]+$", "", segment))
-        if match and match[1][0].isupper() and len(match[1].split()) <= 5 and (date := read_date(match[0])):
-            out.append((date.isoformat(), match[0]))
+        for pattern in (NATION, MOTTO, _RULE):  # one cell may hold the national title above the date
+            segment = pattern.sub("\n", segment)
+        match = DATE.fullmatch(segment.strip(" \n\t-–—_*."))
+        if match and (date := _place_date(match)):
+            out.append(date)
     return out
+
+
+def _certification_dates(lines: list[Line]) -> list[tuple[str, str]]:
+    """The date between the certification title and the office of the signer, all joined in one cell."""
+    out = []
+    for segment in (s for line in lines for s in _segments(line)):
+        _, title, after = segment.partition(_CERTIFIED)
+        after = after.lstrip(" \t-–—_*.")
+        match = DATE.match(after) if title else None
+        if match and _OFFICE_AFTER.match(after[match.end():].lstrip(" \t-–—_*.")) and (date := _place_date(match)):
+            out.append(date)
+    return out
+
+
+def _place_date(match: re.Match[str]) -> tuple[str, str] | None:
+    date = read_date(match[0]) if match[1][0].isupper() and len(match[1].split()) <= 5 else None
+    return (date.isoformat(), match[0]) if date else None
 
 
 def _spelled(name: str) -> str:
@@ -168,7 +217,7 @@ def _certifier(lines: list[Line]) -> tuple[str, str] | None:
     at = next(i for i in range(len(lines) - 1, -1, -1) if _CERTIFIED in lines[i].text)
     for line in reversed(lines[:at + 1]):
         for segment in _segments(line):
-            name = _RULE.split(NUMBER_LEAD.split(segment)[0])[0].strip()
+            name = _RULE.split(_NUMBER_WORD.split(segment)[0])[0].strip()
             if name and not any(c.islower() for c in name) and _spelled(name) in _ISSUERS:
                 return name, name
     return None

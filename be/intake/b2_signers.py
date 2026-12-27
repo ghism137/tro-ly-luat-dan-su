@@ -45,23 +45,35 @@ def _name_at_end(segment: str) -> str | None:
     return None
 
 
+def _cells(line: Line):
+    """`(start, end, text)` of each cell of a table row, else of the whole line: a row may hold a long recipient list
+    beside the signature, too long to quote."""
+    if not line.text.startswith("|"):
+        yield line.start, line.end, line.text
+        return
+    for match in re.finditer(r"[^|]+", line.text):
+        cell = match[0].strip()
+        if cell:
+            start = line.start + match.start() + match[0].index(cell)
+            yield start, start + len(cell), cell
+
+
 def read_signers(text: str, lines: list[Line]) -> tuple[list[str], str] | None:
     """`(names, quote)` from the lines of the recipients and signature block, or `None`."""
-    marked = None  # offset of the first line with a mark of office
+    marked = None  # offset of the first line or cell with a mark of office
     names: list[str] = []
     spans: list[tuple[int, int]] = []
     for line in lines:
-        cells = line.text.strip("|").split("|") if line.text.startswith("|") else [line.text]
-        for cell in cells:
+        for start, end, cell in _cells(line):
             cell = " ".join(_MARKS.sub("", cell).split()).rstrip(" .;")
             if "Nơi nhận" in cell or cell.startswith(("-", "+", "•", "–")):
                 continue
             if marked is None and _MARKED.search(cell):
-                marked = line.start
+                marked = start
             name = _name_at_end(cell) if marked is not None else None
             if name and name not in names:
                 names.append(name)
-                spans.append((line.start, line.end))
+                spans.append((start, end))
     if not names:
         return None
     end = spans[-1][1]
