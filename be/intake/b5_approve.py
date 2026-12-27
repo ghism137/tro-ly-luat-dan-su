@@ -171,7 +171,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     catalogs = read_catalogs(root, undo.get("catalog", {}))
     lost = {r["target_doc_id"] for r in [*mine, *removed] if r["relation_id"] not in new_relations}
     statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
-                                 today=day, override=override)
+                                 today=day, override=override, own_by_person=merged.status_by_person)
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)
     mine_row = next(c for p, c in catalogs if p == catalog_path and c["id"] == catalog_id)
     if (change := own_change(after[doc_id][0], mine_row, status_as_of(day, override))) is not None:
