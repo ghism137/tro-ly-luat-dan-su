@@ -24,17 +24,22 @@ Failure = tuple[str, str] | None
 
 @dataclass(frozen=True)
 class Files:
-    """The files a quote may name: the document (`text.md` under its file name) and the saved source pages."""
+    """The files a quote may name: the document (`text.md` under its file name) and the saved source pages.
+
+    `notes`: the footnotes of the document, which B2 keeps apart from `text.md`. They are part of the same file.
+    """
 
     text_name: str
     text: str
     pages: Mapping[str, SourcePage] = field(default_factory=dict)
     link_flagged: bool = False
+    notes: tuple[str, ...] = ()
 
-    def source_of(self, name: str | None) -> str | None:
+    def holds(self, name: str | None, quote: str) -> bool:
+        """The quote stands in the named file: whole in `text.md` or whole in one footnote, never across two."""
         if name == self.text_name:
-            return self.text
-        return self.pages[name].text if name in self.pages else None
+            return any(contains_quote(part, quote) for part in (self.text, *self.notes))
+        return name in self.pages and contains_quote(self.pages[name].text, quote)
 
 
 def has_outer_space(value: object) -> bool:
@@ -109,8 +114,7 @@ def check_value(name: str, value: object, provenance: Mapping | None, files: Fil
     if link is not None and not is_allowed_source(link, link_flagged=files.link_flagged):
         return "schema", "source_url trong provenance không thuộc nguồn chính thống"
     quote, proof_file = provenance["evidence"], provenance["evidence_file"]
-    source = files.source_of(proof_file)
-    if source is None or not contains_quote(source, quote):
+    if not files.holds(proof_file, quote):
         return "evidence_not_found", "Câu trích không có trong file được nêu"
     if not _matches(name, value, quote, proof_file, files):
         return "value_mismatch", "Giá trị không đọc ra được từ câu trích"

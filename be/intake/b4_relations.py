@@ -40,9 +40,8 @@ class _Context:
         url = inputs.catalog_row.get("source_url")
         pages = {name: read_snapshot(html, site_of(url) or "") for name, html in inputs.snapshots.items()}
         flagged, name = has_link_flag(inputs.catalog_row), inputs.intake["file_name"]
-        # The document is `text.md` plus its footnotes, which B2 keeps apart; a quote stands in one of them.
-        texts = [inputs.text, *(f["text"] for f in inputs.structure["footnotes"])]
-        self.files = [Files(name, text, pages, flagged) for text in texts]
+        notes = tuple(f["text"] for f in inputs.structure["footnotes"])
+        self.files = Files(name, inputs.text, pages, flagged, notes)
 
 
 def _key(row: Mapping) -> str:
@@ -50,15 +49,6 @@ def _key(row: Mapping) -> str:
         return f"{row.get(side + '_doc_id')}#{row.get(side + '_locator') or ''}"
 
     return f"{row.get('type')}|{end('source')}|{end('target')}"
-
-
-def _proof_failure(row: Mapping, context: _Context) -> tuple[str, str] | None:
-    failure = None
-    for files in context.files:
-        failure = check_value("relation", None, row["provenance"], files, method="agent")
-        if failure is None or failure[0] != "evidence_not_found":
-            break
-    return failure
 
 
 def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
@@ -83,7 +73,7 @@ def _source_meta(source: str, context: _Context) -> Mapping:
 
 
 def _failure(row: Mapping, context: _Context) -> tuple[str, str] | None:
-    failure = _proof_failure(row, context)
+    failure = check_value("relation", None, row["provenance"], context.files, method="agent")
     if failure:
         return failure
     other, why = _other_side(row, context)
