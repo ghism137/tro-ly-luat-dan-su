@@ -3,6 +3,7 @@
 One line per paragraph, in body order; tables become Markdown tables; automatic numbering is written out.
 Footnotes are marked `[^n]` in the text and returned apart, both real Word footnotes (numbered in order of first
 reference) and typed ones: a `[n] ...` block closing the document, each `n` referenced inside an earlier line.
+A note number typed by hand in superscript beside a mark is removed on proof (`intake.docx_note_numbers`).
 
 Content that text cannot carry is counted, never guessed: `formula_not_read:n` (a formula with fractions, indices,
 roots...; a formula of plain runs is read), `object_not_read:n` (embedded equation or sheet). Pictures, charts and
@@ -18,15 +19,14 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-from intake.docx_numbering import W, Numbering, val
+from intake.docx_note_numbers import PrintedNumbers
+from intake.docx_numbering import SKIP, W, Numbering, val
 from intake.textdoc import TextDoc, normalize_text
 
-_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 # What a formula of plain text may hold besides property elements (`...Pr`).
 _FLAT_MATH = {_M + "oMath", _M + "r", _M + "t", W + "t", W + "ins", W + "bookmarkStart", W + "bookmarkEnd", W + "proofErr"}
 _PICTURES = {"blip", "imagedata", "chart", "relIds"}  # picture, VML picture, chart, SmartArt
-_SKIP = {W + "pPr", W + "rPr", W + "del", W + "moveFrom", _MC + "Fallback"}
 _IMAGE = "\ufdd0"  # stands for a picture while places are looked up; a noncharacter, never in a document
 _CHARS = {W + "tab": "\t", W + "br": "\n", W + "cr": "\n", W + "noBreakHyphen": "-"}
 
@@ -44,7 +44,7 @@ class _Reader:
         out = []
         for child in element:
             tag = child.tag
-            if tag in _SKIP:
+            if tag in SKIP:
                 continue
             if tag in (W + "t", _M + "t"):
                 out.append(child.text or "")
@@ -88,7 +88,7 @@ class _Reader:
                 lines.extend(["", *self.table(child), ""])
             elif child.tag in (_M + "oMathPara", _M + "oMath"):  # a formula standing outside any paragraph
                 lines.append(self.inline([child]))
-            elif child.tag not in _SKIP:
+            elif child.tag not in SKIP:
                 lines.extend(self.blocks(child))
         return lines
 
@@ -114,7 +114,7 @@ class _Reader:
 def _is_flat(element: ET.Element) -> bool:
     """A formula made of plain runs only, so that its text read in order is what the reader sees."""
     return element.tag in _FLAT_MATH and all(
-        _is_flat(child) for child in element if child.tag not in _SKIP and not child.tag.endswith("Pr"))
+        _is_flat(child) for child in element if child.tag not in SKIP and not child.tag.endswith("Pr"))
 
 
 def _children(element: ET.Element, name: str):
@@ -206,8 +206,20 @@ def read_docx(path_or_bytes: str | Path | bytes) -> TextDoc:
             )
     except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
         raise ValueError(f"không đọc được docx: {type(exc).__name__}: {exc}") from exc
-    reader = _Reader(Numbering(numbering, styles))
     body = document.find(W + "body")
+    printed = PrintedNumbers(body, notes, styles)
+    printed.apply()
+    doc = _assemble(body, numbering, styles, notes)
+    if any(f"[^{n}]" not in doc.text for n in printed.typed):  # the "[n]" proved to be no footnote: keep the text
+        printed.undo()
+        doc = _assemble(body, numbering, styles, notes)
+    doc.warnings += printed.warnings()
+    return doc
+
+
+def _assemble(body: ET.Element | None, numbering: ET.Element | None, styles: ET.Element | None,
+              notes: ET.Element | None) -> TextDoc:
+    reader = _Reader(Numbering(numbering, styles))
     text = normalize_text("\n".join(reader.blocks(body) if body is not None else []))
     images = []
     if reader.images:  # read again with the pictures marked, so that `text` never depends on them
