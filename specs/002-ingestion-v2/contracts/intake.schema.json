@@ -111,6 +111,15 @@
         }
       }
     },
+    "tied_files": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      },
+      "description": "inbox_name của các file chữ ngang hạng, khác nội dung (data-model §12), file được chọn đứng đầu; B4 báo duplicate_document mức block. Không có thì bỏ trường"
+    },
     "file_name": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+$"
