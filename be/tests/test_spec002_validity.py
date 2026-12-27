@@ -214,7 +214,6 @@ class ExceptionTests(Kho):
             for locator in ("d2", "d2k2", "d2k3", "d3", "d2k1pb"):
                 self.check(exceptions=((locator, when),))
 
-    @unittest.expectedFailure  # FR-031: the lead-in of Khoản 1 is merged into the chunk of point a and takes its date
     def test_lead_in_does_not_take_the_date_of_the_first_point(self):
         records, _ = self.make(exceptions=(("d2k1pa", "2099-01-15"),))
         chunks = [c for c in self.build(*records).chunks if c["doc_id"] == BASE]

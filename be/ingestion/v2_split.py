@@ -5,7 +5,8 @@
     B  clauses joined by meaning (research R17); needs `embed`
 
 All three keep the same promises: only an article longer than `max_chars` is cut, a clause that fits is never cut,
-`boundaries` (units with their own effective date, FR-031) always start a new piece, same input gives same output.
+`boundaries` (units with their own effective date, FR-031) always start a new piece, so does the text after each of
+the `cuts` (an introduction with another date than what it introduces), same input gives same output.
 """
 
 from __future__ import annotations
@@ -84,11 +85,12 @@ def unit_spans(node: dict) -> list[tuple[dict, int, int]]:
     return [(k, a, b) for k, a, b in zip(kids, starts, [*starts[1:], node["char_end"]])]
 
 
-def split_article(text: str, article: dict, opts: Options, boundaries: frozenset[str] = frozenset()) -> list[Piece]:
+def split_article(text: str, article: dict, opts: Options, boundaries: frozenset[str] = frozenset(),
+                  cuts: frozenset[int] = frozenset()) -> list[Piece]:
     out: list[Piece] = []
-    for a, b in _zones(article, boundaries):
+    for a, b in _zones(article, boundaries, cuts):
         out += [Piece(a, b)] if length(text, a, b) <= opts.max_chars else _split_unit(text, article, a, b, opts)
-    return _join_leads(text, article, _trimmed(text, out), opts)
+    return _join_leads(text, article, _trimmed(text, out), opts, cuts)
 
 
 def split_appendix(text: str, node: dict, opts: Options) -> list[Piece]:
@@ -112,8 +114,8 @@ def _cut(text: str, a: int, b: int, opts: Options) -> list[Piece]:
     return cut_text(text, a, b, opts.max_chars, opts.floor, opts.solid)
 
 
-def _zones(article: dict, boundaries: frozenset[str]) -> list[Span]:
-    cuts = set()
+def _zones(article: dict, boundaries: frozenset[str], leads: frozenset[int]) -> list[Span]:
+    cuts = set(leads)
     for clause, s, e in unit_spans(article):
         points = [(p, x, y) for p, x, y in unit_spans(clause) if p["locator"] in boundaries]
         if clause["locator"] in boundaries or points:
@@ -248,7 +250,7 @@ def _merge(text: str, spans: list[Span], opts: Options) -> list[Span]:
     return out
 
 
-def _join_leads(text: str, article: dict, pieces: list[Piece], opts: Options) -> list[Piece]:
+def _join_leads(text: str, article: dict, pieces: list[Piece], opts: Options, cuts: frozenset[int]) -> list[Piece]:
     """A title, or a short lead ending with ":", is no chunk of its own (FR-005): it goes with what it introduces. A
     whole clause or point is never taken for a lead."""
     units = [k for clause in article.get("children") or [] for k in (clause, *(clause.get("children") or []))]
@@ -263,7 +265,8 @@ def _join_leads(text: str, article: dict, pieces: list[Piece], opts: Options) ->
         title = (p.start == article["char_start"] and "\n" not in raw
                  and bool(article.get("title") or len(raw) <= len(article["label"]) + 1))
         lead = raw.endswith(":") and p.end - p.start < opts.floor and not any(p.start <= a and b <= p.end for a, b in units)
-        if (title or lead) and i + 1 < len(pieces):
+        dated = i + 1 < len(pieces) and any(p.end <= c <= pieces[i + 1].start for c in cuts)  # another date follows
+        if (title or lead) and i + 1 < len(pieces) and not dated:
             start = p.start
         else:
             out.append(p)

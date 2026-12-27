@@ -58,17 +58,20 @@ def chunk_text(text: str, *, doc_id: str, max_chars: int = 2000, min_chars: int 
 
 def chunk_document(text: str, *, meta: dict, opts: Options, genre: str = "standard",
                    footnotes: list[dict] | None = None, images: list[int] | None = None,
-                   appendix_of: Collection[str] | None = None, amended: Collection[str | None] = ()) -> ChunkResult:
+                   appendix_of: Collection[str] | None = None, amended: Collection[str | None] = (),
+                   cuts: frozenset[int] = frozenset()) -> ChunkResult:
     """`meta`: doc_id, valid_from, valid_to, groups, domain, text_source, effective_exceptions, accepted_issues.
     `footnotes`, `images`: as in `TextDoc`. `appendix_of`: see `parse_document`. `amended`: positions that approved
-    relations act on. A document with blocking parse errors that no person explained gives no chunk (FR-008)."""
+    relations act on. `cuts`: ends of introductions that have another date than what follows (`v2_validity`).
+    A document with blocking parse errors that no person explained gives no chunk (FR-008)."""
     accepted = [a for a in meta.get("accepted_issues") or () if a["code"] != UNUSABLE]  # not an error of this text
     parsed = parse_document(text, genre, images=images or (), appendix_of=appendix_of, accepted=accepted)
     if parsed.errors:
         return ChunkResult([], [{"code": "blocked", "detail": e["detail"], "cause": e["code"]} for e in parsed.errors])
     exceptions = [loc for e in meta.get("effective_exceptions") or [] for loc in e["locators"]]
     forced = boundaries(parsed.nodes, exceptions, amended)
-    result = build_chunks(text, parsed, doc_id=meta["doc_id"], opts=opts, boundaries=forced, footnotes=footnotes)
+    result = build_chunks(text, parsed, doc_id=meta["doc_id"], opts=opts, boundaries=forced, footnotes=footnotes,
+                          cuts=cuts)
     for chunk in result.chunks:
         chunk.update({key: meta.get(key) for key in _META})
     result.warnings += parsed.issues
@@ -77,12 +80,13 @@ def chunk_document(text: str, *, meta: dict, opts: Options, genre: str = "standa
 
 
 def build_chunks(text: str, parsed: Parsed, *, doc_id: str, opts: Options,
-                 boundaries: frozenset[str] = frozenset(), footnotes: list[dict] | None = None) -> ChunkResult:
+                 boundaries: frozenset[str] = frozenset(), footnotes: list[dict] | None = None,
+                 cuts: frozenset[int] = frozenset()) -> ChunkResult:
     out = ChunkResult([])
     notes = {f["marker"]: f["text"] for f in footnotes or []}
     for node in parsed.nodes:
         if node["level"] == "dieu":
-            pieces = [(p, *locate(node, p)) for p in split_article(text, node, opts, boundaries)]
+            pieces = [(p, *locate(node, p)) for p in split_article(text, node, opts, boundaries, cuts)]
         elif node["level"] == "phu-luc":
             found = split_appendix(text, node, opts)
             pieces = [(p, node["locator"], len(found) > 1, None) for p in found]
