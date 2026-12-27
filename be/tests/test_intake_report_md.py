@@ -1,10 +1,14 @@
 import copy
+import datetime as dt
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from intake import report_md
+from intake.b4_values import Files
+from intake.b5_fields import EDITABLE, check_override
+from intake.b5_review import ApproveError
 from intake.report_md import ReportError, render_report, write_report_md
 from intake.schemas import load_schemas
 
@@ -42,6 +46,46 @@ def _section(text, start):
     return body.split("\n## ", 1)[0]
 
 
+class GuidanceTests(unittest.TestCase):
+    def test_unknown_targets_are_one_line_each_with_every_key(self):
+        keys = [f"amends|09_2099_ND-CP#d{n}|12_2090_QH20#d{n}" for n in range(1, 4)]
+        keys.append("guides|09_2099_ND-CP#|31_2096_QH21#")
+        items = [_item("unknown_target", "warn", key) for key in keys]
+        text = render_report(_report(items))
+        self.assertIn("(mã `unknown_target`, 4 mục)", text)
+        lines = [x for x in _section(text, "Cảnh báo").split("\n") if x.startswith("- ")]
+        self.assertEqual([x.split(";")[0] for x in lines],
+                         ["- `12_2090_QH20`: 3 quan hệ", "- `31_2096_QH21`: 1 quan hệ"])
+        for key in keys:
+            self.assertEqual(text.count(f"`{key}`"), 1)
+
+    def test_missing_field_guidance_asks_only_what_b5_takes(self):
+        """The link-check advice stands exactly on the fields whose `method=human` override B5 accepts."""
+        files = Files("vb.docx", "chữ", {})
+        proof = {"method": "human", "source_url": "https://vbpl.vn/x", "checked_at": "2099-01-01"}
+        fields = load_schemas()["document-meta.schema.json"]["required"]
+        for name in (*fields, "signers", "consolidates", "precedent"):
+            text = render_report(_report([_item("missing_required", key=name)]))
+            taken = name in EDITABLE
+            if taken:
+                try:
+                    check_override(name, {"value": "x", "provenance": proof}, files, today=dt.date(2099, 6, 1))
+                except ApproveError:
+                    taken = False
+            self.assertEqual("kèm địa chỉ trang đã xem" in text, taken, name)
+            self.assertEqual("Phải có câu trích" in text, name in EDITABLE and not taken, name)
+            self.assertEqual("Không điền được" in text, name not in EDITABLE, name)
+
+    def test_fields_with_different_advice_are_grouped_under_each(self):
+        items = [_item("missing_required", key=k) for k in ("issued_date", "valid_from", "official_number")]
+        block = _section(render_report(_report(items)), "Mục chặn")
+        self.assertEqual(block.count("Việc cần làm:"), 2)
+        quoted = block.split("Phải có câu trích")[1].split("Việc cần làm:")[0]
+        self.assertIn("`issued_date`", quoted)
+        self.assertIn("`official_number`", quoted)
+        self.assertNotIn("`valid_from`", quoted)
+
+
 class ReportMarkdownTests(unittest.TestCase):
     def test_first_line_counts_blocks_and_blocks_come_before_warnings(self):
         items = [_item("signer_missing", "warn", "signers"), _item("catalog_mismatch", key="official_number"),
@@ -64,7 +108,8 @@ class ReportMarkdownTests(unittest.TestCase):
     def test_every_schema_code_has_a_vietnamese_name_and_action(self):
         codes = load_schemas()["report.schema.json"]["properties"]["items"]["items"]["properties"]["code"]["enum"]
         self.assertEqual(sorted(report_md.CODES), sorted(codes))
-        text = render_report(_report([_item(code, key=code) for code in codes]))
+        text = render_report(_report([_item(code, key="valid_from" if code == "missing_required" else code)
+                                      for code in codes]))
         for code in codes:
             name, action = report_md.CODES[code]
             self.assertIn(f"### {name} (mã `{code}`, 1 mục)", text)

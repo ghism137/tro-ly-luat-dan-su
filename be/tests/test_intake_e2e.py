@@ -229,11 +229,7 @@ class ApproveTests(BatchCase):
         for wanted in ("con_hieu_luc", "het_hieu_luc_toan_bo", e.REPEAL):
             self.assertIn(wanted, line)
 
-    # FR-026, FR-027, scenario 6: B4 of the repealing text must re-conclude the repealed one and flag
-    # `status_conflict` with the old value, the new one and the quote. B4 only concludes its own document, and
-    # B5 changes the catalog without any `report.json` carrying the flag.
-    @unittest.expectedFailure
-    def test_repeal_is_flagged_in_a_b4_report(self):
+    def test_repeal_is_flagged_in_a_b4_report(self):  # scenario 6, FR-027
         self.b3()
         self.cli("b4", "--all")
         flags = [i for i in self.work(e.PDF, "report.json")["items"]

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from data_paths import data_root
+from intake.b4_affected import KEY_PREFIX, affected_items
 from intake.b4_check import build_report, check_fields
 from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
@@ -29,6 +30,7 @@ from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_
 from intake.catalog import update_row
 from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_json
 from intake.schemas import load_schemas
+from intake.status_affected import own_file_names, reached
 from intake.status_rules import record_status, status_as_of
 
 __all__ = ["ApproveError", "Approved", "approve"]
@@ -92,7 +94,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     same = journal is not None and all(journal.get(k) == v for k, v in keys.items())
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)
     if same and journal["done"]:
-        rows = [c for p, c in read_catalogs(root, {}) if p == catalog_path and c["id"] == catalog_id]
+        rows = [c for p, c in read_catalogs(root / "danh_muc", {}) if p == catalog_path and c["id"] == catalog_id]
         if rows and rows[0]["download_status"] == "da_duyet":
             return Approved(catalog_id, report["doc_id"], changed=False)
 
@@ -111,7 +113,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
     by = check_approver(by, row.get("assignee") or "")
     review = check_review(review_record, report, report_sha, catalog_id)
-    _check_seen(inputs, lines, manifest_rows, report)
+    _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
     doc_id = inputs.intake["doc_id"]
     manifest = read_keyed(store / "manifest.jsonl", "doc_id")
@@ -127,17 +129,27 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
         codes = {e["code"] for e in report["items"] if e["key"] == doc_id}
         if "duplicate_document" not in codes or not decision or decision["action"] != "accept":
             raise ApproveError("văn bản đã duyệt có file khác, cần accept mục duplicate_document để thay")
-    own_files = {name for source in (inputs.intake, old or {})
-                 for name in (source.get("file_name"), *source.get("source_snapshot", [])) if name}
+    own_files = own_file_names((inputs.intake, old))
     merged = merge_review(inputs, lines, manifest_rows, report, review, own_files, today=day)
     return _build(root, catalog_id, by, day, override, inputs, merged, manifest, relations, own_files, keys, undo,
                   pending)
 
 
-def _check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping) -> None:
-    """The reviewer saw every entry B4 gives today: a new one (a later run date, an edited report) needs B4 again."""
+def _check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping, store: Path,
+                cells: Mapping | None) -> None:
+    """The reviewer saw every entry B4 gives today: a new one (a later run date, an edited report) needs B4 again.
+
+    What the report says about other documents must still be exactly so: their status changes without a decision.
+    """
     check = check_fields(inputs)
     items, relations = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
+    items += affected_items(inputs, relations, manifest, store, store.parent / "danh_muc", undo=cells)
+
+    def others(entries: list) -> list[str]:
+        return sorted(json.dumps(e, sort_keys=True) for e in entries if e["key"].startswith(KEY_PREFIX))
+
+    if others(items) != others(report["items"]):
+        raise ApproveError("tình trạng văn bản bị tác động đã khác lúc chạy B4, chạy lại B4 rồi duyệt lại")
     now = build_report(inputs, relation_items=items, relations=relations, check=check)
 
     def keys(record: Mapping) -> set:
@@ -165,10 +177,9 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
 
     # Documents the relations of this one reach, before or after; a stopped run may have dropped some already.
     removed = [r for r in pending.get("relations", {}).values() if r]
-    targets = {r["target_doc_id"] for r in [*mine, *merged.relations, *removed]}
-    targets |= {key for key, (row, _) in after.items() if row.get("consolidates") in targets}
+    targets = reached({k: v[0] for k, v in after.items()}, [*mine, *merged.relations, *removed])
     affected = targets | (set() if merged.status_by_person else {doc_id})
-    catalogs = read_catalogs(root, undo.get("catalog", {}))
+    catalogs = read_catalogs(root / "danh_muc", undo.get("catalog", {}))
     lost = {r["target_doc_id"] for r in [*mine, *removed] if r["relation_id"] not in new_relations}
     statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
                                  today=day, override=override, own_by_person=merged.status_by_person)
