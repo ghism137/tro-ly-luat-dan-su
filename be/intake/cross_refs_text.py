@@ -13,6 +13,7 @@ _BLOCK = "\x01"  # a label that is not a citation; no pattern below crosses it
 _LEVEL = {"điểm": 1, "khoản": 2, "điều": 3}
 _MARKS = re.compile(MARK)
 _LABEL = re.compile(r"^[ \t\xa0]*([“\"]?(?:Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+[a-zđ]?\.(?=\s)|[a-zđ]\)))", re.M)
+_AFTER_HEAD = re.compile(r"[ \t\xa0]+(\S\.?)")  # what follows "Điều N." on its line
 _NODE_LABEL = re.compile(r"Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+[a-zđ]?\.|[a-zđ]\)")
 
 # "địa điểm", "thời điểm" are not points
@@ -46,12 +47,18 @@ def mask(text: str, nodes: list[dict]) -> str:
     clean = _MARKS.sub(lambda m: " " * len(m[0]), text)
     for m in _LABEL.finditer(clean):  # quoted units and appendix forms are not in the tree
         before = clean[max(0, m.start() - 200):m.start()].rstrip()
-        if not before or before[-1] in ".:;”\"" or m[1][0] in "“\"":
+        if not before or before[-1] in ".:;”\"" or m[1][0] in "“\"" or _heads_article(clean, m):
             spans.append(m.span(1))
     chars = list(clean)
     for start, end in spans:
         chars[start:end] = _BLOCK * (end - start)
     return "".join(chars)
+
+
+def _heads_article(text: str, label: re.Match[str]) -> bool:
+    """"Điều 1: Ông, bà …" in a form is a label whatever the line above ends with."""
+    after = _AFTER_HEAD.match(text, label.end())
+    return label[1].startswith("Điều") and bool(after) and (after[1][0].isupper() or after[1][0] == "…" or after[1] == "..")
 
 
 def _read_atom(text: str, pos: int, link: str) -> tuple[list[Atom], int] | None:

@@ -1,0 +1,138 @@
+"""Merge the B2 and B3 values that pass their check; a value that fails never reaches `merged_meta`."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+from intake.b4_items import WARN, item, proof_extra
+from intake.b4_values import Files, check_value, has_outer_space
+from intake.evidence import contains_quote, read_effective_date
+from intake.schemas import validate
+
+_B2_FIELDS = ("official_number", "issued_date", "issuer", "signers")
+# Proposed values that are compared with code's own value and never merged from B3.
+_COMPARED = ("doc_type", "is_consolidated", "status")
+_HOLDING_SECTIONS = ("al-khai-quat", "al-noi-dung")
+
+
+@dataclass
+class Merge:
+    meta: dict = field(default_factory=dict)
+    provenance: dict = field(default_factory=dict)
+    items: list[dict] = field(default_factory=list)
+
+
+def walk(nodes: Iterable[Mapping]):
+    for node in nodes:
+        yield node
+        yield from walk(node.get("children", ()))
+
+
+def _reject(out: Merge, key: str, value: object, proof: Mapping | None, failure: tuple[str, str]) -> None:
+    out.items.append(item(failure[0], key, failure[1], **proof_extra(value, proof)))
+
+
+def _agent_value(out: Merge, key: str, value: object, proof: Mapping) -> None:
+    out.items.append(item("agent_value", key, "Giá trị do agent trích, người duyệt cần xem", severity=WARN,
+                          **proof_extra(value, proof)))
+
+
+def merge_b2(out: Merge, fields: Mapping, files: Files) -> None:
+    for name in _B2_FIELDS:
+        entry = fields.get(name)
+        if not entry or entry["value"] is None:
+            continue
+        value, proof = entry["value"], entry.get("provenance")
+        failure = check_value(name, value, proof, files, method="file_text")
+        if failure is None and proof["evidence_file"] != files.text_name:
+            failure = "evidence_not_found", "B2 chỉ được trích từ file văn bản"
+        if failure:
+            _reject(out, name, value, proof, failure)
+        else:
+            out.meta[name], out.provenance[name] = value, dict(proof)
+
+
+def merge_b3(out: Merge, proposed: Mapping, files: Files, nodes: list[dict], doc_type: str) -> None:
+    """Fields B2 already proved are kept; `proposed` has passed `proposed-meta.schema.json`."""
+    for name, entry in sorted(proposed["fields"].items()):
+        value, proof = entry["value"], entry.get("provenance")
+        if name == "effective_exceptions":
+            _exceptions(out, value, files, nodes)
+        elif name == "yeu_to_quyet_dinh":
+            _holdings(out, value, files, nodes, doc_type)
+        elif value is None:
+            continue
+        else:
+            failure = check_value(name, value, proof, files, method="agent")
+            if not failure and name == "is_consolidated" and value is not (doc_type == "vbhn"):
+                failure = "value_mismatch", "is_consolidated trái với doc_type của B1"
+            if failure:
+                _reject(out, name, value, proof, failure)
+            if name == "doc_type" and value != doc_type:
+                out.items.append(item("doc_type_mismatch", name, f"B1 suy ra {doc_type}, giữ giá trị của B1",
+                                      severity=WARN, **proof_extra(value, proof)))
+            if not failure and name not in _COMPARED and name not in out.meta:
+                out.meta[name], out.provenance[name] = value, dict(proof)
+                _agent_value(out, name, value, proof)
+    for conflict in proposed["conflicts"]:
+        out.items.append(item("agent_conflict", conflict["field"], conflict["detail"], severity=WARN))
+
+
+def _exceptions(out: Merge, entries: list, files: Files, nodes: list[dict]) -> None:
+    locators = {node["locator"] for node in walk(nodes)}
+    kept = []
+    for i, entry in enumerate(entries or []):
+        key, proof, day = f"effective_exceptions[{i}]", entry["provenance"], entry["valid_from"]
+        # The value checked against the quote is the date; the locators are checked against the tree.
+        failure = check_value("", day, proof, files, method="agent")
+        if not failure and has_outer_space(entry["locators"]):
+            failure = "schema", "Locator có khoảng trắng ở đầu, cuối"
+        if not failure:
+            read = read_effective_date(proof["evidence"])
+            missing = [loc for loc in entry["locators"] if loc not in locators]
+            if read is None or read.isoformat() != day:
+                failure = "value_mismatch", "Ngày không đọc ra được từ câu trích"
+            elif missing:
+                failure = "value_mismatch", "Văn bản không có vị trí: " + ", ".join(missing)
+        if failure:
+            _reject(out, key, entry, proof, failure)
+        else:
+            kept.append(entry)
+            _agent_value(out, key, entry, proof)
+    if kept:
+        out.meta["effective_exceptions"] = kept
+
+
+def _holdings(out: Merge, entries: list, files: Files, nodes: list[dict], doc_type: str) -> None:
+    """`yeu_to_quyet_dinh` of an án lệ: each quote stands in "Khái quát" or "Nội dung án lệ" (data-model §10)."""
+    if not entries:
+        return
+    if doc_type != "an_le":
+        out.items.append(item("schema", "yeu_to_quyet_dinh", "Chỉ án lệ mới có yếu tố quyết định"))
+        return
+    sections = [files.text[n["char_start"]:n["char_end"]] for n in walk(nodes) if n["locator"] in _HOLDING_SECTIONS]
+    kept = []
+    for i, entry in enumerate(entries):
+        key, quote = f"yeu_to_quyet_dinh[{i}]", entry["evidence"]
+        proof = {"method": "agent", "evidence": quote, "evidence_file": files.text_name}
+        if has_outer_space(entry["yeu_to"]):
+            _reject(out, key, entry, proof, ("schema", "Giá trị có khoảng trắng ở đầu, cuối"))
+        elif not any(contains_quote(section, quote) for section in sections):
+            _reject(out, key, entry, proof, ("evidence_not_found", "Câu trích không có trong mục Khái quát, Nội dung án lệ"))
+        else:
+            kept.append(entry)
+            _agent_value(out, key, entry, proof)
+    if kept:
+        out.meta["precedent"] = {"yeu_to_quyet_dinh": kept}
+
+
+def usable_proposal(out: Merge, proposed: Mapping | None) -> Mapping | None:
+    """`proposed` when it passes its schema; else queue the errors and use none of it."""
+    if proposed is None:
+        return None
+    errors = validate("proposed-meta.schema.json", proposed)
+    for error in errors:
+        path, _, rule = error.partition(": ")
+        out.items.append(item("schema", path, f"proposed.meta.json: {rule}"))
+    return None if errors else proposed
