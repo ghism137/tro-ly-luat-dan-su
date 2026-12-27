@@ -139,7 +139,8 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
     thì là cả văn bản. Khoản đó là ranh giới bắt buộc (data-model §6), không nằm chung chunk với Khoản không bị sửa. Quan hệ nhắm vào một
     điểm thì cả Khoản nhận ngày, không cắt Khoản ra theo điểm; Khoản dài bị chia thì mọi mảnh nhận cùng ngày.
   - **VBHN đã gộp quan hệ** (`consolidates` là văn bản đích, `consolidated_through` có văn bản nguồn): `valid_from = effective_from`.
-  - **Văn bản đích, và VBHN chưa gộp quan hệ**:
+  - **Văn bản đích, và VBHN chưa gộp quan hệ**. "Kho có VBHN đã gộp" nghĩa là VBHN đó **đã ra chunk** trong lần chạy này; VBHN mới có trong manifest
+    mà bị chặn (scan, lỗi cấu trúc, trái ngày hiệu lực) thì tính như chưa có, vì chữ mới không có trong file chunk (chủ dự án duyệt 2026-12-27):
     - kho có VBHN đã gộp: `valid_to = effective_from − 1 ngày`, vì chữ mới đã có đủ trong VBHN đó;
     - kho chưa có, quan hệ `repeals`, `replaces`, `amends` nhắm trọn Khoản, Điều hoặc văn bản, không có `partial`: `valid_to = effective_from − 1 ngày`;
     - kho chưa có, quan hệ `supplements`, quan hệ có `partial = true`, hoặc quan hệ chỉ nhắm vào một điểm: không đặt `valid_to`, vì phần còn lại của Khoản vẫn áp dụng.
