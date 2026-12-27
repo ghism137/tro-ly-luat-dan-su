@@ -13,12 +13,13 @@ from intake.b4_amend import amendment_items
 from intake.b4_check import Inputs
 from intake.b4_dates import date_failure, source_valid_from
 from intake.b4_items import WARN, item
+from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
 from intake.b4_values import Files, _quoted_doc_ids, check_value
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
-from intake.evidence import contains_number, normalize
+from intake.evidence import contains_number, contains_quote, normalize
 from intake.html_text import read_snapshot
 from intake.ids import relation_id
 from intake.legal_sources import has_link_flag, site_of
@@ -43,6 +44,7 @@ class _Context:
         flagged, name = has_link_flag(inputs.catalog_row), inputs.intake["file_name"]
         notes = tuple(f["text"] for f in inputs.structure["footnotes"])
         self.files = Files(name, inputs.text, pages, flagged, notes)
+        self.nodes = inputs.structure["nodes"]
 
 
 def line_key(row: Mapping) -> str:
@@ -66,6 +68,21 @@ def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
     return None, "Quan hệ không gắn với văn bản đang xét (hoặc chưa kiểm được consolidates)"
 
 
+def _names(text: str, doc_id: str, context: _Context) -> bool:
+    number = context.numbers.get(doc_id)
+    return bool(number and contains_number(text, number)) or doc_id in _quoted_doc_ids(text)
+
+
+def _lead_proves(row: Mapping, other: str, context: _Context) -> bool:
+    """FR-016 (a): a quote of `text.md` of the document under review, read under its titles and lead-ins."""
+    proof = row["provenance"]
+    if (row["source_doc_id"] != context.doc_id or proof["evidence_file"] != context.files.text_name
+            or not contains_quote(context.files.text, proof["evidence"])):
+        return False
+    return lead_names(proof["evidence"], row["source_locator"], context.files.text, context.nodes,
+                      lambda text: _names(text, other, context))
+
+
 def _source_meta(source: str, context: _Context) -> Mapping:
     if source == context.doc_id:
         return context.meta
@@ -83,8 +100,7 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
     if other is None:
         return "value_mismatch", why
     quote = row["provenance"]["evidence"]
-    number = context.numbers.get(other)
-    if not (number and contains_number(quote, number)) and other not in _quoted_doc_ids(quote):
+    if not _names(quote, other, context) and not _lead_proves(row, other, context):
         return "value_mismatch", f"Câu trích không chứa số hiệu của {other}"
     target, locator = row["target_doc_id"], row["target_locator"]
     if locator and target in (context.doc_id, context.original) and locator not in context.tree:
