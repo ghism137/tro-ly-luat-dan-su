@@ -12,7 +12,7 @@
 
 Schema chỉ kiểm được hình dạng. Các luật sau **phải** do bộ kiểm tra bằng code làm (spec FR):
 - FR-004: `file_sha256` tính lại khớp file, không trùng hash/doc_id.
-- FR-015: `provenance.evidence` có trong `evidence_file` (NFC, gộp khoảng trắng) và khớp giá trị. Giá trị do người duyệt kiểm theo link (`method = human` có `source_url`, `checked_at`) không có câu trích: chỉ dùng cho `status`, `valid_from` (gồm `precedent.ngay_ap_dung`), `valid_to`, và phải có quyết định của người duyệt.
+- FR-015: `provenance.evidence` có trong `evidence_file` (NFC, gộp khoảng trắng) và khớp giá trị. Giá trị do người duyệt kiểm theo link (`method = human` có `source_url`, `checked_at`) không có câu trích: chỉ dùng cho `status`, `valid_from` (gồm `precedent.ngay_ap_dung`), `valid_to`, và cho `official_number`, `issued_date` khi file để trống trường đó (FR-014; số hiệu phải trùng danh mục), và phải có quyết định của người duyệt.
 - FR-017: trường quan hệ cấp văn bản sinh từ `relations.jsonl`, không lệch.
 - FR-018: `het_hieu_luc_mot_phan` có quan hệ `repeals`/`replaces`/`amends` nhắm vào vị trí cụ thể; thiếu thì cảnh báo, không chặn.
 - FR-029: `chua_xac_dinh` không cần `provenance.status`; các giá trị `status` khác bắt buộc có (schema kiểm).
