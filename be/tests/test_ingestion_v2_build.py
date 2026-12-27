@@ -35,6 +35,7 @@ def docx(*lines):
 
 class BuildCase(unittest.TestCase):
     def setUp(self):
+        fm.keep_repeats(self)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -46,9 +47,9 @@ class BuildCase(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def add(self, doc_id=_MAIN, data=None, **changes):
+    def add(self, doc_id=_MAIN, data=None, stamp=True, **changes):
         """Write the source file and return its manifest record."""
-        data = docx(*_LINES) if data is None else data
+        data = fm.own_bytes(docx(*_LINES) if data is None else data, doc_id if stamp else "")
         meta = fm.document_meta(doc_id, **{"file_sha256": hashlib.sha256(data).hexdigest(), **changes})
         home = self.folder / meta["domain"] / meta["doc_type"]
         home.mkdir(parents=True, exist_ok=True)

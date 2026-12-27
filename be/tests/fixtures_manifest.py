@@ -6,8 +6,13 @@
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from pathlib import Path
+from unittest import mock
+
+from ingestion.v2_dedupe import DedupeResult
 
 
 def _quote(text: str, file_name: str) -> dict:
@@ -49,6 +54,26 @@ def document_meta(doc_id: str = "01_2099_ND-CP", **changes) -> dict:
         },
     }
     return meta | changes
+
+
+def own_bytes(data: bytes, doc_id: str) -> bytes:
+    """A docx with the same content but bytes of its own, so that two records are not one file (FR-007)."""
+    if not zipfile.is_zipfile(io.BytesIO(data)):
+        return data
+    buffer = io.BytesIO(data)
+    with zipfile.ZipFile(buffer, "a") as archive:
+        archive.comment = doc_id.encode()
+    return buffer.getvalue()
+
+
+def keep_repeats(case) -> None:
+    """Switch chunk deduplication off for a test about something else (its documents share made-up text), unless the
+    test case sets `real_dedupe`."""
+    if getattr(case, "real_dedupe", False):
+        return
+    patch = mock.patch("ingestion.v2_build.dedupe", lambda chunks, metas: DedupeResult(chunks))
+    patch.start()
+    case.addCleanup(patch.stop)
 
 
 def relation(relation_id: str = "0123456789abcdef", **changes) -> dict:
