@@ -179,7 +179,8 @@ def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: s
     """Conclude `status` again for `affected` (research R19). Changes `rows` in place; no conclusion changes nothing.
 
     `dropped`: targets that lose a relation; without a conclusion their old status stays, so a person is told.
-    `own_by_person`: the reviewer has just confirmed the status of `own`, so nobody is asked to look at it again.
+    Without a conclusion `own` keeps the status this approval has just settled, so it is not listed; evidence that
+    disagrees is, unless the reviewer decided the status (`own_by_person`).
     """
     out, mark = Statuses(), status_as_of(today, override)
     for doc_id in sorted(affected):
@@ -204,7 +205,8 @@ def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: s
 
         result = combine_pages(conclude, pages, current)
         if result.status is None:
-            if (hits or doc_id in dropped) and not (own_by_person and doc_id == own):
+            settled = doc_id == own and (own_by_person or not result.conflict)
+            if (hits or doc_id in dropped) and not settled:
                 out.unconcluded.append(f"{doc_id}: {result.reason}")
             continue
         if row and (result.status != row["status"]
