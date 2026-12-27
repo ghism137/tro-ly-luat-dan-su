@@ -8,6 +8,7 @@ from unittest import mock
 from ingestion.v2_dedupe import dedupe, duplicate_files
 from intake import catalog, evidence, jsonio
 from intake.html_text import read_snapshot
+from intake.locators import overlaps
 
 
 class Folder(unittest.TestCase):
@@ -111,10 +112,25 @@ class HtmlTests(unittest.TestCase):
                          ("Còn hiệu lực", "01/07/2099", None, "https://example.invalid/a"))
         self.assertNotIn("Hết hiệu lực", page.text)
 
+    def test_saved_from_comment_inside_the_page_is_page_content(self):
+        page = read_snapshot("<html><body><p>x</p><!-- saved from url=(0005)https://a.invalid/ --></body>", "vbpl")
+        self.assertIsNone(page.saved_from_url)
+
     def test_conflicting_or_odd_values_are_not_guessed(self):
         self.assertIsNone(read_snapshot(PAGE % "<p>Ngày có hiệu lực: 02/07/2099</p>", "vbpl").valid_from)
         self.assertIsNone(read_snapshot("<p>Ngày có hiệu lực: đang cập nhật</p>", "vbpl").valid_from)
         self.assertIsNone(read_snapshot("<p>Ngày hết hiệu lực:</p><p>Ngày ký: 01/01/2099</p>", "vbpl").valid_to)
+
+
+class LocatorTests(unittest.TestCase):
+    def test_overlap_of_positions(self):
+        """R14 and the cases listed in T025."""
+        for a, b, expected in (("d36k2", "d36k2", True), ("d36", "d36k2", True), ("d36k2-k4", "d36k3-k5", True),
+                               ("d36k2-k4", "d36k2a", True), ("d36k2~3", "d36k2", True), ("d3", "d36", False),
+                               ("d36k2", "d36k3", False), ("d36k2-k4", "d36k4a", False), ("d5k1pd", "d5k1pdd", False),
+                               ("d5k1pa-pe", "d5k1pdd", True)):
+            with self.subTest(a=a, b=b):
+                self.assertEqual((overlaps(a, b), overlaps(b, a)), (expected, expected))
 
 
 def chunk(doc, n=1, start="2099-01-01", end=None, text="h", **more):

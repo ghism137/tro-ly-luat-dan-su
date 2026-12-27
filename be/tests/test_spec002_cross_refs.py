@@ -134,6 +134,17 @@ class WordingTests(Case):
     def test_upper_case_article(self):
         self.expect([("Theo ĐIỀU 7 Nghị định này.", [(OWN, "d7")])])
 
+    def test_the_document_naming_itself_is_not_a_citation(self):
+        self.expect([("Ban hành kèm theo Nghị định số 99/2099/NĐ-CP.", [])])
+
+    def test_number_broken_after_a_hyphen(self):
+        self.expect([("Theo Điều 5 Nghị định số 145/2099/NĐ- CP.", [(A, "d5")]),
+                     ("Theo Nghị định số 145/2099/NĐ-\nCP.", [(A, None)])])
+
+    def test_article_heading_of_a_form_is_not_a_citation(self):
+        self.expect([("Mẫu hợp đồng gồm các bên\nĐiều 1: Ông, bà giả lập", []),
+                     ("Mẫu hợp đồng gồm các bên\nĐiều 2. …", [])])
+
     def test_external_document_then_this_document(self):
         self.expect([("Theo Điều 5 Nghị định số 145/2099/NĐ-CP và Điều 7 Nghị định này.", [(A, "d5"), (OWN, "d7")])])
 
