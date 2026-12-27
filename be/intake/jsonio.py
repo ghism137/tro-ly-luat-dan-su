@@ -44,12 +44,22 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
 
 
 def write_json(path: Path, value: object) -> None:
-    write_bytes_atomic(path, (_encode(value, indent=2) + "\n").encode("utf-8"))
+    write_bytes_atomic(path, encode_json(value))
+
+
+def encode_line(row: object) -> str:
+    """One JSONL line, without the line end."""
+    return _encode(row).translate(_LINE_BREAKS)
+
+
+def encode_json(value: object) -> bytes:
+    """The bytes `write_json` writes."""
+    return (_encode(value, indent=2) + "\n").encode("utf-8")
 
 
 def write_jsonl(path: Path, rows: Iterable[object]) -> None:
     """One line per row, in the order given: sorting by key is up to the caller."""
-    text = "".join(_encode(row).translate(_LINE_BREAKS) + "\n" for row in rows)
+    text = "".join(encode_line(row) + "\n" for row in rows)
     write_bytes_atomic(path, text.encode("utf-8"))
 
 

@@ -69,7 +69,7 @@ def _from_catalog(out: Merge, row: Mapping[str, str], doc_type: str) -> None:
         out.meta["groups"] = groups
 
 
-def _catalog_checks(out: Merge, inputs: Inputs) -> None:
+def catalog_checks(out: Merge, inputs: Inputs) -> None:
     row, doc_id = inputs.catalog_row, inputs.intake["doc_id"]
     number, expected = out.meta.get("official_number"), row.get("official_number") or ""
     plain = str.maketrans("Đđ", "Dd")
@@ -110,6 +110,11 @@ def _conclude(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage], catal
             page=pages.get(name), page_file=name,
         )
 
+    return combine_pages(conclude, pages, catalog_status)
+
+
+def combine_pages(conclude, pages: Mapping[str, SourcePage], catalog_status: str) -> StatusResult:
+    """One conclusion from `conclude(page name)` over every saved page; pages that disagree give none."""
     results = [conclude(name) for name in sorted(pages)] or [conclude()]
     clashes = [r for r in results if r.conflict]
     reached = [r for r in results if r.status is not None]
@@ -121,7 +126,7 @@ def _conclude(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage], catal
     return reached[0] if reached else results[0]
 
 
-def _status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) -> tuple[StatusResult, bool]:
+def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) -> tuple[StatusResult, bool]:
     catalog = inputs.catalog_row.get("status") or ""
     if catalog not in STATUS:
         out.items.append(item("schema", "status", "Giá trị status trong danh mục không hợp lệ", value=catalog))
@@ -191,8 +196,8 @@ def schema_items(meta: Mapping, *, status_pending: bool, source_url: str | None 
     return out
 
 
-def check_fields(inputs: Inputs) -> FieldCheck:
-    """Queue entries of the fields and the document, and the merged meta without the rejected values."""
+def merge_fields(inputs: Inputs) -> tuple[Merge, dict[str, SourcePage]]:
+    """The merged values before `status` is concluded, and the saved source pages."""
     intake, structure = inputs.intake, inputs.structure
     for name, record in (("intake.json", intake), ("structure.json", structure)):
         if record.get("stopped"):
@@ -218,9 +223,16 @@ def check_fields(inputs: Inputs) -> FieldCheck:
         del out.meta["parent_doc_id"]
         merge_b3(out, proposed, files, structure["nodes"], doc_type)
         out.meta.setdefault("parent_doc_id", None)
-    _catalog_checks(out, inputs)
+    catalog_checks(out, inputs)
     _page_checks(out, inputs, pages)
-    status, pending = _status(out, inputs, pages)
+    return out, pages
+
+
+def check_fields(inputs: Inputs) -> FieldCheck:
+    """Queue entries of the fields and the document, and the merged meta without the rejected values."""
+    out, pages = merge_fields(inputs)
+    intake, structure, doc_type = inputs.intake, inputs.structure, inputs.intake["doc_type"]
+    status, pending = apply_status(out, inputs, pages)
     out.meta["provenance"] = out.provenance
     out.items += schema_items(out.meta, status_pending=pending, source_url=inputs.catalog_row.get("source_url") or None)
     if "signers" not in out.meta and doc_type not in _NO_SIGNERS:

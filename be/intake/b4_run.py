@@ -14,7 +14,7 @@ from intake.b4_relations import check_relations
 from intake.catalog import read_catalog
 from intake.jsonio import inputs_sha256, write_json
 
-_WORK_FILES = ("intake.json", "structure.json", "text.md", "proposed.meta.json", "proposed.relations.jsonl")
+WORK_FILES = ("intake.json", "structure.json", "text.md", "proposed.meta.json", "proposed.relations.jsonl")
 
 
 def _json(path: Path) -> dict:
@@ -27,19 +27,31 @@ def _jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8-sig").split("\n") if line.strip()]
 
 
+def restore(rows: list[dict], key: str, undo: Mapping | None) -> list[dict]:
+    """`rows` as they were before an unfinished approval: `undo` maps a key to its old row, `None` if new."""
+    if not undo:
+        return rows
+    out = [row for row in rows if row.get(key) not in undo] + [row for row in undo.values() if row is not None]
+    return sorted(out, key=lambda row: str(row.get(key)))
+
+
 def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
-                status_override: str | None = None) -> Inputs:
-    """`folder` is `xu_ly/{id}/`; `relations_path` is `van_ban/relations.jsonl`, which may not exist yet."""
+                status_override: str | None = None, undo: Mapping | None = None) -> Inputs:
+    """`folder` is `xu_ly/{id}/`; `relations_path` is `van_ban/relations.jsonl`, which may not exist yet.
+
+    `undo` (B5 only): `catalog` {id: cells} and `relations` {relation_id: row} as before its own writes.
+    """
     folder = Path(folder)
     intake, structure = _json(folder / "intake.json"), _json(folder / "structure.json")
-    rows = read_catalog(catalog_path)
+    undo = undo or {}
+    rows = [{**row, **undo.get("catalog", {}).get(row["id"], {})} for row in read_catalog(catalog_path)]
     found = [row for row in rows if row["id"] == intake["id"]]
     if len(found) != 1:
         raise ValueError(f"catalog: mã {intake['id']!r} có {len(found)} dòng, cần đúng 1")
     proposed = folder / "proposed.meta.json"
     names = [Path(name).name for name in intake.get("source_snapshot", [])]
-    relations = _jsonl(Path(relations_path))
-    files = [folder / name for name in (*_WORK_FILES, *names)]
+    relations = restore(_jsonl(Path(relations_path)), "relation_id", undo.get("relations"))
+    files = [folder / name for name in (*WORK_FILES, *names)]
     digest = json.dumps([inputs_sha256(p for p in files if p.exists()), found[0], relations],
                         ensure_ascii=False, sort_keys=True)
     return Inputs(
@@ -52,23 +64,34 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
     )
 
 
-def run_b4(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
-           status_override: str | None = None, relation_items: Iterable[dict] = (),
-           relations: Iterable[Mapping] = ()) -> dict:
-    """Check one work item, write its `report.json` and return it.
+def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
+            status_override: str | None = None, undo: Mapping | None = None) -> tuple[Inputs, list[str], list[dict]]:
+    """`(inputs, lines of proposed.relations.jsonl, rows of manifest.jsonl)`; `inputs_sha256` covers all three.
 
-    `relation_items` and `relations` are added to those of `proposed.relations.jsonl`. `manifest.jsonl` is read
-    beside `relations_path`.
+    `manifest.jsonl` is read beside `relations_path`.
     """
-    inputs = load_inputs(folder, catalog_path, relations_path, today=today, status_override=status_override)
+    inputs = load_inputs(folder, catalog_path, relations_path, today=today, status_override=status_override,
+                         undo=undo)
     proposed = Path(folder) / "proposed.relations.jsonl"
     lines = proposed.read_text(encoding="utf-8-sig").split("\n") if proposed.exists() else []
-    manifest = _jsonl(Path(relations_path).parent / "manifest.jsonl")
+    manifest = restore(_jsonl(Path(relations_path).parent / "manifest.jsonl"), "doc_id", (undo or {}).get("manifest"))
     # A source's approved dates decide relations, so its row makes the report stale like any input.
     used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)]
     if used:
         digest = json.dumps([inputs.inputs_sha256, used], ensure_ascii=False, sort_keys=True)
         inputs = replace(inputs, inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest())
+    return inputs, lines, manifest
+
+
+def run_b4(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
+           status_override: str | None = None, relation_items: Iterable[dict] = (),
+           relations: Iterable[Mapping] = ()) -> dict:
+    """Check one work item, write its `report.json` and return it.
+
+    `relation_items` and `relations` are added to those of `proposed.relations.jsonl`.
+    """
+    inputs, lines, manifest = prepare(folder, catalog_path, relations_path, today=today,
+                                      status_override=status_override)
     check = check_fields(inputs)
     items, checked = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
     report = build_report(inputs, relation_items=[*relation_items, *items], relations=[*relations, *checked],
