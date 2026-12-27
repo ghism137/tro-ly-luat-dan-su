@@ -4,6 +4,20 @@
     "tapchitoaan.vn": "Tạp chí Tòa án nhân dân; chủ dự án duyệt 2026-12-23",
     "kiemsatcaobang.vn": "Viện kiểm sát nhân dân tỉnh Cao Bằng; chủ dự án duyệt 2026-12-23"
   },
+  "site_hosts": {
+    "vbpl.vn": "vbpl",
+    "phapluat.gov.vn": "phapluat",
+    "vanban.chinhphu.vn": "vanban_chinhphu",
+    "congbao.chinhphu.vn": "congbao",
+    "chinhphu.vn": "gov_khac",
+    "quochoi.vn": "quochoi",
+    "anle.toaan.gov.vn": "anle_toaan",
+    "congbobanan.toaan.gov.vn": "congbobanan",
+    "toaan.gov.vn": "toaan",
+    "tapchitoaan.vn": "co_quan_nn",
+    "kiemsatcaobang.vn": "co_quan_nn",
+    "gov.vn": "gov_khac"
+  },
   "source_sites": {
     "vbpl": {"tier": 1},
     "phapluat": {"tier": 1},
