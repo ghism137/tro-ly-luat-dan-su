@@ -100,7 +100,7 @@ mở đầu/phụ lục), `source_url` (SC-002).
 
 - T030: chuyển sang spec 012, cùng số.
 - T031: chuyển sang spec 012, cùng số.
-- [ ] T032 [US2] Viết `be/ingestion/v2_report.py`: IngestReport theo data-model.md §9 (số văn bản đọc/bị chặn kèm lý do, chunk theo cấp, chunk có bảng, chunk thiếu `article_title`, thiếu `source_url`, sha256 của file chunk), ghi `be/ingestion_v2_report.json`; gọi từ `v2_chunker`; test trong `be/tests/test_ingestion_v2_report.py`. Thêm `amender_not_ingested`, `current_text_missing` theo FR-035, đọc `relations.jsonl` và danh mục (chỉ đọc); test: văn bản sửa đổi chờ OCR, VBHN đã gộp thì không báo, dòng `Sửa đổi` không ghi văn bản bị sửa. Cần T025 (hàm so vị trí giao nhau)
+- [ ] T032 [US2] Viết `be/ingestion/v2_report.py`: IngestReport theo data-model.md §9 (số văn bản đọc/bị chặn kèm lý do, chunk theo cấp, chunk có bảng, chunk thiếu `article_title`, thiếu `source_url`, sha256 của file chunk), ghi `be/ingestion_v2_report.json`; gọi từ `v2_chunker`; test trong `be/tests/test_ingestion_v2_report.py`. Thêm `amender_not_ingested`, `current_text_missing`, `possible_replacement` theo FR-035, đọc `relations.jsonl` và danh mục (chỉ đọc); test: văn bản sửa đổi chờ OCR, VBHN đã gộp thì không báo, dòng `Sửa đổi` không ghi văn bản bị sửa, dòng `Hướng dẫn` liên quan một văn bản cùng loại, dòng cũ hơn thì không báo. Cần T025 (hàm so vị trí giao nhau)
 
 **Checkpoint**: US2 qua SC-002 trên dữ liệu đã duyệt → PR.
 

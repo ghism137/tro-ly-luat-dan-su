@@ -218,7 +218,7 @@ Thẻ `contract_types` trên chunk chỉ dùng để tìm; `loai` và `muc_do` �
 `be/ingestion_v2_report.json` sau mỗi lần ingest: số văn bản đọc/bị chặn (kèm lý do), số chunk theo cấp
 (Điều/Khoản/Điểm/phụ lục), số chunk gộp tiêu đề, số trùng bị bỏ, số chunk lặp trong cùng văn bản, số chunk có bảng, số chunk thiếu `article_title`, cảnh báo
 `chunk_below_min`, `chunk_above_max`, `table_header_unknown`, `image_not_read`, `appendix_preface`, `appendix_blocked`, `accepted_issue_unused` (mục của
-`accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested` và `current_text_missing` (chỗ kho thiếu căn cứ, FR-035), danh
+`accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested`, `current_text_missing` và `possible_replacement` (chỗ kho thiếu căn cứ, FR-035), danh
 sách dòng danh mục `Sửa đổi` không ghi văn bản bị sửa, sha256 của file chunk. Dùng để đo SC-001, SC-002.
 
 ## 10. Án lệ và bản án (User Story 5, FR-019, FR-020, FR-022, FR-024)
