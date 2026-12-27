@@ -74,7 +74,8 @@ class CrossRefs:
                     pos = atom.end()
             else:
                 found = names.read(self.clean, doc.start(), self.aliases, self._quoted(doc.start()))
-                if found and found.kind in ("numbered", "named"):
+                # the document naming itself, with no article, is not a citation (FR-032: another document)
+                if found and found.kind in ("numbered", "named") and found.doc_id != self.doc_id:
                     refs.append(_Ref(doc.start(), found.end, self._known(found.doc_id), None))
                 pos = found.end if found else doc.end()
             if atom and atom.start() < pos:
