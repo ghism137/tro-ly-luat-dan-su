@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 
+from intake.b4_headings import heading_units, renames_only
 from intake.b4_items import item
 from intake.b4_merge import walk
 from intake.b4_phrases import amendments
@@ -22,34 +23,27 @@ def _marker(footnote: Mapping) -> str:
     return footnote["marker"].removeprefix("[^").removesuffix("]")
 
 
-def _places(at: int, structure: Mapping) -> tuple[str | None, list[str]]:
-    """`(unit, under)` of a mark: the smallest unit holding it; for a mark in a heading, the units under it."""
-    nodes = list(walk(structure["nodes"]))
-    inside = [n for n in nodes if n["char_start"] <= at < n["char_end"]]
+def _places(at: int, text: str, structure: Mapping, note: str) -> list[tuple[str | None, str]]:
+    """`(unit, "")` of a mark: the smallest unit holding it. A mark in a heading gives `(None, Điều)` for the first
+    Điều under it when the note only renames, else for each of them (`(None, "")` when there is none).
+    """
+    inside = [n for n in walk(structure["nodes"]) if n["char_start"] <= at < n["char_end"]]
     if inside:
-        return min(inside, key=lambda n: n["char_end"] - n["char_start"])["locator"], []
-    headings = [r for r in structure["excluded_ranges"] if r["reason"] == "tieu_de"]
-    here = next((r for r in headings if r["char_start"] <= at < r["char_end"]), None)
-    if here is None:
-        return None, []
-    later = [n for n in nodes if n["char_start"] >= here["char_end"]]
-    if not later:
-        return None, []
-    first = min(n["char_start"] for n in later)
-    stop = min((r["char_start"] for r in headings if r["char_start"] > first), default=None)
-    return None, [n["locator"] for n in later if stop is None or n["char_start"] < stop]
+        return [(min(inside, key=lambda n: n["char_end"] - n["char_start"])["locator"], "")]
+    under = heading_units(at, text, structure)
+    if renames_only(note):
+        under = under[:1]
+    return [(None, article) for article in under] or [(None, "")]
 
 
-def _covered(source: str, unit: str | None, under: list[str], relations: list[Mapping]) -> bool:
+def _covered(source: str, unit: str | None, article: str, relations: list[Mapping]) -> bool:
     for relation in relations:
         if relation["source_doc_id"] != source:
             continue
         target = relation["target_locator"]
         if target is None:
             return True
-        if unit is not None and contains(target, unit):
-            return True
-        if any(contains(place, target) or contains(target, place) for place in under):
+        if (unit or article) and contains(target, unit or article):
             return True
     return False
 
@@ -86,12 +80,11 @@ def amendment_items(text: str, structure: Mapping, target_doc_id: str | None,
                 out.append(item(_CODE, f"[^{name}]", f"Chú thích ghi sửa đổi nhưng {why}", kind="document"))
                 continue
             for at in marks[name]:
-                unit, under = _places(at, structure)
-                if _covered(source, unit, under, relations):
-                    continue
-                place = unit or (under[0] if under else "")
-                key = f"amends|{source}#|{target_doc_id}#{place}"
-                missing.setdefault((key, source), []).append(name)
+                for unit, article in _places(at, text, structure, note):
+                    if _covered(source, unit, article, relations):
+                        continue
+                    key = f"amends|{source}#|{target_doc_id}#{unit or article}"
+                    missing.setdefault((key, source), []).append(name)
     for (key, source), names in missing.items():
         listed = ", ".join(f"[^{n}]" for n in dict.fromkeys(names))
         out.append(item(_CODE, key, f"Chú thích {listed} ghi sửa đổi theo {source} nhưng chưa có quan hệ tương ứng",

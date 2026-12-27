@@ -11,14 +11,16 @@ from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_amend import amendment_items
 from intake.b4_check import Inputs
-from intake.b4_dates import date_failure, source_valid_from
+from intake.b4_dates import date_failure, preamble_date, source_valid_from
+from intake.b4_headings import renamed_targets
 from intake.b4_items import WARN, item
+from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
 from intake.b4_values import Files, _quoted_doc_ids, check_value
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
-from intake.evidence import contains_number, normalize
+from intake.evidence import contains_number, contains_quote, normalize
 from intake.html_text import read_snapshot
 from intake.ids import relation_id
 from intake.legal_sources import has_link_flag, site_of
@@ -43,6 +45,9 @@ class _Context:
         flagged, name = has_link_flag(inputs.catalog_row), inputs.intake["file_name"]
         notes = tuple(f["text"] for f in inputs.structure["footnotes"])
         self.files = Files(name, inputs.text, pages, flagged, notes)
+        self.nodes = inputs.structure["nodes"]
+        self.preamble = "\n".join(inputs.text[n["char_start"]:n["char_end"]]
+                                  for n in self.nodes if n["locator"] == "mo-dau")
 
 
 def line_key(row: Mapping) -> str:
@@ -66,11 +71,37 @@ def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
     return None, "Quan hệ không gắn với văn bản đang xét (hoặc chưa kiểm được consolidates)"
 
 
+def _names(text: str, doc_id: str, context: _Context) -> bool:
+    number = context.numbers.get(doc_id)
+    return bool(number and contains_number(text, number)) or doc_id in _quoted_doc_ids(text)
+
+
+def _lead_proves(row: Mapping, other: str, context: _Context) -> bool:
+    """FR-016 (a): a quote of `text.md` of the document under review, read under its titles and lead-ins."""
+    proof = row["provenance"]
+    if (row["source_doc_id"] != context.doc_id or proof["evidence_file"] != context.files.text_name
+            or not contains_quote(context.files.text, proof["evidence"])):
+        return False
+    return lead_names(proof["evidence"], row["source_locator"], context.files.text, context.nodes,
+                      lambda text: _names(text, other, context))
+
+
 def _source_meta(source: str, context: _Context) -> Mapping:
     if source == context.doc_id:
         return context.meta
     found = [row for row in context.manifest if row.get("doc_id") == source]
     return found[0] if len(found) == 1 else {}
+
+
+def _from_preamble(row: Mapping, number: str | None, context: _Context) -> str | None:
+    """FR-016 (b): a footnote of this consolidated text, about a source that is not in the store yet."""
+    source, proof = row["source_doc_id"], row["provenance"]
+    if (not context.is_vbhn or not number or source == context.doc_id
+            or any(entry.get("doc_id") == source for entry in context.manifest)
+            or proof["evidence_file"] != context.files.text_name
+            or not any(contains_quote(note, proof["evidence"]) for note in context.files.notes)):
+        return None
+    return preamble_date(context.preamble, number)
 
 
 def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str] | None:
@@ -83,8 +114,7 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
     if other is None:
         return "value_mismatch", why
     quote = row["provenance"]["evidence"]
-    number = context.numbers.get(other)
-    if not (number and contains_number(quote, number)) and other not in _quoted_doc_ids(quote):
+    if not _names(quote, other, context) and not _lead_proves(row, other, context):
         return "value_mismatch", f"Câu trích không chứa số hiệu của {other}"
     target, locator = row["target_doc_id"], row["target_locator"]
     if locator and target in (context.doc_id, context.original) and locator not in context.tree:
@@ -94,9 +124,9 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
     source = row["source_doc_id"]
     meta = _source_meta(source, context)
     named = next((n for n in NUMBER.findall(normalize(quote)) if _quoted_doc_ids(n) == {source}), None)
-    why = date_failure(row["effective_from"], quote,
-                       context.numbers.get(source) or meta.get("official_number") or named,
-                       source_valid_from(meta, row["source_locator"]))
+    number = context.numbers.get(source) or meta.get("official_number") or named
+    why = date_failure(row["effective_from"], quote, number,
+                       source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context))
     return ("value_mismatch", why) if why else None
 
 
@@ -168,6 +198,12 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
     """
     context, items = _Context(inputs, merged_meta, manifest), []
     relations = _unique(_read(lines, context, items, by_person), items)
+    if context.is_vbhn:  # a change of a Chương or Mục name only leaves the Điều under it in force
+        renamed = renamed_targets(inputs.text, inputs.structure)
+        for row in relations:
+            if (row["type"] in _CHANGES and row["target_doc_id"] == context.original
+                    and (row["source_doc_id"], row["target_locator"]) in renamed):
+                row["partial"] = True
     for row in relations:
         key = line_key(row)
         items.append(item("agent_value", key, "Quan hệ do agent trích, người duyệt cần xem", severity=WARN,

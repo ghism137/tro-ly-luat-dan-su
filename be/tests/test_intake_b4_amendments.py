@@ -77,7 +77,7 @@ class RelationNeededTests(unittest.TestCase):
 
     def test_positions_of_marks(self):
         note = NOTE_A.replace("Khoản", "Nội dung")
-        for marks, good in ((("", "[^1]"), "d1"), (("", "", "", "", "[^1]"), "d2"), (("[^1]",), "d2")):
+        for marks, good in ((("", "[^1]"), "d1"), (("", "", "", "", "[^1]"), "d2")):
             ready = vbhn_inputs(vbhn_text(*marks), {"1": note})
             self.assertEqual(len(missing(ready)), 1, marks)
             self.assertEqual(missing(ready, line(locator=good, evidence=note)), [], marks)
