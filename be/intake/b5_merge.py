@@ -55,6 +55,8 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
         return action == "override" or (action == "accept" and _noted(decision))
     if code == "status_unconfirmed":
         return action in ("accept", "override")
+    if code == "duplicate_document":  # the block kind: two files of one rank, the chosen one is confirmed
+        return action == "accept"
     if code in ("evidence_not_found", "value_mismatch"):
         return action != "accept" or meta.get(entry["key"]) is not None
     if code == "schema":

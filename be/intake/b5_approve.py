@@ -31,6 +31,7 @@ from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_
                              folder_of, merge_relations, own_change, read_catalogs, read_keyed, with_generated)
 from intake.catalog import update_row
 from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_json
+from intake.parts import file_list
 from intake.schemas import load_schemas
 from intake.status_affected import own_file_names, reached
 from intake.status_rules import record_status, status_as_of
@@ -127,7 +128,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
             if value is not None:
                 rows[key] = (value, None)
     old = manifest.get(doc_id, (None, None))[0]
-    if old and old["file_sha256"] != inputs.intake["file_sha256"]:
+    if old and [sha for _, sha in file_list(old)] != [sha for _, sha in file_list(inputs.intake)]:
         decision = review.decisions.get(doc_id)
         codes = {e["code"] for e in report["items"] if e["key"] == doc_id}
         if "duplicate_document" not in codes or not decision or decision["action"] != "accept":
@@ -202,9 +203,10 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     files: dict[Path, bytes] = {}
     own = [doc_id, *(a["doc_id"] for a in merged.appendices)]
     for row in (after[key][0] for key in own):
+        expected = dict(file_list(row))
         for name in file_names(row):
             data = (folder / name).read_bytes()
-            if name == row["file_name"] and hashlib.sha256(data).hexdigest() != row["file_sha256"]:
+            if name in expected and hashlib.sha256(data).hexdigest() != expected[name]:
                 raise ApproveError("file trong xu_ly/ khác file_sha256 của intake.json, chạy lại B1")
             files[folder_of(root, row) / name] = data
     changed = [k for k, v in after.items() if k in own or v[0] != manifest.get(k, (None,))[0]]

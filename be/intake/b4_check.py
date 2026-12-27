@@ -20,6 +20,7 @@ from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
 from intake.html_text import SourcePage, read_snapshot
 from intake.legal_sources import has_link_flag, is_allowed_source, site_of, source_tier
+from intake.parts import tie_items
 from intake.schemas import validate
 from intake.status_rules import UNKNOWN, StatusResult, conclude_status, status_as_of
 
@@ -28,7 +29,7 @@ _MISSING = "thiếu trường bắt buộc"
 _FIELD_ISSUES = ("field_blank_in_text", "field_ambiguous", "number_unreadable", "field_unproven")
 _NO_SIGNERS = ("an_le", "ban_an", "giai_dap")  # spec 001 FR-030 asks only normative texts
 _FROM_INTAKE = ("doc_id", "doc_type", "domain", "retrieved_at", "file_name", "file_format", "file_sha256",
-                "crawler", "original_pdf", "source_snapshot")
+                "crawler", "original_pdf", "source_snapshot", "file_parts")
 
 
 @dataclass(frozen=True)
@@ -249,14 +250,14 @@ def check_fields(inputs: Inputs) -> FieldCheck:
         if issue["code"] == "pdf_table_raw":
             out.items.append(item("checklist", structure_key(issue), "Bảng lấy từ PDF, cần so với bản PDF",
                                   severity=WARN, kind="document"))
-        elif issue["code"] in _FIELD_ISSUES:
+        elif issue["code"] in (*_FIELD_ISSUES, "part_join"):
             out.items.append(item("checklist", structure_key(issue), issue["detail"], severity=WARN, kind="document"))
     for entry in intake.get("received", ()):  # e.g. an annex in its own file
         if entry["role"] == "ignored" and "duplicate_of" not in entry:
             name = entry["inbox_name"]
             out.items.append(item("checklist", f"file|{name}", f"File {name} đã tải nhưng không được đọc: kiểm xem "
                                   "văn bản có thiếu phụ lục, mẫu hay phần nào không", severity=WARN, kind="document"))
-    out.items += appendix_items(intake, structure, inputs.appendices, out.meta)
+    out.items += [*appendix_items(intake, structure, inputs.appendices, out.meta), *tie_items(intake)]
     return FieldCheck(out.items, out.meta, status, pending)
 
 

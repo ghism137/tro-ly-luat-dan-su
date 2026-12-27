@@ -21,8 +21,9 @@ from intake.b1_rows import (Row, Stop, find_duplicates, find_rival, notices_for,
                             received_files, select_text)
 from intake.catalog import read_catalog
 from intake.html_text import read_snapshot
-from intake.inbox import choose_text, scan_folder
+from intake.inbox import choose_text, part_number, scan_folder
 from intake.jsonio import write_bytes_atomic, write_json
+from intake.parts import file_list
 from intake.schemas import validate
 
 VERSION = "b1-1"
@@ -49,7 +50,8 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
     """The work item and the files it owns in `xu_ly/{id}/`, nothing written yet."""
     row, catalog_id = mine.row, mine.row["id"]
     best, tie = choose_text(mine.candidates)
-    pdfs = [f for f in mine.files if f.kind == "pdf" and f.name not in mine.duplicates]
+    pdfs = [f for f in mine.files
+            if f.kind == "pdf" and f.name not in mine.duplicates and not part_number(f, catalog_id)]
     original = sorted(pdfs, key=lambda f: f.order)[0] if pdfs and best and best.file.kind != "pdf" else None
     inputs = {
         "version": VERSION,
@@ -83,25 +85,28 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
         base = f"{mine.doc_id}__{short_name(row['title'])}"
         file_format = "pdf" if chosen.file.kind == "pdf" else "docx"
         file_name = f"{base}.{file_format}"
-        if chosen.file.kind == "doc":
-            previous = _previous(out)
-            same = previous.get("inputs_sha256") == fingerprint and previous.get("file_name") == file_name
-            kept = out / file_name if same else None
-            if kept and kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() != previous.get("file_sha256"):
-                kept = None
-            data = convert_doc(chosen.file.path, kept, convert)
-        else:
-            data = chosen.file.path.read_bytes()
+        previous = _previous(out)
+        same_inputs = previous.get("inputs_sha256") == fingerprint
+        before = dict(file_list(previous)) if same_inputs and previous.get("file_name") else {}
+        copies = []  # (name, bytes) of part 1, 2, …
+        for number, member in enumerate(chosen.members, 1):
+            name = file_name if number == 1 else f"{base}__p{number}.{file_format}"
+            if member.file.kind == "doc":
+                kept = out / name if name in before else None
+                if kept and kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() != before[name]:
+                    kept = None
+                copies.append((name, convert_doc(member.file.path, kept, convert)))
+            else:
+                copies.append((name, member.file.path.read_bytes()))
+        data = copies[0][1]
         resolved = resolve_type(row["official_number"], data, file_format)
         if not resolved:
             raise Stop("doc_type", "không xác định được loại văn bản từ số hiệu hay dòng tên loại")
-        files[file_name] = data
+        files.update(copies)
         if original:
             files[f"{base}.pdf"] = original.path.read_bytes()
-        previous = _previous(out)
-        appendices, copies = b1_appendix.build(mine, checks, base, out, previous,
-                                               previous.get("inputs_sha256") == fingerprint, convert)
-        files |= copies
+        appendices, extra = b1_appendix.build(mine, checks, base, out, previous, same_inputs, convert)
+        files |= extra
         snapshots, saved_from = [], None
         received = received_files(mine, chosen, original, {a["inbox_name"] for a in appendices})
         kept_pages = {e["inbox_name"] for e in received if e["role"] == "source_snapshot"}
@@ -118,6 +123,11 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
             "source_snapshot": snapshots, "saved_from_url": saved_from,
             "retrieved_at": inputs["mtime"], "crawler": crawler,
         }
+        if len(copies) > 1:
+            item["file_parts"] = [{"file_name": name, "file_sha256": hashlib.sha256(part).hexdigest()}
+                                  for name, part in copies[1:]]
+        if tie and len(tied := mine.tied(chosen)) > 1:
+            item["tied_files"] = tied
         if appendices:
             item["appendices"] = appendices
     except Stop as stop:
@@ -151,7 +161,8 @@ def _write(out: Path, item: dict, files: dict[str, bytes]) -> None:
     if previous != item:
         write_json(out / "intake.json", item)
     owned = [previous.get("file_name"), previous.get("original_pdf"), *previous.get("source_snapshot", []),
-             *(a.get("file_name") for a in previous.get("appendices", ()))]
+             *(a.get("file_name") for a in previous.get("appendices", ())),
+             *(a["file_name"] for a in previous.get("file_parts", ()))]
     for name in owned:
         if name and name not in files and Path(name).name == name and "__" in name:
             (out / name).unlink(missing_ok=True)

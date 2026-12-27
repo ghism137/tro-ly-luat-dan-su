@@ -16,6 +16,8 @@ from intake.file_kind import inspect, match_id
 _SUFFIXES = {".docx": "docx", ".doc": "doc", ".pdf": "pdf", ".html": "html", ".htm": "html"}
 # `{id}_pl01.docx`, `{id}_mau02.docx`: a separate appendix or form, never the text of the document itself.
 _APPENDIX = re.compile(r"[ _.\-]*(pl|mau)[ _\-]*[0-9]+", re.IGNORECASE)
+# `{id}_p1.docx`, `{id}_p2.docx`: one document published in several files (FR-012).
+_PART = re.compile(r"[ _.\-]+p[ _\-]*([0-9]+)(?![A-Za-z0-9])", re.IGNORECASE)
 # Ranks of data-model §12; a converted `.doc` counts as docx but a real docx goes first.
 DOCX, DOC, PDF, MIXED, SCAN = range(5)
 
@@ -38,9 +40,19 @@ class Candidate:
 
     file: InboxFile
     result: str | None
+    parts: tuple[Candidate, ...] = ()  # parts 2.. of a document in several files; `file` is part 1
+
+    @property
+    def members(self) -> tuple[Candidate, ...]:
+        return (self, *self.parts)
 
     @property
     def rank(self) -> int | None:
+        """The rank of the worst part; `None` when one of them cannot be used."""
+        ranks = [member.own_rank() for member in self.members]
+        return None if None in ranks else max(ranks)
+
+    def own_rank(self) -> int | None:
         if self.file.kind == "doc":
             return DOC
         if self.result == "chu":
@@ -87,10 +99,38 @@ def candidate(file: InboxFile, checks: dict[str, set[tuple[str, str]]]) -> Candi
     return Candidate(file, results.pop() if len(results) == 1 else None)
 
 
+def part_number(file: InboxFile, catalog_id: str) -> int | None:
+    found = _PART.match(file.path.stem[len(catalog_id):]) if file.kind in ("docx", "doc", "pdf") else None
+    return int(found[1]) if found and int(found[1]) else None
+
+
+def assemble(candidates: list[Candidate], catalog_id: str) -> tuple[list[Candidate], str]:
+    """`(candidates, what is missing)`: the files `_pN` of one extension become one candidate, complete when they run
+    from 1 to the highest number seen under any extension. A second file of a number gives a second candidate."""
+    singles, sets = [], {}
+    for one in candidates:
+        number = part_number(one.file, catalog_id)
+        if number is None:
+            singles.append(one)
+        else:
+            sets.setdefault(one.file.kind, {}).setdefault(number, []).append(one)
+    highest = max((number for found in sets.values() for number in found), default=0)
+    missing = []
+    for kind, found in sorted(sets.items()):
+        absent = [str(number) for number in range(1, highest + 1) if number not in found]
+        if absent:
+            missing.append(f"bộ {kind} thiếu phần {', '.join(absent)}")
+            continue
+        choices = [sorted(found[n], key=lambda c: (c.rank is None, c.rank or 0, c.file.order)) for n in sorted(found)]
+        first = [options[0] for options in choices]
+        picks = [first] + [[*first[:at], other, *first[at + 1:]]
+                           for at, options in enumerate(choices) for other in options[1:]]
+        singles += [Candidate(pick[0].file, pick[0].result, tuple(pick[1:])) for pick in picks]
+    return singles, "; ".join(missing)
+
+
 def choose_text(candidates: list[Candidate]) -> tuple[Candidate | None, bool]:
     """`(best candidate, tie)` by data-model §12: rank, then file name. Unusable files are never chosen.
-
-    One file per document: joining a document published in several parts would be added here.
     """
     usable = sorted((c for c in candidates if c.rank is not None), key=lambda c: (c.rank, c.file.order))
     if not usable:
@@ -102,4 +142,4 @@ def unchecked_blocks(candidates: list[Candidate], best: Candidate | None) -> lis
     """Names of files without an agreed check that could have been the text: only a docx or `.doc` outranks them."""
     if best is not None and best.rank in (DOCX, DOC):
         return []
-    return [c.file.name for c in candidates if c.result is None]
+    return list(dict.fromkeys(m.file.name for c in candidates for m in c.members if m.result is None))

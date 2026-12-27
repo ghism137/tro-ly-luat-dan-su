@@ -7,14 +7,12 @@ as unknown.
 
 from __future__ import annotations
 
-import hashlib
-from pathlib import Path
-
 from intake import b2_appendix
 from intake.b2_extract import _fingerprint
 from intake.b4_run import prepare
 from intake.cli_common import BLOCKED, DONE, Env, approval_pending, read_json, say
 from intake.inbox import scan_folder
+from intake.parts import read_parts
 
 UNKNOWN = "không rõ"
 # Cells that approving changes and that B1 and B2 do not read.
@@ -41,8 +39,7 @@ def _rerun(env: Env, catalog_id: str, intake: dict, structure: dict | None, repo
         if stale:
             return stale
         if structure is not None:
-            path = folder / Path(intake.get("file_name") or "").name
-            actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+            actual = "+".join(read_parts(folder, intake)[1]) if intake.get("file_name") else ""
             if structure.get("inputs_sha256") != _fingerprint(intake, actual):
                 return "b2"
             for entry in intake.get("appendices", ()):

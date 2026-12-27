@@ -12,7 +12,9 @@ from pathlib import Path
 from intake.docx_text import read_docx
 from intake.file_kind import inspect
 from intake.pdf_text import read_pdf
+from intake.parts import file_list
 from intake.textdoc import TextDoc
+from intake.textjoin import join
 
 from .v2_appendix import LOST_TEXT, empty_picture_pages
 
@@ -24,17 +26,22 @@ class Blocked(Exception):
 
 
 def read_source(folder: Path, meta: dict) -> tuple[str, TextDoc]:
-    """(text_source, text) of the file the manifest approved. Raises `Blocked`."""
+    """(text_source, text) of the files the manifest approved, the parts joined as B2 joins them. Raises `Blocked`."""
+    docs = [_read_file(folder, meta, name, sha) for name, sha in file_list(meta)]
+    return _SOURCES[meta["file_format"]], join(docs)
+
+
+def _read_file(folder: Path, meta: dict, name: str, sha256: str) -> TextDoc:
     home = (folder / meta["domain"] / meta["doc_type"]).resolve()
-    path = (home / meta["file_name"]).resolve()
+    path = (home / name).resolve()
     if path.parent != home:  # the schema pattern of file_name still allows ".."
-        raise Blocked(f"file_name trỏ ra ngoài thư mục văn bản: {meta['file_name']!r}")
+        raise Blocked(f"file_name trỏ ra ngoài thư mục văn bản: {name!r}")
     try:
         data = path.read_bytes()
     except OSError as error:
-        raise Blocked(f"không mở được file {meta['file_name']}: {type(error).__name__}") from error
-    if hashlib.sha256(data).hexdigest() != meta["file_sha256"]:
-        raise Blocked(f"file_sha256 của {meta['file_name']} lệch manifest")
+        raise Blocked(f"không mở được file {name}: {type(error).__name__}") from error
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise Blocked(f"file_sha256 của {name} lệch manifest")
     file_format = meta["file_format"]
     _check_kind(path, file_format)
     try:
@@ -46,7 +53,7 @@ def read_source(folder: Path, meta: dict) -> tuple[str, TextDoc]:
         raise Blocked(f"thiếu nội dung khi đọc file: {', '.join(lost)}")
     if file_format == "pdf":
         _check_empty_pages(data, doc)
-    return _SOURCES[file_format], doc
+    return doc
 
 
 def _check_kind(path: Path, file_format: str) -> None:

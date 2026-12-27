@@ -46,7 +46,8 @@ def folder_of(root: Path, row: Mapping) -> Path:
 
 def file_names(row: Mapping) -> list[str]:
     """The files of a document beside its `.meta.json`; each must be a plain name."""
-    names = [row["file_name"], *row.get("source_snapshot", ()), *filter(None, [row.get("original_pdf")])]
+    names = [row["file_name"], *(p["file_name"] for p in row.get("file_parts", ())),
+             *row.get("source_snapshot", ()), *filter(None, [row.get("original_pdf")])]
     if any(not n or Path(n).name != n or n in (".", "..") or "\\" in n for n in names):
         raise ApproveError("tên file không hợp lệ (chứa đường dẫn)")
     return names
@@ -66,7 +67,8 @@ def saved_pages(root: Path, row: Mapping) -> dict:
 def own_file_names(sources: Iterable[Mapping | None]) -> set[str]:
     """Files whose quotes make a stored relation this document's own: of the work item and of its stored row."""
     return {name for source in sources if source
-            for name in (source.get("file_name"), *source.get("source_snapshot", [])) if name}
+            for name in (source.get("file_name"), *(p["file_name"] for p in source.get("file_parts", ())),
+                         *source.get("source_snapshot", [])) if name}
 
 
 def reached(rows: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:

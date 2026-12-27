@@ -20,10 +20,12 @@ from intake.b2_common import footnotes, read_json, warnings
 from intake.b2_fields import extract_fields
 from intake.docx_text import read_docx
 from intake.jsonio import write_bytes_atomic, write_json
+from intake.parts import file_list, read_parts
 from intake.pdf_text import read_pdf
 from intake.schemas import validate
 from intake.structure import PARSER_VERSION, parse_document
 from intake.textdoc import TextDoc
+from intake.textjoin import join
 
 VERSION = "b2-1"
 _AMENDING_TITLE = re.compile(r"sửa đổi|bổ sung", re.I)
@@ -74,7 +76,7 @@ def _structure(intake: dict, doc: TextDoc) -> dict:
     out = {"parser_version": PARSER_VERSION, "stopped": stopped, "nodes": parsed.nodes,
            "excluded_ranges": parsed.excluded_ranges, "footnotes": footnotes(doc, parsed), "fields": fields,
            "errors": parsed.errors + errors, "issues": parsed.issues + issues + field_issues}
-    if intake["text_source"] == "pdf_text":
+    if intake["text_source"] == "pdf_text" or intake.get("file_parts"):
         out["removed_lines"] = doc.removed_lines
     return out
 
@@ -108,22 +110,20 @@ def _process(out: Path) -> Result:
         return Result(catalog_id, "not_run", f"B1 đã dừng: {intake['stopped']['code']}")
     if intake["text_source"] == "ocr":
         return Result(catalog_id, "not_run", "bản chữ cần OCR (spec 009)")
-    name = intake["file_name"]
-    try:
-        data = (out / name).read_bytes() if Path(name).name == name else None
-    except OSError:
-        data = None
-    actual = hashlib.sha256(data).hexdigest() if data is not None else ""
+    datas, hashes = read_parts(out, intake)
+    actual = "+".join(hashes)  # one part: the sha256 itself
     base = {"id": intake["id"], "doc_id": intake["doc_id"], "inputs_sha256": _fingerprint(intake, actual)}
     previous = read_json(out / "structure.json")
     if previous.get("inputs_sha256") == base["inputs_sha256"]:
         stop = previous.get("stopped") or {}
         if (out / "text.md").is_file() or stop.get("code") in _NO_TEXT_STOPS:
             return Result(catalog_id, "unchanged", stop.get("detail", ""))
-    if actual != intake["file_sha256"]:
-        return _stop(out, base, "file_changed", f"file_sha256 của {name} lệch intake.json, chạy lại B1")
+    changed = [name for (name, sha), found in zip(file_list(intake), hashes) if sha != found]
+    if changed:
+        return _stop(out, base, "file_changed", f"file_sha256 của {', '.join(changed)} lệch intake.json, chạy lại B1")
+    reader = read_docx if intake["file_format"] == "docx" else read_pdf
     try:
-        doc = read_docx(data) if intake["file_format"] == "docx" else read_pdf(data)
+        doc = join([reader(data) for data in datas])
     except Exception as error:  # readers raise more than ValueError on a damaged file; the message may quote it
         return _stop(out, base, "unreadable_file", f"không đọc được file: {type(error).__name__}")
     structure = {**base, **_structure(intake, doc)}
