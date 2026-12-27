@@ -68,7 +68,7 @@ def _why_absent(result, doc_id: str | None, row: dict | None, catalog: list[dict
         if skipped["doc_id"] == doc_id:
             return f"loại {skipped['doc_type']} chưa chia ở bước này"
     for line in result.manifest.blocked:
-        if doc_id and line.doc_id == doc_id:
+        if doc_id and line.doc_id == doc_id and line.file == "manifest.jsonl":
             return f"dòng {line.line} của {line.file} bị chặn: {line.reason}"
     if row:
         return f"chưa có trong manifest (danh mục: download_status = {row['download_status']})"

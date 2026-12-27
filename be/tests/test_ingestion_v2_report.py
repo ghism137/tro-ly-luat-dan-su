@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from ingestion import v2_build, v2_chunker, v2_report
 from ingestion.v2_dedupe import Dropped
 from ingestion.v2_gaps import find_gaps
+from ingestion.v2_split import Options
 from intake.catalog import COLUMNS
 from tests import fixtures_manifest as fm
 from tests.test_ingestion_v2_build import BuildCase, docx
@@ -60,6 +61,18 @@ class AmenderTests(Case):
                 self.assertEqual([f["amender"]["doc_id"] for f in found], [_LAW])
                 self.assertIn("da_tai" if catalog else "không có dòng danh mục", found[0]["reason"])
                 self.assertEqual(found[0]["effective_from"], ["2099-06-01"] if relations else [])
+
+    def test_only_a_blocked_manifest_line_explains_the_absence(self):
+        base = self.base()
+        self.manifest(base, fm.document_meta(_LAW, issued_date="hỏng"), relations=[fm.relation()])
+        rows = json.dumps([{"doc_id": _LAW}])  # a broken requirements row names the same document
+        (self.folder / "contract_requirements.json").write_text(rows, encoding="utf-8")
+        found = find_gaps(v2_build.build(Options.from_env()), [], _TODAY)["amender_not_ingested"]
+        self.assertIn("manifest.jsonl", found[0]["reason"])
+        self.manifest(base, relations=[fm.relation()])
+        (self.folder / "contract_requirements.json").write_text(rows, encoding="utf-8")
+        found = find_gaps(v2_build.build(Options.from_env()), [], _TODAY)["amender_not_ingested"]
+        self.assertNotIn("contract_requirements", found[0]["reason"])
 
     def test_no_warning_when_nothing_is_missing(self):
         relations = [fm.relation()]
