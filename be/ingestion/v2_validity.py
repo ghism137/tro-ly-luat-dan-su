@@ -5,16 +5,19 @@
 
 Order: dates of the meta, then `effective_exceptions` (the more specific position wins), then approved relations.
 A chunk takes the date of a unit when their character ranges meet, so the introduction of a long article does not
-take the date of one of its clauses.
+take the date of one of its clauses. An introduction whose dates differ from those of what it introduces is cut apart
+before (`v2_leads`), which depends on the consolidated texts present, so `apply` asks for those chunks itself.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from intake.locators import clause_of, contains, depth, is_range
+
+from .v2_leads import lead_spans
 
 CHANGES = ("amends", "supplements", "repeals", "replaces")  # guides and consolidates change no date
 
@@ -26,6 +29,9 @@ class Entry:
     chunks: list[dict]
     nodes: list[dict]
     text: str = ""  # the whole source text; offsets of `chunks` and `nodes` point into it
+    warnings: list[dict] = field(default_factory=list)  # of building these chunks
+    # The same document with a chunk ending at each of the given offsets.
+    recut: Callable[[frozenset[int]], Entry] | None = None
 
 
 def target_of(relation: dict) -> tuple[str, str | None]:
@@ -155,16 +161,44 @@ def _dates(entry: Entry, known: dict[str, dict], relations: list[dict], present:
     return out, None, missing
 
 
+def _lead_cuts(entry: Entry, known: dict[str, dict], relations: list[dict], present: Collection[str]) -> frozenset[int]:
+    """Ends of the introductions that are not dated like what they introduce."""
+    own = entry.meta
+    home = known[own["parent_doc_id"]] if own["doc_type"] == "phu_luc" else own
+    if not (home.get("effective_exceptions") or relations_on(home, relations)):
+        return frozenset()
+
+    def dated(a: int, b: int) -> list[tuple[str, str | None]]:
+        dates = {key: own.get(key) for key in ("valid_from", "valid_to")}
+        span = {"chunk_id": "#", "char_start": a, "char_end": b, **dates}
+        found = _dates(replace(entry, chunks=[span]), known, relations, present, set(), {})[0]
+        return [(start, end) for start, end, _ in found]  # empty: the dates contradict each other
+
+    spans = lead_spans(entry.text, entry.nodes)
+    return frozenset(cut for start, cut, end in spans if dated(start, cut) != dated(cut, end))
+
+
 def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -> tuple[dict[str, str], list[dict]]:
     """Set `valid_from`, `valid_to`, `amended_by_ref` on the chunks of the documents that stay.
 
     A consolidated text counts only if it gives chunks, and this step can block it, so the answer is found by
     repetition. It does not depend on the order of `entries`: what is left contradicting itself is blocked.
+    The chunks and warnings of an entry are replaced when an introduction has to be a chunk of its own.
     """
+    made: dict[tuple[int, frozenset[int]], Entry] = {}
+
+    def fitted(entry: Entry, present: frozenset[str]) -> Entry:
+        cuts = _lead_cuts(entry, known, relations, present)
+        if not cuts:
+            return entry
+        if (id(entry), cuts) not in made:
+            made[id(entry), cuts] = entry.recut(cuts)
+        return made[id(entry), cuts]
+
     def passing(present: frozenset[str]) -> tuple[frozenset[str], dict[str, str]]:
         reasons = {}
         for entry in entries:
-            reason = _dates(entry, known, relations, present, set(), {})[1]
+            reason = _dates(fitted(entry, present), known, relations, present, set(), {})[1]
             if reason:
                 reasons[entry.meta["doc_id"]] = reason
         for entry in entries:
@@ -189,6 +223,8 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
         doc_id = entry.meta["doc_id"]
         if doc_id in blocked:
             continue
+        chosen = fitted(entry, sure)
+        entry.chunks, entry.warnings = chosen.chunks, chosen.warnings
         dates, _, missing = _dates(entry, known, relations, sure, seen, points)
         for chunk, (start, end, ids) in zip(entry.chunks, dates):
             chunk["valid_from"], chunk["valid_to"] = start, end

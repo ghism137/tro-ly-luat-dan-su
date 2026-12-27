@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from data_paths import docs_dir
@@ -68,7 +69,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     for line in manifest.blocked:
         if line.source_doc_id:
             unsure.setdefault(line.source_doc_id, []).append(str(line.line))
-    entries: list[tuple[Entry, list[dict]]] = []  # (document, its warnings)
+    entries: list[Entry] = []
     seen: dict[str, str] = {}  # chunk_id -> doc_id of the manifest line that produced it
     copies = duplicate_files(manifest.documents)
     for meta in sorted(manifest.documents, key=lambda record: record["doc_type"] == "phu_luc"):
@@ -87,7 +88,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             if doc_id in unsure:
                 raise Blocked(f"dòng quan hệ bị chặn (relations.jsonl dòng {', '.join(unsure[doc_id])}): "
                               "không biết chắc là văn bản sửa đổi hay văn bản thường")
-            entry, warnings = _document(folder, meta, genre, known, manifest.relations, opts)
+            entry = _document(folder, meta, genre, known, manifest.relations, opts)
             _check_ids(entry.chunks, seen)
         except Blocked as reason:
             out.blocked.append(BlockedDocument(doc_id, str(reason)))
@@ -95,20 +96,20 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             out.blocked.append(BlockedDocument(doc_id, f"lỗi khi xử lý: {type(error).__name__}"))
         else:
             seen.update((chunk["chunk_id"], doc_id) for chunk in entry.chunks)
-            entries.append((entry, warnings))
-    dated_out, dated_warnings = apply([entry for entry, _ in entries], known, manifest.relations)
+            entries.append(entry)
+    dated_out, dated_warnings = apply(entries, known, manifest.relations)
     out.blocked += [BlockedDocument(doc_id, reason) for doc_id, reason in sorted(dated_out.items())]
     built = out.built
-    for entry, warnings in entries:
+    for entry in entries:
         doc_id = entry.meta["doc_id"]
         if doc_id not in dated_out:
             built.add(doc_id)
             out.chunks += entry.chunks
-            out.warnings += [{**warning, "doc_id": doc_id} for warning in warnings]
+            out.warnings += [{**warning, "doc_id": doc_id} for warning in entry.warnings]
     out.warnings += dated_warnings
     # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
     # Must stay before deduplication, which hands the tags of a dropped chunk to the one that is kept (FR-007).
-    out.warnings += tag_contract_types([e for e, _ in entries if e.meta["doc_id"] in built], known,
+    out.warnings += tag_contract_types([e for e in entries if e.meta["doc_id"] in built], known,
                                        manifest.contract_requirements)
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
@@ -119,7 +120,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
 
 
 def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], relations: list[dict],
-              opts: Options) -> tuple[Entry, list[dict]]:
+              opts: Options) -> Entry:
     appendix, parents = meta["doc_type"] == "phu_luc", None
     if appendix:
         _check_appendix_id(meta, known)
@@ -135,13 +136,21 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
             depth(amended[-1] or "mo-dau")
         except ValueError as error:  # the schema lets through a reversed range
             raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
-    result = chunk_document(doc.text, meta=used, opts=opts, genre=genre, footnotes=doc.footnotes, images=doc.images,
-                            appendix_of=parents, amended=amended)
+    chunker = partial(chunk_document, doc.text, meta=used, opts=opts, genre=genre, footnotes=doc.footnotes,
+                      images=doc.images, appendix_of=parents, amended=amended)
+    return _entry(chunker, meta, doc, known, relations)
+
+
+def _entry(chunker: partial, meta: dict, doc, known: dict[str, dict], relations: list[dict],
+           cuts: frozenset[int] = frozenset()) -> Entry:
+    """Chunks of one source that was read, checked. `cuts`: see `chunk_document`."""
+    appendix, used_id = meta["doc_type"] == "phu_luc", chunker.keywords["meta"]["doc_id"]
+    result = chunker(cuts=cuts)
     errors = [w for w in result.warnings if w["code"] == "blocked"]
     if errors:
         raise Blocked("lỗi cấu trúc: " + "; ".join(f"{w['cause']}: {w['detail']}" for w in errors))
     # FR-032: one scan per document. An appendix file cites as its parent; `__plNN` files are not citation targets.
-    refs = CrossRefs(doc.text, doc_id=used["doc_id"], nodes=result.nodes,
+    refs = CrossRefs(doc.text, doc_id=used_id, nodes=result.nodes,
                      known_doc_ids=[i for i in known if not _APPENDIX_NUMBER.search(i)])
     for chunk in result.chunks:
         chunk["cross_refs"] = refs.between(chunk["char_start"], chunk["char_end"])
@@ -161,7 +170,8 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
             warnings.append({"code": "consolidated_dates_not_applied",
                              "detail": "không có quan hệ sửa đổi nào từ " + ", ".join(missing)
                                        + ": phần đã gộp vẫn mang ngày của cả văn bản"})
-    return Entry(meta, result.chunks, result.nodes, doc.text), warnings
+    return Entry(meta, result.chunks, result.nodes, doc.text, warnings,
+                 recut=partial(_entry, chunker, meta, doc, known, relations))
 
 
 def _check_appendix_id(meta: dict, known: Collection[str]) -> None:
