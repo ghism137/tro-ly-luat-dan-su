@@ -24,6 +24,23 @@ class MissingTargetTests(Kho):
         result = self.build(*records, relations=[rel(1, "repeals", "d9")])
         self.assertIn("relation_target_not_found", [w["code"] for w in result.warnings])
 
+    def missing_points(self, *relations):
+        records, _ = self.make()
+        result = self.build(*records, relations=list(relations))
+        return result, [w.get("locator") for w in result.warnings if w["code"] == "relation_target_not_found"]
+
+    def test_point_that_is_not_in_its_clause_warns_and_still_dates_the_clause(self):
+        for kind in ("amends", "repeals", "replaces"):
+            with self.subTest(kind=kind):
+                result, found = self.missing_points(rel(1, kind, "d2k1pz"))
+                self.assertEqual(found, ["d2k1pz"])
+                chunks = [c for c in result.chunks if c["doc_id"] == BASE and c.get("amended_by_ref")]
+                self.assertTrue(chunks)
+
+    def test_no_warning_for_a_point_that_exists_or_is_added(self):
+        self.assertEqual(self.missing_points(rel(1, "repeals", "d2k1pb"))[1], [])
+        self.assertEqual(self.missing_points(rel(1, "supplements", "d2k1pz"))[1], [])
+
     def test_folded_list_on_a_text_that_is_not_consolidated_means_nothing(self):
         records, _ = self.make(consolidated_through=[AMEND])
         result = self.build(*records, relations=[rel(1, "repeals", "d2k2")])
