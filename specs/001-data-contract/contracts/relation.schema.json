@@ -58,6 +58,10 @@
       ],
       "description": "null = cả văn bản"
     },
+    "partial": {
+      "type": "boolean",
+      "description": "true: chỉ một phần chữ ở target_locator bị đổi (thay, bỏ, bổ sung cụm từ; sửa tên Điều hoặc câu dẫn), phần còn lại vẫn áp dụng (FR-017). Không có = false"
+    },
     "effective_from": {
       "oneOf": [
         {

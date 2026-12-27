@@ -141,8 +141,8 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   - **VBHN đã gộp quan hệ** (`consolidates` là văn bản đích, `consolidated_through` có văn bản nguồn): `valid_from = effective_from`.
   - **Văn bản đích, và VBHN chưa gộp quan hệ**:
     - kho có VBHN đã gộp: `valid_to = effective_from − 1 ngày`, vì chữ mới đã có đủ trong VBHN đó;
-    - kho chưa có, quan hệ `repeals`, `replaces`, `amends` nhắm trọn Khoản, Điều hoặc văn bản: `valid_to = effective_from − 1 ngày`;
-    - kho chưa có, quan hệ `supplements`, hoặc quan hệ chỉ nhắm vào một điểm: không đặt `valid_to`, vì phần còn lại của Khoản vẫn áp dụng.
+    - kho chưa có, quan hệ `repeals`, `replaces`, `amends` nhắm trọn Khoản, Điều hoặc văn bản, không có `partial`: `valid_to = effective_from − 1 ngày`;
+    - kho chưa có, quan hệ `supplements`, quan hệ có `partial = true`, hoặc quan hệ chỉ nhắm vào một điểm: không đặt `valid_to`, vì phần còn lại của Khoản vẫn áp dụng.
       Truy xuất trả kèm chunk của quy định sửa đổi (spec 012 FR-004). Khi nhập VBHN đã gộp thì tính lại theo dòng đầu.
   - Vị trí được bổ sung mới (ví dụ Khoản 2a) không có trong văn bản đích: không đổi chunk nào của văn bản đích.
   - Nhiều quan hệ cùng Khoản: lấy ngày muộn nhất cho `valid_from`, sớm nhất cho `valid_to`; `valid_from > valid_to`
@@ -151,6 +151,8 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
 - **Căn cứ sửa**: quy tắc cũ chỉ áp cho chunk trùng `target_locator` hoặc là con của nó. Đo trên VBHN LD-24b (154 chunk): 48 chunk có phần sửa đổi
   áp dụng từ 2027-03-01, quy tắc cũ bỏ sót 35 vì chunk gồm nhiều Khoản hoặc chỉ một điểm bị sửa; các chunk đó sẽ bị trả như đang áp dụng. Đứng riêng từng
   Khoản bị sửa: 202 chunk, số chunk dưới 250 ký tự từ 1 lên 36. Ảnh hưởng tới truy xuất chưa đo.
+- **Căn cứ của `partial`** (chủ dự án duyệt 2026-12-27): 38 trong 92 chú thích của ba VBHN mẫu chỉ thay hoặc bỏ một cụm từ. Coi như thay cả Khoản thì khi kho
+  chưa có VBHN đã gộp, Khoản gần như còn nguyên bị đặt `valid_to`, còn văn bản sửa đổi chỉ có câu "thay cụm từ …", không có chữ của Khoản.
 - **Lý do**: spec 002 edge case 1; constitution III. Văn bản gốc giữ nguyên văn (constitution IV), chỉ đổi khoảng hiệu lực.
 
 ## R13. Lọc `as_of` trong Qdrant
