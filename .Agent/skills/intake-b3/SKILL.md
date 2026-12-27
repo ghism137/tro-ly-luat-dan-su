@@ -35,6 +35,7 @@ Chuẩn gốc: `specs/001-data-contract/contracts/` (schema), `specs/001-data-co
 | Dòng `{id}` trong `Data/danh_muc/catalog.csv` | Người | `official_number`, `doc_id`, `domain`, `groups`, `role`, `notes` |
 | `xu_ly/{id}/intake.json` | B1 | Tên file văn bản đã đặt (`file_name`), đường dẫn, các bản lưu trang nguồn (nếu có) |
 | `xu_ly/{id}/text.md` | B2 | Toàn văn bản chữ. **Không chứa chữ của chú thích**, chỉ có dấu `[^n]` |
+| `xu_ly/{id}/text__plNN.md`, `structure__plNN.json` | B2 | Phụ lục ở file riêng (nếu có). Không trích gì từ đây: B5 chép meta của phụ lục từ văn bản mẹ |
 | `xu_ly/{id}/structure.json` | B2 | `nodes`: cây Điều/Khoản/Điểm (`locator`, `children`). `footnotes[]`: `marker`, `text` (chữ chú thích), `anchor` (đơn vị nhỏ nhất chứa dấu). `fields`: trường B2 đã trích |
 | `{so_hieu_chuan}__…__nguon[-n].html` | Người tải, chỉ trường hợp đặc biệt | Trang chi tiết trên nguồn: tình trạng hiệu lực, ngày hiệu lực, lược đồ quan hệ |
 
@@ -52,7 +53,7 @@ chuyển tiếp, chú thích (VBHN), rồi trang nguồn nếu có.
 1. `evidence` là **một đoạn liền, chép nguyên văn**: giữ dấu, chữ hoa/thường, số, dấu câu. Không viết lại, không tóm tắt,
    không dùng "…" để nối hai đoạn, không thêm ngoặc. Dài 5–500 ký tự; đủ để thấy giá trị, không cần cả câu dài.
 2. `evidence_file` là **tên file** (không đường dẫn): `file_name` trong `intake.json` nếu trích từ `text.md` **hoặc từ chú
-   thích** (không ghi `text.md`, `structure.json`), hoặc tên trong `source_snapshot` nếu trích từ trang nguồn. Với HTML,
+   thích** (không ghi `text.md`, `structure.json`; văn bản ở nhiều file vẫn ghi `file_name`), hoặc tên trong `source_snapshot` nếu trích từ trang nguồn. Với HTML,
    chép phần chữ hiển thị, không chép thẻ HTML. Một câu trích nằm trọn trong `text.md` **hoặc** trọn trong một
    `footnotes[].text`; không ghép hai nơi.
 3. Giá trị phải **đọc ra được từ chính câu trích**: ngày trong câu trích = giá trị ngày; số hiệu xuất hiện trong câu.
@@ -157,13 +158,14 @@ bị loại.
   trích (thường là điều hiệu lực của văn bản source, hoặc ngày ghi trong chú thích VBHN). Không có ngày theo luật dưới đây
   thì **không ghi quan hệ đó**, đưa vào `not_found` của `proposed.meta.json` (`"field": "relation"`, `reason` nêu câu trích).
   `guides`, `consolidates`: có thì ghi, không có thì `null`.
-- **Câu trích của quan hệ** phải chứa số hiệu văn bản kia (với chú thích VBHN: số hiệu luật sửa đổi). Khoản của luật
-  sửa đổi không nêu số hiệu thì trích đoạn liền từ câu nêu số hiệu (tên Điều) đến khoản đó; quá 500 ký tự thì ghi
-  `not_found`.
+- **Câu trích của quan hệ** phải chứa số hiệu văn bản kia (với chú thích VBHN: số hiệu luật sửa đổi). Riêng khoản của
+  văn bản sửa đổi không nêu số hiệu nào: trích chính khoản đó và ghi đúng `source_locator`; B4 lấy số hiệu từ tên Điều
+  hoặc câu dẫn gần nhất chứa khoản (spec 002 FR-016). Tên Điều, câu dẫn cũng không nêu số hiệu văn bản kia thì ghi `not_found`.
 - **Ngày trong câu trích** phải đứng sau "hiệu lực …", "thi hành từ", "áp dụng từ" (ngày ký, ngày ban hành không tính), và
   bằng `effective_from`. Câu trích không có ngày thì `effective_from` = `valid_from` của văn bản source: source là văn
   bản đang làm thì lấy trong `proposed.meta.json` (vị trí source nằm trong `effective_exceptions` thì lấy ngày ở đó);
-  source là văn bản khác thì lấy trong `van_ban/manifest.jsonl`. Ngoài các trường hợp đó: không ghi quan hệ. Câu kiểu
+  source là văn bản khác thì lấy trong `van_ban/manifest.jsonl`; chưa có ở đó mà câu trích là chú thích của VBHN thì lấy
+  ngày ở phần mở đầu của chính VBHN (mục Chú thích của VBHN). Ngoài các trường hợp đó: không ghi quan hệ. Câu kiểu
   "Kể từ ngày X, bãi bỏ …" B4 không gán được ngày: chọn câu hiệu lực khác, không có thì ghi `not_found`.
 - Không ghi cùng một quan hệ (cùng `type`, source, target) hai lần.
 - **`"partial": true`** khi chỉ một phần chữ ở vị trí đích bị đổi: thay, bỏ, bổ sung cụm từ; hoặc chỉ sửa tên Điều, câu
@@ -191,8 +193,10 @@ bị loại.
 - **Một chú thích ghi hai lần sửa → hai dòng**, mỗi dòng một văn bản sửa đổi và ngày của chính nó. Câu trích là đúng nửa
   câu của lần sửa đó, chép nguyên văn. Được trích cả chú thích khi không quá 500 ký tự và hai lần sửa cùng loại (cùng
   đổi cụm từ, hoặc cùng đổi trọn đơn vị).
-- Chú thích **không ghi ngày hiệu lực** và văn bản sửa đổi chưa có trong `manifest.jsonl`: không ghi quan hệ, đưa vào
-  `not_found` kèm số hiệu văn bản sửa đổi và số chú thích. Không đoán; B4 chặn là đúng.
+- Chú thích **không ghi ngày hiệu lực** và văn bản sửa đổi chưa có trong `manifest.jsonl`: lấy ngày ở phần mở đầu của
+  VBHN, dòng nêu số hiệu văn bản sửa đổi đó và "có hiệu lực kể từ ngày …"; câu trích vẫn là chú thích. Dòng đó không có,
+  hoặc ghi nhiều ngày hiệu lực: không ghi quan hệ, đưa vào `not_found` kèm số hiệu văn bản sửa đổi và số chú thích. Không
+  đoán; B4 chặn là đúng.
 
 Ví dụ một chú thích ghi hai lần sửa (số hiệu giả; `[^7]` có `anchor` là `d5k2`):
 
