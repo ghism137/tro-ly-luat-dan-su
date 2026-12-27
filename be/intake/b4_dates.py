@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from intake.evidence import _DATE, _effect_dates, normalize, read_effective_date
+from intake.evidence import (_ANY_NUMBER, _D_STROKE, _DATE, _effect_dates, _number_pattern, normalize,
+                             read_effective_date)
 from intake.locators import contains, depth
 
 _FROM = re.compile(r"\btừ(?:\s+ngày)?\s*$", re.IGNORECASE)
@@ -17,6 +18,39 @@ def source_valid_from(meta: Mapping, locator: str | None) -> str | None:
                for entry in meta.get("effective_exceptions") or () if locator
                for place in entry["locators"] if contains(place, locator)]
     return max(holding)[1] if holding else meta.get("valid_from")
+
+
+def _is_subject(line: str, number: str) -> bool:
+    """The number opens the paragraph, or follows "bởi" after an earlier number (the original text's).
+
+    Otherwise the paragraph is about another document that only cites this one, and its date is not this one's.
+    """
+    plain = line.translate(_D_STROKE)  # same length, so the offsets still hold
+    found = re.search(_number_pattern(number), plain)
+    if not found:
+        return False
+    earlier = list(_ANY_NUMBER.finditer(plain, 0, found.start()))
+    return not earlier or bool(re.search(r"\bbởi\b", line[earlier[-1].end():found.start()]))
+
+
+def preamble_date(preamble: str, source_number: str) -> str | None:
+    """The day the opening of a consolidated text gives the source document (FR-016 (b)), else `None`.
+
+    Read from the paragraphs (lines) that name the source and state a date of effect. One such paragraph with more
+    than one date, or two paragraphs that disagree, give nothing.
+    """
+    days = set()
+    for line in map(normalize, preamble.split("\n")):
+        if not _is_subject(line, source_number):
+            continue
+        stated = {day for _, day in _effect_dates(line)}
+        if not stated:
+            continue
+        if len(stated) > 1 or None in stated:
+            return None
+        if day := read_effective_date(line, source_number):
+            days.add(day)
+    return days.pop().isoformat() if len(days) == 1 else None
 
 
 def date_failure(effective: str, quote: str, source_number: str | None, source_from: str | None) -> str | None:

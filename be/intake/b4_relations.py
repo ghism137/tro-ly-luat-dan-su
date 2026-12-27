@@ -11,7 +11,7 @@ from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_amend import amendment_items
 from intake.b4_check import Inputs
-from intake.b4_dates import date_failure, source_valid_from
+from intake.b4_dates import date_failure, preamble_date, source_valid_from
 from intake.b4_items import WARN, item
 from intake.b4_lead import lead_names
 from intake.b4_merge import walk
@@ -45,6 +45,8 @@ class _Context:
         notes = tuple(f["text"] for f in inputs.structure["footnotes"])
         self.files = Files(name, inputs.text, pages, flagged, notes)
         self.nodes = inputs.structure["nodes"]
+        self.preamble = "\n".join(inputs.text[n["char_start"]:n["char_end"]]
+                                  for n in self.nodes if n["locator"] == "mo-dau")
 
 
 def line_key(row: Mapping) -> str:
@@ -90,6 +92,17 @@ def _source_meta(source: str, context: _Context) -> Mapping:
     return found[0] if len(found) == 1 else {}
 
 
+def _from_preamble(row: Mapping, number: str | None, context: _Context) -> str | None:
+    """FR-016 (b): a footnote of this consolidated text, about a source that is not in the store yet."""
+    source, proof = row["source_doc_id"], row["provenance"]
+    if (not context.is_vbhn or not number or source == context.doc_id
+            or any(entry.get("doc_id") == source for entry in context.manifest)
+            or proof["evidence_file"] != context.files.text_name
+            or not any(contains_quote(note, proof["evidence"]) for note in context.files.notes)):
+        return None
+    return preamble_date(context.preamble, number)
+
+
 def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str] | None:
     # A line a reviewer wrote may also say the quote was read from the file, not proposed by an agent.
     method = "file_text" if by_person and row["provenance"].get("method") == "file_text" else "agent"
@@ -110,9 +123,9 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
     source = row["source_doc_id"]
     meta = _source_meta(source, context)
     named = next((n for n in NUMBER.findall(normalize(quote)) if _quoted_doc_ids(n) == {source}), None)
-    why = date_failure(row["effective_from"], quote,
-                       context.numbers.get(source) or meta.get("official_number") or named,
-                       source_valid_from(meta, row["source_locator"]))
+    number = context.numbers.get(source) or meta.get("official_number") or named
+    why = date_failure(row["effective_from"], quote, number,
+                       source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context))
     return ("value_mismatch", why) if why else None
 
 
