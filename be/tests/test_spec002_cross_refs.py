@@ -129,14 +129,13 @@ class WordingTests(Case):
     def test_account_number_is_not_a_clause(self):
         self.expect([("Hạch toán vào tài khoản 112.", [])])
 
-    @unittest.expectedFailure  # FR-032: an upper-case "ĐIỀU 7" gives no entry at all
     def test_upper_case_article(self):
         self.expect([("Theo ĐIỀU 7 Nghị định này.", [(OWN, "d7")])])
 
     def test_compound_words_are_not_citations(self):
         self.expect([(sentence, []) for sentence in (
             "Hạch toán vào tài khoản 112.", "Theo dõi các tài khoản 111, 112.", "Ghi vào tiểu khoản 1.",
-            "Ghi vào tài\nkhoản 112.", "Theo quan điểm y tế.", "Tại thời điểm a và đặc điểm b.",
+            "TÀI KHOẢN 112", "Ghi vào tài\nkhoản 112.", "Theo quan điểm y tế.", "Tại thời điểm a và đặc điểm b.",
             "Theo điều khoản 2 của hợp đồng mẫu.",
         )])
 
@@ -147,6 +146,13 @@ class WordingTests(Case):
             ("Theo điều khoản 1 Điều này.", [(OWN, "d6k1")]),
             ("Căn cứ điểm a khoản 1 Điều 5 Nghị định này.", [(OWN, "d5k1pa")]),
         ])
+
+    def test_upper_case_phrases_and_headings(self):
+        self.expect([("THEO KHOẢN 1 ĐIỀU 5 Nghị định này.", [(OWN, "d5k1")])])
+        self.expect([(sentence, []) for sentence in (
+            "Mẫu gồm:\nĐIỀU 7. NỘI DUNG MẪU", "Mẫu gồm:\nĐIỀU 1\nCÔNG VIỆC", "| ĐIỀU 2 | Nội dung |",
+            "Mẫu gồm:\n“ĐIỀU 3: Nội dung", "KHOẢN 5 TRIỆU ĐỒNG",
+        )])
 
     def test_the_document_naming_itself_is_not_a_citation(self):
         self.expect([("Ban hành kèm theo Nghị định số 99/2099/NĐ-CP.", [])])
