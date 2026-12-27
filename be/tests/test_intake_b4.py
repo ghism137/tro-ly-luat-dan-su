@@ -135,6 +135,17 @@ class MergeTests(unittest.TestCase):
         self.assertIn(("checklist", WARN), codes(out))
         self.assertFalse(out["passed"])
 
+    def test_b2_notes_on_fields_reach_the_report_in_its_words(self):
+        codes_of_b2 = ("field_blank_in_text", "field_ambiguous", "number_unreadable", "field_unproven")
+        issues = [{"code": code, "detail": f"issued_date: ghi chú mẫu {code}"} for code in codes_of_b2]
+        out = report(structure=structure(issues=[*issues, {"code": "appendix_order", "detail": "khác"}]),
+                     catalog_row=row(status="chua_xac_dinh"))
+        found = [i for i in out["items"] if i["code"] == "checklist"]
+        self.assertEqual({(i["detail"], i["severity"], i["kind"]) for i in found},
+                         {(issue["detail"], WARN, "document") for issue in issues})
+        self.assertEqual(len({i["key"] for i in found}), len(issues))
+        self.assertTrue(out["passed"])
+
     def test_approved_document_is_a_duplicate(self):
         out = report(catalog_rows=(row(id="LD-02", download_status="da_duyet"),))
         self.assertIn(("duplicate_document", WARN), codes(out))
