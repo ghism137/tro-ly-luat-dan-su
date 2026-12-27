@@ -72,7 +72,8 @@ def find_rival(mine: Row, best: Candidate, others: list[Row]) -> str | None:
     return min(ahead)[2] if ahead else None
 
 
-def received_files(mine: Row, chosen: Candidate | None, pdf: InboxFile | None) -> list[dict]:
+def received_files(mine: Row, chosen: Candidate | None, pdf: InboxFile | None,
+                   appendices: frozenset[str] | set[str] = frozenset()) -> list[dict]:
     out, seen, original_doc = [], {}, False
     for file in sorted(mine.files, key=lambda f: f.order):
         same = mine.duplicates.get(file.name) or seen.get(file.sha256)
@@ -80,6 +81,8 @@ def received_files(mine: Row, chosen: Candidate | None, pdf: InboxFile | None) -
         role = "ignored"
         if same:
             pass
+        elif file.name in appendices:
+            role = "appendix"
         elif chosen and file == chosen.file:
             role = "original_doc" if file.kind == "doc" else "text"
             original_doc = original_doc or file.kind == "doc"
@@ -106,7 +109,8 @@ def notices_for(mine: Row, tie: bool, received: list[dict]) -> list[str]:
         if "duplicate_of" in entry:
             reason = f"trùng nội dung với {entry['duplicate_of']}"
         elif kinds[name] == "appendix":
-            reason = "phụ lục hoặc mẫu ở file riêng, B1 chưa xử lý"
+            reason = ("phụ lục hoặc mẫu ở file riêng không được đọc: mẫu hay file số sai thì kiểm xem nội dung đã có "
+                      "trong văn bản chưa; phụ lục thì đặt tên {id}_plNN, chỉ được đọc khi văn bản chính không dừng")
         elif kinds[name] == "other":
             reason = "đuôi file không nhận"
         else:

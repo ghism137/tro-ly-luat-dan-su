@@ -23,6 +23,7 @@ from intake.locators import depth
 from intake.schemas import validate
 from intake.structure.common import ARTICLE_RE, split_lines
 
+from .v2_appendix import UNUSABLE, content_errors
 from .v2_chunker import chunk_document
 from .v2_contract_types import tag as tag_contract_types
 from .v2_dedupe import Dropped, dedupe, duplicate_files
@@ -112,9 +113,20 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
                                        manifest.contract_requirements)
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
+    out.warnings += _left_out(known, built)
     out.dated = out.chunks
     unique = dedupe(out.chunks, manifest.documents)  # last: it reads the final dates and tags
     out.chunks, out.dropped, out.repeated = unique.chunks, unique.dropped, unique.repeated
+    return out
+
+
+def _left_out(known: dict[str, dict], built: set[str]) -> list[dict]:
+    """Appendices a person left out at approval: the parent says so in `accepted_issues` (FR-034)."""
+    out = []
+    for doc_id, meta in known.items():
+        if doc_id in built:
+            places = [i["detail"].split(":")[0] for i in meta.get("accepted_issues") or () if i["code"] == UNUSABLE]
+            out += [{"code": "appendix_blocked", "detail": f"{doc_id}__{place}", "doc_id": doc_id} for place in places]
     return out
 
 
@@ -146,7 +158,8 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
     for chunk in result.chunks:
         chunk["cross_refs"] = refs.between(chunk["char_start"], chunk["char_end"])
     if appendix:
-        _check_appendix(meta["doc_id"], doc.text, result)
+        if problems := content_errors(meta["doc_id"], doc.text, result.nodes):
+            raise Blocked(problems[0][1])
     else:
         if not any(chunk["chunk_id"].split("#")[1].startswith("d") for chunk in result.chunks):
             raise Blocked("không tìm thấy Điều nào")
@@ -172,22 +185,6 @@ def _check_appendix_id(meta: dict, known: Collection[str]) -> None:
         raise Blocked(f"doc_id của phụ lục phải là parent_doc_id + __plNN, parent_doc_id đang là {parent}")
     if parent not in known:
         raise Blocked(f"văn bản mẹ {parent} của phụ lục không có trong manifest")
-
-
-def _check_appendix(doc_id: str, text: str, result) -> None:
-    """An appendix file holds nothing but the appendix its `__plNN` names and what `check_preface` let through."""
-    outside, end = [], 0
-    for node in result.nodes:
-        if node["level"] in ("mo-dau", "phu-luc"):
-            outside.append(text[end:node["char_start"]])
-            end = node["char_end"]
-    size = len("".join("".join([*outside, text[end:]]).split()))
-    if size:
-        raise Blocked(f"file phụ lục có {size} ký tự nằm ngoài phụ lục")
-    found = sorted({chunk["chunk_id"].split("#")[1].split("~")[0] for chunk in result.chunks})
-    number = _APPENDIX_NUMBER.search(doc_id)[1]
-    if found != [f"pl{number}"]:
-        raise Blocked(f"số phụ lục lệch: doc_id ghi pl{number}, đọc được {', '.join(found) or 'không có'}")
 
 
 def _check_swallowed(text: str, nodes: list[dict]) -> None:

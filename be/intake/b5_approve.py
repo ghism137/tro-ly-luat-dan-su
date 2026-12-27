@@ -19,10 +19,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from data_paths import data_root
+from intake import b4_appendix
 from intake.b4_affected import KEY_PREFIX, affected_items
 from intake.b4_check import build_report, check_fields
 from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
+from intake.b5_appendix import is_separate, place_appendices
 from intake.b5_merge import Merged, merge_review
 from intake.b5_review import ApproveError, check_approver, check_review, read_record
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
@@ -89,7 +91,8 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     intake = json.loads((folder / "intake.json").read_text(encoding="utf-8-sig"))
     names = [Path(n).name for n in intake.get("source_snapshot", [])]
     keys = {"report_sha256": report_sha, "review_sha256": review_sha, "by": by, "status_override": override,
-            "work_sha256": inputs_sha256(p for p in (folder / n for n in (*WORK_FILES, *names)) if p.exists())}
+            "work_sha256": inputs_sha256(p for p in (folder / n for n in (
+                *WORK_FILES, *b4_appendix.work_files(intake), *names)) if p.exists())}
     journal = _read_journal(folder / _JOURNAL)
     same = journal is not None and all(journal.get(k) == v for k, v in keys.items())
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)
@@ -183,6 +186,8 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     lost = {r["target_doc_id"] for r in [*mine, *removed] if r["relation_id"] not in new_relations}
     statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
                                  today=day, override=override, own_by_person=merged.status_by_person)
+    place_appendices(after, manifest, doc_id, list(merged.appendices),
+                     lambda record: checked_row(with_generated(record, linked)))
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)
     mine_row = next(c for p, c in catalogs if p == catalog_path and c["id"] == catalog_id)
     if (change := own_change(after[doc_id][0], mine_row, status_as_of(day, override))) is not None:
@@ -190,17 +195,20 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     check_report_file(root / "xu_ly" / "bao_cao_hieu_luc.csv")
     if pending and not undo:  # a stopped approval replaced by a new review: what it wrote elsewhere stays
         others = {*pending.get("manifest", {}), *pending.get("catalog", {})} - {doc_id, catalog_id}
+        others = {key for key in others if not key.startswith(f"{doc_id}__pl")}
         statuses.unconcluded += [f"{key}: lần ghi dở trước đã đổi, kiểm lại status" for key in sorted(others)]
 
     # Copies, then `.meta.json`, then the two JSONL files.
     files: dict[Path, bytes] = {}
-    row = after[doc_id][0]
-    for name in file_names(row):
-        data = (folder / name).read_bytes()
-        if name == row["file_name"] and hashlib.sha256(data).hexdigest() != row["file_sha256"]:
-            raise ApproveError("file trong xu_ly/ khác file_sha256 của intake.json, chạy lại B1")
-        files[folder_of(root, row) / name] = data
-    changed = [k for k, v in after.items() if k == doc_id or v[0] != manifest.get(k, (None,))[0]]
+    own = [doc_id, *(a["doc_id"] for a in merged.appendices)]
+    for row in (after[key][0] for key in own):
+        for name in file_names(row):
+            data = (folder / name).read_bytes()
+            if name == row["file_name"] and hashlib.sha256(data).hexdigest() != row["file_sha256"]:
+                raise ApproveError("file trong xu_ly/ khác file_sha256 của intake.json, chạy lại B1")
+            files[folder_of(root, row) / name] = data
+    changed = [k for k, v in after.items() if k in own or v[0] != manifest.get(k, (None,))[0]]
+    removed_rows = [k for k in manifest if k not in after]  # appendices no longer part of the document
     for key in sorted(changed):
         record = after[key][0]
         file_names(record)
@@ -213,16 +221,19 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     cells[catalog_id] = {"status": mine_row["status"], "download_status": mine_row["download_status"]}
     undo = {
         "catalog": {**undo.get("catalog", {}), **cells},
-        "manifest": {k: manifest.get(k, (None,))[0] for k in changed},
+        "manifest": {k: manifest.get(k, (None,))[0] for k in (*changed, *removed_rows)},
         "relations": {k: relations.get(k, (None,))[0] for k in {*relations, *new_relations}
                       if relations.get(k, (None,))[0] != new_relations.get(k, (None,))[0]},
     }
     leftover = []
-    if old:
-        previous = folder_of(root, old)
-        names = [*file_names(old), f"{old['file_name']}.meta.json"]
-        leftover = [(previous / n).relative_to(root.resolve()).as_posix() for n in names
-                    if (previous / n) not in files and (previous / n).exists()]
+    replaced = [old] if old else []
+    replaced += [row for key, (row, _) in sorted(manifest.items())
+                 if is_separate(key, row) and row["parent_doc_id"] == doc_id]
+    for record in replaced:
+        previous = folder_of(root, record)
+        names = [*file_names(record), f"{record['file_name']}.meta.json"]
+        leftover += [(previous / n).relative_to(root.resolve()).as_posix() for n in names
+                     if (previous / n) not in files and (previous / n).exists()]
     result = Approved(
         catalog_id, doc_id, changed=True, unconcluded=statuses.unconcluded, leftover=leftover,
         status_changed=sorted(row_id for _, row_id, _ in statuses.changes),

@@ -5,6 +5,7 @@ B4 reports what this module concludes and B5 writes it, so both follow one rule.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,7 @@ from intake.legal_sources import site_of
 from intake.status_rules import EXPIRED, UNKNOWN, StatusResult, conclude_status
 
 _COURT = ("an_le", "ban_an", "giai_dap")
+_APPENDIX_ID = re.compile(r"__pl[0-9]{2}$")
 CATALOGS = {"AL": "an_le.csv", "GD": "giai_dap.csv", "BA": "ban_an.csv"}  # by id prefix; else catalog.csv
 
 
@@ -70,7 +72,9 @@ def own_file_names(sources: Iterable[Mapping | None]) -> set[str]:
 def reached(rows: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:
     """Documents the relations target, and every consolidated text of those."""
     targets = {r["target_doc_id"] for r in relations}
-    return targets | {doc_id for doc_id, row in rows.items() if row.get("consolidates") in targets}
+    found = targets | {doc_id for doc_id, row in rows.items() if row.get("consolidates") in targets}
+    # A separate appendix has no status of its own: it follows its parent (`b5_appendix`).
+    return {doc_id for doc_id in found if not _APPENDIX_ID.search(doc_id)}
 
 
 def listed_rows(catalogs: Iterable[tuple[Path, Mapping]], doc_id: str) -> list[tuple[Path, Mapping]]:
