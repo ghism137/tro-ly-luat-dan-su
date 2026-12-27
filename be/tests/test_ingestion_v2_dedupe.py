@@ -3,10 +3,14 @@
 import copy
 import hashlib
 import itertools
+import os
 import random
 import unittest
+from unittest import mock
 
 from ingestion.v2_dedupe import Dropped, dedupe, duplicate_files
+from tests import fixtures_manifest as fm
+from tests.test_ingestion_v2_build import BuildCase, docx
 
 OLD, NEW, THIRD = "10_2030_ND-CP", "20_2031_ND-CP", "30_2032_ND-CP"
 TEXT = "1. Xưởng gỗ phải ghi sổ giao ca."
@@ -223,6 +227,43 @@ def _exhaustive(chunks, metas):
         keeper[a["chunk_id"]] = best["chunk_id"]
         tags[best["chunk_id"]] |= set(a.get("contract_types") or ())
     return keeper, tags
+
+
+class BuildWiring(BuildCase):
+    """`v2_build` blocks a repeated file and drops repeated chunks."""
+
+    real_dedupe = True
+    first, second = "01_2099_ND-CP", "02_2099_ND-CP"
+
+    def test_the_same_file_under_two_documents(self):
+        data = docx("Điều 1. Phạm vi mẫu", "Quy tắc mẫu do nhóm tự đặt ra để kiểm thử việc trùng file của hai văn bản.",
+                    "Điều 2. Đối tượng mẫu", "Đối tượng mẫu do nhóm tự đặt ra, không lấy từ văn bản thật nào.")
+        result = self.build(self.add(data=data, stamp=False), self.add(self.second, data, stamp=False))
+        self.assert_blocked(result, f"file_sha256) với văn bản {self.first}")
+        self.assertEqual((result.dropped, result.repeated), ([], []))
+
+    def test_repeats_across_documents_go_after_the_final_dates(self):
+        records = [self.add(), self.add(self.second, issued_date="2099-02-01")]
+        result = self.build(*records)
+        self.assertEqual([c["chunk_id"] for c in result.chunks], [f"{self.second}#d1", f"{self.second}#d2"])
+        self.assertEqual(pairs(result), [(f"{self.first}#d{n}", f"{self.second}#d{n}") for n in (1, 2)])
+        # A relation ends d1 of the older text: its period is now inside the other one, so it still goes; d1 of the
+        # newer one is amended instead: now the newer chunk goes, although its document is preferred.
+        amended = fm.relation(source_doc_id=self.first, target_doc_id=self.second, target_locator="d1")
+        result = self.build(*records, relations=[amended])
+        self.assertEqual(pairs(result), [(f"{self.first}#d2", f"{self.second}#d2"),
+                                         (f"{self.second}#d1", f"{self.first}#d1")])
+
+    def test_repeats_inside_one_document_stay(self):
+        sentence = "Quy tắc mẫu do nhóm tự đặt ra để kiểm thử việc lặp lại trong một văn bản."
+        record = self.add(data=docx("Điều 1. Phạm vi mẫu", "1. " + " ".join([sentence] * 6)))
+        with mock.patch.dict(os.environ, {"CHUNK_MAX_CHARS": "100", "CHUNK_MIN_CHARS": "20",
+                                          "CHUNK_SOLID_MAX_CHARS": "100"}):
+            result = self.build(record)
+        self.assertEqual(result.dropped, [])
+        self.assertEqual(len(result.repeated), 1)
+        self.assertGreater(len(result.repeated[0]), 1)
+        self.assertLessEqual(set(result.repeated[0]), {c["chunk_id"] for c in result.chunks})
 
 
 if __name__ == "__main__":

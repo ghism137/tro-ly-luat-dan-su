@@ -24,6 +24,7 @@ from intake.schemas import validate
 from intake.structure.common import ARTICLE_RE, split_lines
 
 from .v2_chunker import chunk_document
+from .v2_dedupe import Dropped, dedupe, duplicate_files
 from .v2_manifest import BlockedLine, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
@@ -47,6 +48,8 @@ class BuildResult:
     blocked_lines: list[BlockedLine] = field(default_factory=list)  # manifest.jsonl, relations.jsonl
     skipped: list[dict] = field(default_factory=list)  # {"doc_id", "doc_type"}
     warnings: list[dict] = field(default_factory=list)  # {"code", ...}
+    dropped: list[Dropped] = field(default_factory=list)  # repeats of another document, not in `chunks` (FR-007)
+    repeated: list[list[str]] = field(default_factory=list)  # chunk_ids of equal text in one document, all kept
 
 
 def build(opts: Options, folder: Path | None = None) -> BuildResult:
@@ -63,6 +66,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             unsure.setdefault(line.source_doc_id, []).append(str(line.line))
     entries: list[tuple[Entry, list[dict]]] = []  # (document, its warnings)
     seen: dict[str, str] = {}  # chunk_id -> doc_id of the manifest line that produced it
+    copies = duplicate_files(manifest.documents)
     for meta in sorted(manifest.documents, key=lambda record: record["doc_type"] == "phu_luc"):
         doc_id = meta["doc_id"]
         if meta["doc_type"] in _OTHER_TASKS:
@@ -72,6 +76,8 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             "amending" if doc_id in amending or meta.get("amends") else "standard"
         parent = known.get(meta["parent_doc_id"]) if meta["doc_type"] == "phu_luc" else None
         try:
+            if doc_id in copies:
+                raise Blocked(copies[doc_id])
             if parent and any(b.doc_id == parent["doc_id"] for b in out.blocked):
                 raise Blocked(f"văn bản mẹ {parent['doc_id']} bị chặn")
             if doc_id in unsure:
@@ -99,6 +105,8 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
+    unique = dedupe(out.chunks, manifest.documents)  # last: it reads the final dates and tags
+    out.chunks, out.dropped, out.repeated = unique.chunks, unique.dropped, unique.repeated
     return out
 
 
