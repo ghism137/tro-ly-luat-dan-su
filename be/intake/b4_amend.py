@@ -56,7 +56,10 @@ def _covered(source: str, unit: str | None, under: list[str], relations: list[Ma
 
 def amendment_items(text: str, structure: Mapping, target_doc_id: str | None,
                     relations: Iterable[Mapping]) -> list[dict]:
-    """Queue entries of a consolidated text. `relations` are those that passed; `target_doc_id` is `consolidates`."""
+    """Queue entries of a consolidated text; `target_doc_id` is its `consolidates`.
+
+    `relations`: those proposed that passed, and those already approved.
+    """
     footnotes = {_marker(f): f["text"] for f in structure["footnotes"]}
     lost = [i for i in structure["issues"] if i["code"] in ("typed_footnotes_unmatched", "footnote_missing")]
     out = []

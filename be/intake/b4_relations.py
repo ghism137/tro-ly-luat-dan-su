@@ -191,5 +191,7 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
         items.append(item("partial_repeal_without_relation", "status",
                           "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
     if context.is_vbhn:
-        items += amendment_items(inputs.text, inputs.structure, context.original, relations)
+        # An amending document approved earlier already has its relations in the store.
+        items += amendment_items(inputs.text, inputs.structure, context.original,
+                                 [*relations, *inputs.approved_relations])
     return items, relations

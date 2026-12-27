@@ -3,6 +3,7 @@
 import unittest
 
 from intake.b4_phrases import amendments
+from tests.fixtures_b4 import relation
 from tests.fixtures_b4_relations import (LAW_A, LAW_B, NOTE_A, NUM_A, NUM_B, ORIGIN, line, run, vbhn_inputs,
                                          vbhn_text)
 
@@ -44,6 +45,16 @@ class RelationNeededTests(unittest.TestCase):
             self.assertEqual(missing(ready, line(locator=locator)), [], locator)
         for locator in ("d1k2", "d2"):
             self.assertEqual(len(missing(ready, line(locator=locator))), 1, locator)
+
+    def test_approved_relation_of_the_store_counts(self):
+        def stored(locator="d1k1", source=LAW_A, target=ORIGIN):
+            rows = (relation("amends", "2096-01-01", locator, source_doc_id=source, target_doc_id=target),)
+            return vbhn_inputs(vbhn_text("", "", "[^1]"), {"1": NOTE_A}, approved_relations=rows)
+
+        for locator in ("d1k1", "d1"):
+            self.assertEqual(missing(stored(locator)), [], locator)
+        for ready in (stored("d1k2"), stored(source=LAW_B), stored(target=LAW_B)):
+            self.assertEqual(len(missing(ready)), 1)
 
     def test_footnote_without_date(self):
         note = f"Khoản này được sửa đổi theo quy định tại Luật số {NUM_A}."
