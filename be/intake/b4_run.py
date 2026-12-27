@@ -1,4 +1,4 @@
-"""Read the files of one work item and write `xu_ly/{id}/report.json` (spec 002 T018). Offline and repeatable."""
+"""Read the files of one work item and write `xu_ly/{id}/report.json` (spec 002 T018, T019). Offline and repeatable."""
 
 from __future__ import annotations
 
@@ -6,13 +6,14 @@ import datetime as dt
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
-from intake.b4_check import Inputs, build_report
+from intake.b4_check import Inputs, build_report, check_fields
+from intake.b4_relations import check_relations
 from intake.catalog import read_catalog
 from intake.jsonio import inputs_sha256, write_json
 
-# `proposed.relations.jsonl` is read by the relation checks (T019) but makes a report stale like any input.
 _WORK_FILES = ("intake.json", "structure.json", "text.md", "proposed.meta.json", "proposed.relations.jsonl")
 
 
@@ -54,8 +55,23 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
 def run_b4(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
            status_override: str | None = None, relation_items: Iterable[dict] = (),
            relations: Iterable[Mapping] = ()) -> dict:
-    """Check one work item, write its `report.json` and return it."""
+    """Check one work item, write its `report.json` and return it.
+
+    `relation_items` and `relations` are added to those of `proposed.relations.jsonl`. `manifest.jsonl` is read
+    beside `relations_path`.
+    """
     inputs = load_inputs(folder, catalog_path, relations_path, today=today, status_override=status_override)
-    report = build_report(inputs, relation_items=relation_items, relations=relations)
+    proposed = Path(folder) / "proposed.relations.jsonl"
+    lines = proposed.read_text(encoding="utf-8-sig").split("\n") if proposed.exists() else []
+    manifest = _jsonl(Path(relations_path).parent / "manifest.jsonl")
+    # A source's approved dates decide relations, so its row makes the report stale like any input.
+    used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)]
+    if used:
+        digest = json.dumps([inputs.inputs_sha256, used], ensure_ascii=False, sort_keys=True)
+        inputs = replace(inputs, inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest())
+    check = check_fields(inputs)
+    items, checked = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
+    report = build_report(inputs, relation_items=[*relation_items, *items], relations=[*relations, *checked],
+                          check=check)
     write_json(Path(folder) / "report.json", report)
     return report

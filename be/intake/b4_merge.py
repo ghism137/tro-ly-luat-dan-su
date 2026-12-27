@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from intake.b4_items import WARN, item, proof_extra
 from intake.b4_values import Files, check_value, has_outer_space
@@ -39,6 +39,7 @@ def _agent_value(out: Merge, key: str, value: object, proof: Mapping) -> None:
 
 
 def merge_b2(out: Merge, fields: Mapping, files: Files) -> None:
+    files = replace(files, notes=())  # B2 reads `text.md` only
     for name in _B2_FIELDS:
         entry = fields.get(name)
         if not entry or entry["value"] is None:

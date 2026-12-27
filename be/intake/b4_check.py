@@ -209,7 +209,8 @@ def check_fields(inputs: Inputs) -> FieldCheck:
     _from_catalog(out, inputs.catalog_row, doc_type)
     pages = {name: read_snapshot(html, site_of(inputs.catalog_row.get("source_url")) or "")
              for name, html in inputs.snapshots.items()}
-    files = Files(intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row))
+    notes = () if "structure.json" in stale else tuple(f["text"] for f in structure["footnotes"])
+    files = Files(intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row), notes)
     merge_b2(out, structure["fields"] if "structure.json" not in stale else {}, files)
     proposed = None if "proposed.meta.json" in stale else usable_proposal(out, inputs.proposed)
     if proposed:
