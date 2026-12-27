@@ -167,7 +167,7 @@ mở đầu/phụ lục), `source_url` (SC-002).
 ## Phase 8: Polish & Cross-Cutting
 
 - [ ] T040 [P] Cập nhật bản đồ trong `AGENTS.md` (gói `be/intake/`, thư mục `Data/`, lệnh `python -m intake`) và mục kiểm tra nếu lệnh test đổi
-- [ ] T041 [P] Đối chiếu `.Agent/skills/intake-b3/SKILL.md` với định dạng thật của `intake.json`, `text.md`, `structure.json` sau T016–T017; sửa skill nếu lệch
+- [ ] T041 [P] [code@sonnet] [review] Đối chiếu `.Agent/skills/intake-b3/SKILL.md` với định dạng thật của `intake.json`, `text.md`, `structure.json` sau T016–T017; sửa skill nếu lệch
 - [ ] T042 [P] Kiểm mọi file mới dưới 300 dòng và không có đường dẫn máy cá nhân, tên thật, email (repo public): `git grep` trên `be/intake/`, `be/ingestion/v2_*`
 - [ ] T043 Chạy toàn bộ `specs/002-ingestion-v2/quickstart.md`, gồm đo SC-001, SC-002 trên dữ liệu đã duyệt; ghi kết quả vào handoff
 
