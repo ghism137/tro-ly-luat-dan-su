@@ -4,7 +4,7 @@ import datetime as dt
 import unicodedata
 import unittest
 
-from intake.evidence import contains_number, contains_quote, normalize, read_date
+from intake.evidence import contains_number, contains_quote, normalize, read_date, read_effective_date
 
 
 class NormalizeTests(unittest.TestCase):
@@ -59,6 +59,72 @@ class DateTests(unittest.TestCase):
 
     def test_same_date_twice(self):
         self.assertEqual(read_date("1/7/2099 (ngày 01 tháng 7 năm 2099)"), dt.date(2099, 7, 1))
+
+
+class EffectiveDateTests(unittest.TestCase):
+    DATE = dt.date(2099, 7, 1)
+
+    def test_leads_of_an_effect_clause(self):
+        for lead in (
+            "có hiệu lực từ ngày", "có hiệu lực thi hành kể từ ngày", "thi hành từ ngày", "được áp dụng kể từ ngày",
+            "hết hiệu lực kể từ ngày", "hết hiệu lực một phần các quy định tại Điều 5 kể từ ngày",
+            "hết hiệu lực các quy định tại Nghị định số 7/2098/NĐ-CP kể từ ngày",
+        ):
+            for date in ("1/7/2099", "01 tháng 7 năm 2099"):
+                with self.subTest(lead=lead, date=date):
+                    quote = f"Quy định này {lead} {date}."
+                    self.assertEqual(read_effective_date(quote), self.DATE)
+
+    def test_issue_date_after_a_number_is_not_an_effective_date(self):
+        for date in ("ngày 25 tháng 6 năm 2099", "ngày 25/6/2099"):
+            quote = (
+                "Khoản này được sửa đổi, bổ sung theo quy định tại điểm a khoản 1 Điều 43 của Nghị định số "
+                f"158/2099/NĐ-CP {date} của Chính phủ quy định chi tiết thi hành"
+            )
+            with self.subTest(date=date):
+                self.assertIsNone(read_effective_date(quote))
+                self.assertIsNone(read_effective_date(quote, "158/2099/NĐ-CP"))
+                self.assertEqual(read_date(quote), dt.date(2099, 6, 25))
+                self.assertEqual(read_effective_date(f"{quote}, có hiệu lực từ ngày 1/7/2099", None), self.DATE)
+
+    def test_a_date_not_tied_to_effect(self):
+        for quote in (
+            "Ký ngày 1/7/2099", "Hợp đồng giao kết từ ngày 1/7/2099",
+            "Quy định cũ hết hiệu lực, trừ hợp đồng ký kể từ ngày 1/7/2099",
+            "Quy định cũ hết hiệu lực. Hợp đồng ký kể từ ngày 1/7/2099",
+            "có hiệu lực từ ngày 30/2/2099",
+        ):
+            with self.subTest(quote=quote):
+                self.assertIsNone(read_effective_date(quote))
+
+    def test_period_or_two_effect_dates(self):
+        self.assertIsNone(read_effective_date("có hiệu lực từ ngày 1/7/2099 đến ngày 31/12/2099"))
+        self.assertIsNone(read_effective_date("áp dụng từ ngày 1/7/2099 đến hết ngày 31 tháng 12 năm 2099"))
+        self.assertIsNone(read_effective_date("có hiệu lực từ ngày 1/7/2099; thi hành từ ngày 1/8/2099"))
+        self.assertEqual(read_effective_date("có hiệu lực từ ngày 1/7/2099, áp dụng từ ngày 1/7/2099"), self.DATE)
+
+    def test_date_of_one_document(self):
+        quote = (
+            "Khoản này được sửa đổi theo Luật số 01/2098/QH99 ngày 2/1/2098, có hiệu lực kể từ ngày 1/7/2098; "
+            "được sửa đổi theo Nghị định số 02/2099/NĐ-CP ngày 3/1/2099, có hiệu lực kể từ ngày 1/7/2099"
+        )
+        self.assertIsNone(read_effective_date(quote))
+        self.assertEqual(read_effective_date(quote, "01/2098/QH99"), dt.date(2098, 7, 1))
+        self.assertEqual(read_effective_date(quote, "02/2099/ND-CP"), self.DATE)
+        for other in ("03/2099/NĐ-CP", "2/2099/NĐ-CP", "  "):
+            with self.subTest(other=other):
+                self.assertIsNone(read_effective_date(quote, other))
+
+    def test_date_stops_at_the_next_number(self):
+        quote = "Luật số 01/2098/QH99 và Luật số 02/2098/QH99, có hiệu lực từ ngày 1/7/2099"
+        self.assertIsNone(read_effective_date(quote, "01/2098/QH99"))
+        self.assertEqual(read_effective_date(quote, "02/2098/QH99"), self.DATE)
+
+    def test_number_named_twice(self):
+        named = "Luật số 01/2098/QH99 có hiệu lực từ ngày {}; "
+        first, second = named.format("1/7/2099"), named.format("1/8/2099")
+        self.assertEqual(read_effective_date(first + "xem 01/2098/QH99", "01/2098/QH99"), self.DATE)
+        self.assertIsNone(read_effective_date(first + second, "01/2098/QH99"))
 
 
 class NumberTests(unittest.TestCase):

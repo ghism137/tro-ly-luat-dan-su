@@ -19,6 +19,12 @@ _DATE = re.compile(
 # "hiệu lực" followed only by the words that lead to its date: "hiệu lực thi hành kể từ ngày <date>".
 _AFTER_EFFECT = re.compile(r"hiệu lực(?:\s+(?:thi hành|kể|từ|vào|bắt đầu|ngày)|\s*:)*\s*$", re.IGNORECASE)
 _D_STROKE = str.maketrans("Đđ", "Dd")
+# The other wordings of an effect clause: "thi hành từ ngày", "áp dụng kể từ ngày".
+_AFTER_APPLY = re.compile(r"(?:thi hành|áp dụng)\s+(?:kể\s+)?từ(?:\s+ngày)?\s*$", re.IGNORECASE)
+# "hết hiệu lực <what> kể từ ngày": same sentence, and no exception ("trừ …") in between.
+_AFTER_EXPIRY = re.compile(r"hết hiệu lực(?:(?!\btrừ\b)[^;.])*?\bkể từ(?:\s+ngày)?\s*$", re.IGNORECASE)
+_UNTIL = re.compile(r"\s*,?\s*(?:cho\s+)?đến\s+(?:hết\s+)?(?:ngày\s+)?\d", re.IGNORECASE)
+_ANY_NUMBER = re.compile(r"(?<![\w/.])\d+/(?:\d{4}/)?[^\W\d_][\w\-/]*")
 
 
 def normalize(text: str) -> str:
@@ -68,13 +74,50 @@ def read_date(quote: str) -> dt.date | None:
     return values.pop() if len(values) == 1 else None
 
 
+def _effect_dates(text: str) -> list[tuple[int, dt.date | None]]:
+    """`(offset, date)` of each date of `text` that is tied to effect. A period "… đến ngày" has no single date."""
+    out = []
+    for match in _DATE.finditer(text):
+        before = text[: match.start()]
+        if any(lead.search(before) for lead in (_AFTER_EFFECT, _AFTER_APPLY, _AFTER_EXPIRY)):
+            out.append((match.start(), None if _UNTIL.match(text, match.end()) else _date_of(match)))
+    return out
+
+
+def _number_pattern(official_number: str) -> str:
+    """The whole number, for a text where `Đ` is already written `D`."""
+    number = normalize(official_number).translate(_D_STROKE)
+    return rf"(?<![^\W_])(?<![^\W_][/.\-]){re.escape(number)}(?![^\W_])(?![/.\-][^\W_])"
+
+
+def read_effective_date(quote: str, official_number: str | None = None) -> dt.date | None:
+    """The effective date the quote states, or `None` when it states none (then spec 002 FR-016 applies).
+
+    Only dates tied to effect count, so the issue date written after a number is never returned. Without
+    `official_number` all of them must agree. With it, the date of that document is the first one after its number
+    and before the next number.
+    """
+    text = normalize(quote)
+    dates = _effect_dates(text)
+    if official_number is None:
+        values = {value for _, value in dates}
+    elif not normalize(official_number):
+        return None
+    else:
+        plain = text.translate(_D_STROKE)  # same length, so the offsets still hold
+        values = set()
+        for found in re.finditer(_number_pattern(official_number), plain):
+            following = _ANY_NUMBER.search(plain, found.end())
+            end = following.start() if following else len(plain)
+            values.update([value for at, value in dates if found.end() <= at < end][:1])
+    return values.pop() if len(values) == 1 else None
+
+
 def contains_number(quote: str, official_number: str) -> bool:
     """True when the whole official number stands in the quote; `Đ` and `D` are the same letter.
 
     "5/2099/NĐ-CP" is not found in "15/2099/NĐ-CP", nor "05/2099/TT-AAA" in "05/2099/TT-AAA-BBB".
     """
-    number = normalize(official_number).translate(_D_STROKE)
-    if not number:
+    if not normalize(official_number):
         return False
-    pattern = rf"(?<![^\W_])(?<![^\W_][/.\-]){re.escape(number)}(?![^\W_])(?![/.\-][^\W_])"
-    return re.search(pattern, normalize(quote).translate(_D_STROKE)) is not None
+    return re.search(_number_pattern(official_number), normalize(quote).translate(_D_STROKE)) is not None
