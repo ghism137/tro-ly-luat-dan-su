@@ -5,8 +5,9 @@
 A document that cannot be trusted (source file, structure, schema, identifiers, a blocked relation line) gives no
 chunk and is listed in `blocked` with the reason; the others are still built (constitution V). Order of the output:
 documents in manifest order, then appendix files in manifest order, so that on a repeated `chunk_id` the appendix
-file is the one blocked, not its parent. An appendix file is blocked along with its parent. The command line is in
-`v2_chunker`; source files are read by `v2_sources`.
+file is the one blocked, not its parent. An appendix file is blocked along with its parent. Effective dates are set
+once every document has its chunks (`v2_validity`). The command line is in `v2_chunker`; source files are read by
+`v2_sources`.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from data_paths import docs_dir
+from intake.locators import depth
 from intake.schemas import validate
 from intake.structure.common import ARTICLE_RE, split_lines
 
@@ -24,6 +26,7 @@ from .v2_chunker import chunk_document
 from .v2_manifest import BlockedLine, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
+from .v2_validity import CHANGES, Entry, apply, relations_on, target_of
 
 _OTHER_TASKS = ("an_le", "ban_an", "giai_dap", "bieu_mau")  # judicial documents and forms have their own chunkers
 _APPENDIX_NUMBER = re.compile(r"__pl([0-9]{2})$")
@@ -57,7 +60,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     for line in manifest.blocked:
         if line.source_doc_id:
             unsure.setdefault(line.source_doc_id, []).append(str(line.line))
-    built: set[str] = set()
+    entries: list[tuple[Entry, list[dict]]] = []  # (document, its warnings)
     seen: dict[str, str] = {}  # chunk_id -> doc_id of the manifest line that produced it
     for meta in sorted(manifest.documents, key=lambda record: record["doc_type"] == "phu_luc"):
         doc_id = meta["doc_id"]
@@ -73,23 +76,33 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             if doc_id in unsure:
                 raise Blocked(f"dòng quan hệ bị chặn (relations.jsonl dòng {', '.join(unsure[doc_id])}): "
                               "không biết chắc là văn bản sửa đổi hay văn bản thường")
-            chunks, warnings = _document(folder, meta, genre, known, opts)
-            _check_ids(chunks, seen)
+            entry, warnings = _document(folder, meta, genre, known, manifest.relations, opts)
+            _check_ids(entry.chunks, seen)
         except Blocked as reason:
             out.blocked.append(BlockedDocument(doc_id, str(reason)))
         except Exception as error:  # one unforeseen file must not stop the batch; the message may quote the text
             out.blocked.append(BlockedDocument(doc_id, f"lỗi khi xử lý: {type(error).__name__}"))
         else:
+            seen.update((chunk["chunk_id"], doc_id) for chunk in entry.chunks)
+            entries.append((entry, warnings))
+    dated_out, dated_warnings = apply([entry for entry, _ in entries], known, manifest.relations)
+    out.blocked += [BlockedDocument(doc_id, reason) for doc_id, reason in sorted(dated_out.items())]
+    built: set[str] = set()
+    for entry, warnings in entries:
+        doc_id = entry.meta["doc_id"]
+        if doc_id not in dated_out:
             built.add(doc_id)
-            seen.update((chunk["chunk_id"], doc_id) for chunk in chunks)
-            out.chunks += chunks
+            out.chunks += entry.chunks
             out.warnings += [{**warning, "doc_id": doc_id} for warning in warnings]
+    out.warnings += dated_warnings
+    # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
     return out
 
 
-def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], opts: Options) -> tuple[list[dict], list[dict]]:
+def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], relations: list[dict],
+              opts: Options) -> tuple[Entry, list[dict]]:
     appendix, parents = meta["doc_type"] == "phu_luc", None
     if appendix:
         _check_appendix_id(meta, known)
@@ -97,8 +110,16 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], opts
     text_source, doc = read_source(folder, meta)
     # Chunks of an appendix file belong to the parent document (data-model §6).
     used = {**meta, "text_source": text_source, "doc_id": meta["parent_doc_id"] if appendix else meta["doc_id"]}
+    home = known[meta["parent_doc_id"]] if appendix else meta
+    amended = []
+    for relation in relations_on(home, relations):
+        amended.append(target_of(relation)[1])
+        try:
+            depth(amended[-1] or "mo-dau")
+        except ValueError as error:  # the schema lets through a reversed range
+            raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
     result = chunk_document(doc.text, meta=used, opts=opts, genre=genre, footnotes=doc.footnotes, images=doc.images,
-                            appendix_of=parents)
+                            appendix_of=parents, amended=amended)
     errors = [w for w in result.warnings if w["code"] == "blocked"]
     if errors:
         raise Blocked("lỗi cấu trúc: " + "; ".join(f"{w['cause']}: {w['detail']}" for w in errors))
@@ -112,13 +133,13 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], opts
     if found:
         raise Blocked(f"sai chunk.schema.json, {len(found)} lỗi, đầu tiên ở {found[0][0]}: {found[0][1]}")
     warnings = [dict(zip(("code", "detail"), text.split(":", 1))) for text in doc.warnings] + result.warnings
-    if meta.get("effective_exceptions"):
-        warnings.append({"code": "effective_exceptions_not_applied",
-                         "detail": "ngày hiệu lực riêng của từng chunk chưa áp dụng"})
     if meta["is_consolidated"]:
-        warnings.append({"code": "consolidated_dates_not_applied",
-                         "detail": "phần đã sửa đổi mang ngày của cả văn bản, chưa lọc được theo hiệu lực (T025)"})
-    return result.chunks, warnings
+        dated = {r["source_doc_id"] for r in relations if r["type"] in CHANGES and target_of(r)[0] == meta["consolidates"]}
+        if missing := sorted(set(meta["consolidated_through"]) - dated):
+            warnings.append({"code": "consolidated_dates_not_applied",
+                             "detail": "không có quan hệ sửa đổi nào từ " + ", ".join(missing)
+                                       + ": phần đã gộp vẫn mang ngày của cả văn bản"})
+    return Entry(meta, result.chunks, result.nodes), warnings
 
 
 def _check_appendix_id(meta: dict, known: Collection[str]) -> None:

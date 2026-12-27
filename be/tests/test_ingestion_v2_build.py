@@ -97,13 +97,12 @@ class ChunkTests(BuildCase):
         self.assertEqual(chunk["footnotes"], [{"marker": "[^1]", "text": "Chú thích giả lập."}])
         self.assertNotIn("[^1]", chunk["content"])
 
-    def test_effective_exceptions_are_reported(self):
+    def test_effective_exceptions_are_applied(self):
         exception = {"locators": ["d2"], "valid_from": "2099-05-01",
                      "provenance": {"method": "file_text", "evidence": "Điều giả lập", "evidence_file": "a.docx"}}
         result = self.build(self.add(effective_exceptions=[exception]))
-        self.assertEqual([(w["code"], w["doc_id"]) for w in result.warnings],
-                         [("effective_exceptions_not_applied", _MAIN)])
-        self.assertEqual({c["valid_from"] for c in result.chunks}, {"2099-03-01"})
+        self.assertEqual(result.warnings, [])
+        self.assertEqual([c["valid_from"] for c in result.chunks], ["2099-03-01", "2099-05-01"])
 
     def test_genre(self):
         genres = {}

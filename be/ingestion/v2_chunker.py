@@ -8,7 +8,8 @@
 Exit code: 0 all built, 1 some document or manifest/relations line is blocked (the others are written),
 2 wrong usage, missing data, a manifest without any line or bad CHUNK_* variable (the old output is left as it was).
 
-Effective dates per chunk (FR-031, R12) and `cross_refs` are not here yet.
+Chunks of one document carry the dates of its meta; `v2_build` then dates each one (`v2_validity`).
+`cross_refs` are not here yet.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from intake.structure import PARSER_VERSION, Parsed, parse_document
 
 from .v2_blocks import Piece
 from .v2_split import Embed, Options, split_appendix, split_article, unit_spans
+from .v2_validity import boundaries
 
 _MARK = re.compile(r"\[\^([^\]\s]+)\]")
 _CONTEXT = ("part", "chapter", "chapter_title", "section", "section_title")
@@ -50,14 +52,15 @@ def chunk_text(text: str, *, doc_id: str, max_chars: int = 2000, min_chars: int 
 
 def chunk_document(text: str, *, meta: dict, opts: Options, genre: str = "standard",
                    footnotes: list[dict] | None = None, images: list[int] | None = None,
-                   appendix_of: Collection[str] | None = None) -> ChunkResult:
+                   appendix_of: Collection[str] | None = None, amended: Collection[str | None] = ()) -> ChunkResult:
     """`meta`: doc_id, valid_from, valid_to, groups, domain, text_source, effective_exceptions, accepted_issues.
-    `footnotes`, `images`: as in `TextDoc`. `appendix_of`: see `parse_document`. A document with blocking parse errors
-    that no person explained gives no chunk (FR-008)."""
+    `footnotes`, `images`: as in `TextDoc`. `appendix_of`: see `parse_document`. `amended`: positions that approved
+    relations act on. A document with blocking parse errors that no person explained gives no chunk (FR-008)."""
     parsed = parse_document(text, genre, images=images or (), appendix_of=appendix_of, accepted=meta.get("accepted_issues") or ())
     if parsed.errors:
         return ChunkResult([], [{"code": "blocked", "detail": e["detail"], "cause": e["code"]} for e in parsed.errors])
-    forced = frozenset(loc for e in meta.get("effective_exceptions") or [] for loc in e["locators"])
+    exceptions = [loc for e in meta.get("effective_exceptions") or [] for loc in e["locators"]]
+    forced = boundaries(parsed.nodes, exceptions, amended)
     result = build_chunks(text, parsed, doc_id=meta["doc_id"], opts=opts, boundaries=forced, footnotes=footnotes)
     for chunk in result.chunks:
         chunk.update({key: meta.get(key) for key in _META})
