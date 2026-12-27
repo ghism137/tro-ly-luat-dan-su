@@ -62,5 +62,3 @@ DOC_TEXT = TEXT + "\n" + REPLACES
 
 def own_line(evidence=REPLACES, effective="2099-05-01", locator=None, type_="replaces", **changes) -> str:
     return line(type_, OWN, ORIGIN, locator, effective, evidence, "d2", **changes)
-
-
