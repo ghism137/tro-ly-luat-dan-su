@@ -14,11 +14,17 @@ _LEVEL = {"điểm": 1, "khoản": 2, "điều": 3}
 _MARKS = re.compile(MARK)
 _LABEL = re.compile(r"^[ \t\xa0]*([“\"]?(?:Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+[a-zđ]?\.(?=\s)|[a-zđ]\)))", re.M)
 _AFTER_HEAD = re.compile(r"[ \t\xa0]+(\S\.?)")  # what follows "Điều N." on its line
+# An upper-case keyword that opens a line or a table cell is a heading (the parser reads only "Điều" as an article).
+_CAPS_HEAD = re.compile(r"(?:^|\|)[ \t\xa0]*([“\"]?(?:ĐIỀU|KHOẢN|ĐIỂM)\s+(?:\d+[a-zđA-ZĐ]?|[a-zđ])(?!\w))", re.M)
 _NODE_LABEL = re.compile(r"Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+[a-zđ]?\.|[a-zđ]\)")
 
-# "địa điểm", "thời điểm" are not points
-ATOM_RE = re.compile(r"(?<!\w)(?<!địa )(?<!Địa )(?<!thời )(?<!Thời )(?:(?:[Cc]ác|[Tt]ừ)\s+){0,2}(?<!\w)([Đđ]iều|[Kk]hoản|[Đđ]iểm)(?=\s)")
-_NOT_MONEY = r"(?![\w/])(?![.,]\d)(?!\s*(?:%|(?:đồng|triệu|tỷ|tỉ|nghìn|ngàn)(?!\s+(?:thời|ý|loạt))(?!\w)))"
+# Compounds that only look like a unit: "tài khoản" (account, but "chế tài khoản 2" cites), "thời điểm", "quan điểm" …
+_COMPOUNDS = ("tiểu", "thanh", "chuyển", "ngân", "địa", "thời", "đặc", "quan", "ưu", "nhược", "khuyết", "cao",
+              "trọng", "giao")
+_NOT_COMPOUND = "".join(rf"(?<!(?i:{word})\s)" for word in _COMPOUNDS) + r"(?:(?<!(?i:tài)\s)|(?<=(?i:chế\stài)\s))"
+ATOM_RE = re.compile(rf"(?<!\w){_NOT_COMPOUND}(?:(?:[Cc]ác|[Tt]ừ)\s+){{0,2}}(?<!\w)"
+                     r"([Đđ]iều|[Kk]hoản|[Đđ]iểm|ĐIỀU|KHOẢN|ĐIỂM)(?=\s)")
+_NOT_MONEY = r"(?![\w/])(?![.,]\d)(?!\s*(?:%|(?:đồng|triệu|tỷ|tỉ|nghìn|ngàn|ĐỒNG|TRIỆU|TỶ|TỈ|NGHÌN|NGÀN)(?!\s+(?:thời|ý|loạt|THỜI|Ý|LOẠT))(?!\w)))"
 _NOT_COUNT = r"(?!\s*(?:ngày|tháng|năm|giờ|tuổi|người|lần|tuần)(?!\w))"
 _VALUE = {level: re.compile(rf"\s*(?:từ\s+)?(\d+(?:đ|[a-z])?){_NOT_MONEY}") for level in (2, 3)}
 _VALUE[1] = re.compile(r"\s*(đ|[a-z])(?![\w/])")
@@ -49,6 +55,7 @@ def mask(text: str, nodes: list[dict]) -> str:
         before = clean[max(0, m.start() - 200):m.start()].rstrip()
         if not before or before[-1] in ".:;”\"" or m[1][0] in "“\"" or _heads_article(clean, m):
             spans.append(m.span(1))
+    spans += [m.span(1) for m in _CAPS_HEAD.finditer(clean)]
     chars = list(clean)
     for start, end in spans:
         chars[start:end] = _BLOCK * (end - start)

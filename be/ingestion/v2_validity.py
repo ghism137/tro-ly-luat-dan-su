@@ -85,9 +85,10 @@ def _day_before(day: str) -> str:
 
 
 def _dates(entry: Entry, known: dict[str, dict], relations: list[dict], present: Collection[str],
-           seen: set[str]) -> tuple[list[tuple[str, str | None, list[str]]], str | None, list[str]]:
+           seen: set[str], points: dict[tuple[str, str], bool]) -> tuple[list[tuple[str, str | None, list[str]]], str | None, list[str]]:
     """((valid_from, valid_to, relation ids) per chunk, reason to block, exception positions not found).
-    `present`: the documents that give chunks. `seen` receives the relations that reached a chunk."""
+    `present`: the documents that give chunks. `seen` receives the relations that reached a chunk, `points` whether
+    the point each (relation_id, position) names was found in a text that has its Khoản and has not merged it."""
     own = entry.meta
     home = known[own["parent_doc_id"]] if own["doc_type"] == "phu_luc" else own
     index = _index(entry.nodes)
@@ -126,6 +127,11 @@ def _dates(entry: Entry, known: dict[str, dict], relations: list[dict], present:
         merged = source in (home.get("consolidated_through") or []) and home["is_consolidated"]
         in_kho = any(known[other].get("consolidates") == target and source in known[other]["consolidated_through"]
                      for other in present if known[other]["is_consolidated"])
+        # A supplement adds a point the old text lacks; a merged text may have dropped it. Neither says anything.
+        if hit and position and position.startswith("d") and clause_of(position) != position \
+                and not merged and relation["type"] != "supplements":
+            key = (relation["relation_id"], position)
+            points[key] = points.get(key, False) or bool(_named(index, position))
         for i in hit:
             refs[i].add(relation["relation_id"])
             seen.add(relation["relation_id"])
@@ -158,7 +164,7 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
     def passing(present: frozenset[str]) -> tuple[frozenset[str], dict[str, str]]:
         reasons = {}
         for entry in entries:
-            reason = _dates(entry, known, relations, present, set())[1]
+            reason = _dates(entry, known, relations, present, set(), {})[1]
             if reason:
                 reasons[entry.meta["doc_id"]] = reason
         for entry in entries:
@@ -178,12 +184,12 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
     blocked = {doc_id: reason for doc_id, reason in {**first, **under_possible, **under_sure}.items()
                if doc_id not in sure}
 
-    warnings, seen, built = [], set(), []
+    warnings, seen, built, points = [], set(), [], {}
     for entry in entries:
         doc_id = entry.meta["doc_id"]
         if doc_id in blocked:
             continue
-        dates, _, missing = _dates(entry, known, relations, sure, seen)
+        dates, _, missing = _dates(entry, known, relations, sure, seen, points)
         for chunk, (start, end, ids) in zip(entry.chunks, dates):
             chunk["valid_from"], chunk["valid_to"] = start, end
             if ids:
@@ -200,4 +206,8 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
             warnings.append({"code": "amends_whole_document", **detail})
         if relation["type"] != "supplements" and relation["relation_id"] not in seen:
             warnings.append({"code": "relation_target_not_found", **detail})
+    targets = {r["relation_id"]: target_of(r)[0] for r in relations}
+    warnings += [{"code": "relation_target_not_found", "detail": relation_id, "locator": position,
+                  "doc_id": targets[relation_id]}
+                 for (relation_id, position), found in sorted(points.items()) if not found]
     return blocked, warnings
