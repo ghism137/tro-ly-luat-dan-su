@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from intake.b5_approve import ApproveError, approve
+from intake.b5_fields import blank_fields
 from intake.b5_review import read_record
 from intake.cli_common import BLOCKED, DONE, Env, UsageError, approval_pending, check_ids, failure, log, say
 from intake.jsonio import write_json
@@ -12,6 +13,21 @@ from intake.jsonio import write_json
 _DOWNLOAD = ("chua_tim", "da_tim_link", "da_tai", "da_duyet", "bo_qua")
 _SHOWN = (("value", "giá trị"), ("catalog_value", "danh mục"), ("evidence", "câu trích"),
           ("evidence_file", "file"), ("source_url", "link"))
+
+
+def _blank_missing(items: list[dict]) -> list[str]:
+    """The missing fields a link check may fill because the file left them empty (spec 001 FR-014)."""
+    noted = [e["key"].split("|", 1) for e in items if e["key"].startswith("field_blank_in_text|")]
+    blank = blank_fields({"code": code, "detail": detail} for code, detail in noted)
+    return sorted({e["key"] for e in items if e["code"] == "missing_required" and e["key"] in blank})
+
+
+def _sample(key: str, by_link: list[str]) -> dict:
+    """One decision of the sample, no action filled in; a blank field also shows what a link check needs."""
+    out = {"key": key, "action": ""}
+    if key in by_link:
+        out |= {"value": "", "provenance": {"method": "human", "source_url": "", "checked_at": ""}}
+    return out
 
 
 def step_review(env: Env, catalog_id: str) -> int:
@@ -34,11 +50,15 @@ def step_review(env: Env, catalog_id: str) -> int:
             if entry.get(name) not in (None, ""):
                 say(f"    {label}: {entry[name]}")
     blocking = list(dict.fromkeys(e["key"] for e in report["items"] if e["severity"] == "block"))
+    by_link = _blank_missing(report["items"])
+    if by_link:
+        say(f"File để trống {', '.join(by_link)}: điền override, value, và provenance gồm method=human, source_url "
+            "(trang đã mở), checked_at (ngày mở); official_number phải trùng danh mục")
     target = folder / "review.json"
     if not target.exists():
         # No action is filled in: the schema refuses "" until a person chooses one.
         write_json(target, {"id": catalog_id, "report_sha256": sha,
-                            "decisions": [{"key": key, "action": ""} for key in blocking]})
+                            "decisions": [_sample(key, by_link) for key in blocking]})
         say(f"Đã tạo mẫu {target}: điền action (accept, override, drop) cho từng mục")
     else:
         say(f"Đã có {target}, giữ nguyên")

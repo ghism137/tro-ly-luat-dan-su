@@ -18,7 +18,7 @@ from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
 from intake.b4_relations import check_relations, line_key
 from intake.b4_values import Files
-from intake.b5_fields import apply_field, check_override
+from intake.b5_fields import apply_field, blank_fields, check_override
 from intake.b5_review import ApproveError, Review, check_human
 from intake.html_text import SourcePage
 from intake.legal_sources import has_link_flag
@@ -156,7 +156,9 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
             continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
-        apply_field(meta, provenance, decision, entries, files, nodes, today=today)
+        apply_field(meta, provenance, decision, entries, files, nodes, today=today,
+                    blank=blank_fields(inputs.structure["issues"]),
+                    catalog_number=inputs.catalog_row.get("official_number") or "")
     still_open, by_person = _status(out, inputs, pages, review.decisions.get("status"), files, today)
     # A `valid_to` the reviewer set stands over the one the status step derived.
     if (decision := review.decisions.get("valid_to")) and decision["action"] == "override":

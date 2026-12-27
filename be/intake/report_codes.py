@@ -1,0 +1,50 @@
+"""The Vietnamese names and advice of the queue codes `report.md` prints (spec 002 data-model §4)."""
+
+from __future__ import annotations
+
+from intake.b5_fields import BY_PERSON, BY_PERSON_IF_BLANK, EDITABLE
+
+# code → (name, what the reviewer has to do). The order is the order of the groups in the report.
+CODES: dict[str, tuple[str, str]] = {
+    "stale_input": ("Báo cáo đã cũ so với file đầu vào", "Chạy lại bước kiểm (B2, B4) rồi mới duyệt."),
+    "schema": ("Dữ liệu sai khuôn quy định", "Sửa giá trị hoặc quan hệ được nêu cho đúng khuôn."),
+    "structure_error": ("Lỗi cấu trúc văn bản", "Đối chiếu với file văn bản. Chỉ được chấp nhận (accept) kèm lời giải "
+                        "thích (note) không rỗng; không sửa hay bỏ được."),
+    "evidence_not_found": ("Không tìm thấy câu trích trong file", "Giá trị đã bị loại. Mở file, tìm đúng câu rồi nhập lại."),
+    "value_mismatch": ("Giá trị không khớp câu trích", "Giá trị đã bị loại. Đọc câu trích rồi nhập giá trị đúng."),
+    "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
+    "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
+    "missing_required": ("Thiếu trường bắt buộc", "Mở link, tìm giá trị và điền vào, kèm địa chỉ trang đã xem."),
+    "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
+    "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
+    "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "
+                                   "được nêu."),
+    "partial_repeal_without_relation": ("Hết hiệu lực một phần nhưng chưa rõ phần nào", "Nếu biết phần đã hết, thêm "
+                                        "quan hệ nhắm vào đúng vị trí đó."),
+    "unknown_target": ("Quan hệ trỏ tới văn bản ngoài danh mục", "Kiểm số hiệu văn bản đích."),
+    "duplicate_document": ("Trùng văn bản", "Chọn file đúng, hoặc xác nhận việc ghi đè bản đã duyệt."),
+    "doc_type_mismatch": ("Loại văn bản không thống nhất", "Xem văn bản và xác nhận loại đúng."),
+    "agent_conflict": ("Agent ghi nhận mâu thuẫn", "Đọc ghi chú, kiểm trong văn bản xem giá trị nào đúng."),
+    "agent_value": ("Giá trị do agent đọc", "So từng giá trị với câu trích ở mục \"Giá trị do agent đọc\"."),
+    "signer_missing": ("Không đọc được người ký", "Xem cuối văn bản; điền tên nếu thấy."),
+    "checklist": ("Mục trong danh sách kiểm tra", "Kiểm theo mô tả của mục."),
+}
+# `missing_required` for the fields B5 will not take from a link check (spec 001 FR-014): say what it does take.
+_NEEDS_QUOTE = ("Phải có câu trích, không dùng `method=human` được: `override` với `method` là `file_text` (câu trong "
+                "file văn bản) hoặc `source_page` (câu trong bản lưu HTML của trang nguồn; chưa có thì thả bản lưu "
+                "cùng file vào `nhap/` rồi chạy lại B1, B2, B4).")
+_NOT_IN_REVIEW = ("Không điền được trong `review.json`: sửa dòng danh mục hoặc file trong `nhap/` rồi chạy lại B1, B2, "
+                  "B4; vẫn thiếu thì báo người phụ trách.")
+UNKNOWN_CODE = ("Mã chưa có tên tiếng Việt", "Đọc mô tả và hỏi người phụ trách trước khi duyệt.")
+_BLANK = ("File để trống trường này: mở trang nguồn, `override` với `provenance` gồm `method`: `human`, "
+          "`source_url` (trang đã mở), `checked_at` (ngày mở), kèm địa chỉ trang đã xem; không cần câu trích. "
+          "`official_number` phải trùng số hiệu trong danh mục.")
+
+
+def advice(item: dict, default: str, blank: frozenset[str] = frozenset()) -> str:
+    """What the reviewer does with one entry; `blank`: the fields the file left empty."""
+    if item["code"] != "missing_required" or item["key"] in BY_PERSON:
+        return default
+    if item["key"] in BY_PERSON_IF_BLANK and item["key"] in blank:
+        return _BLANK
+    return _NEEDS_QUOTE if item["key"] in EDITABLE else _NOT_IN_REVIEW

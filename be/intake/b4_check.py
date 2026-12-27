@@ -72,11 +72,16 @@ def _from_catalog(out: Merge, row: Mapping[str, str], doc_type: str) -> None:
         out.meta["groups"] = groups
 
 
+def same_number(number: str, expected: str) -> bool:
+    """A number of the document against the catalog cell; `Đ` and `D` are the same letter."""
+    plain = str.maketrans("Đđ", "Dd")
+    return normalize(number).translate(plain) == normalize(expected).translate(plain)
+
+
 def catalog_checks(out: Merge, inputs: Inputs) -> None:
     row, doc_id = inputs.catalog_row, inputs.intake["doc_id"]
     number, expected = out.meta.get("official_number"), row.get("official_number") or ""
-    plain = str.maketrans("Đđ", "Dd")
-    if number and normalize(number).translate(plain) != normalize(expected).translate(plain):
+    if number and not same_number(number, expected):
         out.items.append(item("catalog_mismatch", "official_number", "Lệch danh mục: số hiệu trong văn bản khác",
                               catalog_value=expected, **proof_extra(number, out.provenance["official_number"])))
     approved = [r["id"] for r in inputs.catalog_rows

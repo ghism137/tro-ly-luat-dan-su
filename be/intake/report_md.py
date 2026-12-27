@@ -12,45 +12,14 @@ import re
 import unicodedata
 from pathlib import Path
 
-from intake.b5_fields import BY_PERSON, EDITABLE
+from intake.b5_fields import blank_fields
 from intake.jsonio import write_bytes_atomic
+from intake.report_codes import CODES, UNKNOWN_CODE, advice
 from intake.schemas import validate
 
 VALUE_LIMIT = 300
 EVIDENCE_LIMIT = 500  # the longest quote the data contract allows
 
-# code → (name, what the reviewer has to do). The order is the order of the groups in the report.
-CODES: dict[str, tuple[str, str]] = {
-    "stale_input": ("Báo cáo đã cũ so với file đầu vào", "Chạy lại bước kiểm (B2, B4) rồi mới duyệt."),
-    "schema": ("Dữ liệu sai khuôn quy định", "Sửa giá trị hoặc quan hệ được nêu cho đúng khuôn."),
-    "structure_error": ("Lỗi cấu trúc văn bản", "Đối chiếu với file văn bản. Chỉ được chấp nhận (accept) kèm lời giải "
-                        "thích (note) không rỗng; không sửa hay bỏ được."),
-    "evidence_not_found": ("Không tìm thấy câu trích trong file", "Giá trị đã bị loại. Mở file, tìm đúng câu rồi nhập lại."),
-    "value_mismatch": ("Giá trị không khớp câu trích", "Giá trị đã bị loại. Đọc câu trích rồi nhập giá trị đúng."),
-    "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
-    "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
-    "missing_required": ("Thiếu trường bắt buộc", "Mở link, tìm giá trị và điền vào, kèm địa chỉ trang đã xem."),
-    "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
-    "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
-    "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "
-                                   "được nêu."),
-    "partial_repeal_without_relation": ("Hết hiệu lực một phần nhưng chưa rõ phần nào", "Nếu biết phần đã hết, thêm "
-                                        "quan hệ nhắm vào đúng vị trí đó."),
-    "unknown_target": ("Quan hệ trỏ tới văn bản ngoài danh mục", "Kiểm số hiệu văn bản đích."),
-    "duplicate_document": ("Trùng văn bản", "Chọn file đúng, hoặc xác nhận việc ghi đè bản đã duyệt."),
-    "doc_type_mismatch": ("Loại văn bản không thống nhất", "Xem văn bản và xác nhận loại đúng."),
-    "agent_conflict": ("Agent ghi nhận mâu thuẫn", "Đọc ghi chú, kiểm trong văn bản xem giá trị nào đúng."),
-    "agent_value": ("Giá trị do agent đọc", "So từng giá trị với câu trích ở mục \"Giá trị do agent đọc\"."),
-    "signer_missing": ("Không đọc được người ký", "Xem cuối văn bản; điền tên nếu thấy."),
-    "checklist": ("Mục trong danh sách kiểm tra", "Kiểm theo mô tả của mục."),
-}
-# `missing_required` for the fields B5 will not take from a link check (spec 001 FR-014): say what it does take.
-_NEEDS_QUOTE = ("Phải có câu trích, không dùng `method=human` được: `override` với `method` là `file_text` (câu trong "
-                "file văn bản) hoặc `source_page` (câu trong bản lưu HTML của trang nguồn; chưa có thì thả bản lưu "
-                "cùng file vào `nhap/` rồi chạy lại B1, B2, B4).")
-_NOT_IN_REVIEW = ("Không điền được trong `review.json`: sửa dòng danh mục hoặc file trong `nhap/` rồi chạy lại B1, B2, "
-                  "B4; vẫn thiếu thì báo người phụ trách.")
-UNKNOWN_CODE = ("Mã chưa có tên tiếng Việt", "Đọc mô tả và hỏi người phụ trách trước khi duyệt.")
 _LINK_CODES = {"source_mismatch", "missing_required", "status_conflict", "status_unconfirmed"}
 _OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)
 _KINDS = {"field": "trường", "relation": "quan hệ", "document": "cả văn bản"}
@@ -122,12 +91,6 @@ def _item(item: dict, meta: dict) -> list[str]:
     return lines
 
 
-def _action(item: dict, default: str) -> str:
-    if item["code"] != "missing_required" or item["key"] in BY_PERSON:
-        return default
-    return _NEEDS_QUOTE if item["key"] in EDITABLE else _NOT_IN_REVIEW
-
-
 def _by_target(items: list[dict]) -> list[str]:
     """`unknown_target`, one line per target document; every key stays, since `review.json` matches on it."""
     targets: dict[str, list[str]] = {}
@@ -138,7 +101,8 @@ def _by_target(items: list[dict]) -> list[str]:
             + ", ".join(_code(key, limit=None) for key in keys) for target, keys in targets.items()]
 
 
-def _section(title: str, items: list[dict], meta: dict, severity: str) -> list[str]:
+def _section(title: str, items: list[dict], meta: dict, severity: str,
+             blank: frozenset[str] = frozenset()) -> list[str]:
     if not items:
         return []
     order = list(CODES)
@@ -152,8 +116,9 @@ def _section(title: str, items: list[dict], meta: dict, severity: str) -> list[s
             lines += ["", f"Việc cần làm: {action}", "", *_by_target(group)]
             continue
         said = None
-        for item in sorted(group, key=lambda i: _action(i, action)):  # stable: the order within one action stays
-            if (todo := _action(item, action)) != said:
+        ordered = sorted(group, key=lambda i: advice(i, action, blank))  # stable: order within one action stays
+        for item in ordered:
+            if (todo := advice(item, action, blank)) != said:
                 said = todo
                 lines += ["", f"Việc cần làm: {todo}", ""]
             if code == "agent_value" and severity == "warn":  # value and quote are in the agent section
@@ -260,8 +225,10 @@ def render_report(report: object) -> str:
         first += f" **{len(others)} văn bản khác bị đổi trạng thái hoặc cần xem.**"
     lines = [first, "", f"# Báo cáo kiểm: {_code(report['id'])}, văn bản {_code(report['doc_id'])}"]
     lines += _others(others)
-    lines += _section("Mục chặn: phải xử lý trước khi duyệt", blocks, meta, "block")
-    lines += _section("Cảnh báo: cần xem, không chặn", warns, meta, "warn")
+    noted = [i["key"].split("|", 1) for i in items if i["key"].startswith("field_blank_in_text|")]
+    blank = blank_fields({"code": code, "detail": detail} for code, detail in noted)
+    lines += _section("Mục chặn: phải xử lý trước khi duyệt", blocks, meta, "block", blank)
+    lines += _section("Cảnh báo: cần xem, không chặn", warns, meta, "warn", blank)
     if not items:
         lines += ["", "Không có mục nào trong hàng đợi duyệt."]
     else:
