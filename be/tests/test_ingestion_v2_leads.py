@@ -4,6 +4,7 @@ import os
 import unittest
 from unittest import mock
 
+from ingestion import v2_validity
 from ingestion.v2_leads import lead_spans
 from intake.schemas import validate
 from intake.structure import parse_document
@@ -165,6 +166,21 @@ class UnchangedTests(LeadCase):
             found = self.chunks()
         self.assertEqual({k: v[0] for k, v in found.items()},
                          {"d5k1": "\n".join(_LINES[:5]), "d5k2": _K2})
+
+
+class CostTests(LeadCase):
+    def calls(self, clauses):
+        """(date computations, indexes built) of one build of a document with `clauses` introductions."""
+        lines = [_TITLE, _INTRO]
+        for n in range(1, clauses + 1):
+            lines += [f"{n}. Khoản {n} giả lập gồm:", f"a) trường hợp {n} thứ nhất;", f"b) trường hợp {n} thứ hai."]
+        with mock.patch.object(v2_validity, "_values", wraps=v2_validity._values) as values, \
+                mock.patch.object(v2_validity, "Positions", wraps=v2_validity.Positions) as positions:
+            self.chunks(tuple(lines), relations=[relation()], vbhn=True)
+        return values.call_count, positions.call_count
+
+    def test_work_does_not_grow_with_the_number_of_introductions(self):
+        self.assertEqual(self.calls(2), self.calls(20))
 
 
 class SpanTests(unittest.TestCase):

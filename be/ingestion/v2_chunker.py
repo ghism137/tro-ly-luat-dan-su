@@ -61,9 +61,8 @@ def chunk_document(text: str, *, meta: dict, opts: Options, genre: str = "standa
                    cuts: frozenset[int] = frozenset()) -> ChunkResult:
     """`meta`: doc_id, valid_from, valid_to, groups, domain, text_source, effective_exceptions, accepted_issues.
     `footnotes`, `images`: as in `TextDoc`. `appendix_of`: see `parse_document`. `amended`: positions that approved
-    relations act on. `cuts`: ends of introductions that have
-    another date than what follows (`v2_validity`). A document with blocking parse errors that no person explained
-    gives no chunk (FR-008)."""
+    relations act on. `cuts`: ends of introductions that have another date than what follows (`v2_validity`).
+    A document with blocking parse errors that no person explained gives no chunk (FR-008)."""
     parsed = parse_document(text, genre, images=images or (), appendix_of=appendix_of, accepted=meta.get("accepted_issues") or ())
     if parsed.errors:
         return ChunkResult([], [{"code": "blocked", "detail": e["detail"], "cause": e["code"]} for e in parsed.errors])
