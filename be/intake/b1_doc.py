@@ -62,13 +62,19 @@ def short_name(title: str) -> str:
 
 
 def heading_type(text: str, official_number: str) -> str | None:
-    """Type of a National Assembly document from the type line above the body; `None` when it cannot be told."""
+    """Type of a National Assembly document from the type line above the body; `None` when it cannot be told.
+
+    A gazette may print another text first (the order that promulgates a law), so the search starts at the number
+    line of this document when the file has one, else at the top."""
     suffix = official_number.strip().rsplit("/", 1)[-1].upper()
     if not re.fullmatch(r"(UBTV)?QH[0-9]+", suffix):
         return None
     standing = suffix.startswith("UBTV")
-    for line in text.split("\n"):
-        line = re.sub(r"\[\^\d+\]", "", line).strip()
+    lines = [re.sub(r"\[\^\d+\]", "", line).strip() for line in text.split("\n")]
+    own = re.compile(rf"(?:^|\|)\s*(?:[-_*]{{2,}}\s*)?(?:(?:Bộ luật|Luật|Nghị quyết)\s+)?[Ss]ố\s*:\s*"
+                     rf"{re.escape(official_number.strip())}(?![\w/-])")
+    start = next((i for i, line in enumerate(lines) if own.search(line)), 0)
+    for line in lines[start:]:
         if _BODY_START.match(line):
             break
         match = _HEADING.match(line)

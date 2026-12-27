@@ -4,7 +4,7 @@ import shutil
 import unittest
 from unittest import mock
 
-from intake.b1_doc import SofficeMissing, soffice_convert
+from intake.b1_doc import SofficeMissing, heading_type, soffice_convert
 from tests import fixtures_docx as fx
 from tests.intake_b1_helpers import InboxCase, docx, pdf
 
@@ -171,6 +171,28 @@ class DocTests(InboxCase):
         self.put("LD-01.doc", b"doc cu")
         self.run_b1(convert=empty)
         self.assertEqual(self.stopped(), "unusable_file")
+
+
+class HeadingTypeTests(unittest.TestCase):
+    """A gazette prints the order that promulgates a law before the law itself (invented text)."""
+
+    NUMBER = "45/2099/QH14"
+    ORDER = "\n".join(["20-11-2099 - Luật số 45/2099/QH14 Bộ luật Mẫu.", "Số: 08/2099/L-CTN", "LỆNH",
+                       "Căn cứ Điều 88 của văn bản mẫu;", "Nguyễn Văn Mẫu", "QUỐC HỘI"])
+
+    def law(self, number_line: str) -> str:
+        return "\n".join([self.ORDER, number_line, "BỘ LUẬT", "MẪU", "Căn cứ văn bản mẫu;", "Điều 1. A"])
+
+    def test_the_type_line_is_searched_after_the_own_number_line(self):
+        for line in ("Bộ luật số: 45/2099/QH14", "| Bộ luật số: 45/2099/QH14 | Hà Nội |", "Luật số:45/2099/QH14"):
+            with self.subTest(line=line):
+                self.assertEqual(heading_type(self.law(line), self.NUMBER), "bo_luat")
+
+    def test_without_that_number_line_the_search_stops_at_the_first_grounds(self):
+        for line in ("Bộ luật số: 45/2099/QH145", "Số 45/2099/QH14"):
+            with self.subTest(line=line):
+                self.assertIsNone(heading_type(self.law(line), self.NUMBER))
+        self.assertEqual(heading_type("QUỐC HỘI\nLUẬT\nCăn cứ văn bản mẫu;", self.NUMBER), "luat")
 
 
 if __name__ == "__main__":
