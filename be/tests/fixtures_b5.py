@@ -73,7 +73,7 @@ class DataCase(unittest.TestCase):
         path = self.root / "danh_muc" / "catalog.csv"
         if path.exists():
             self.rows = read_catalog(path)  # keep the cells an approval changed
-        values = {"id": catalog_id, "official_number": number, "doc_id": doc_id_from_number(number), **changes}
+        values = {"id": catalog_id, "official_number": number, "doc_id": "", **changes}  # blank, as in the real file
         self.rows = [r for r in self.rows if r["id"] != catalog_id] + [f.row(**values)]
         with path.open("w", encoding="utf-8-sig", newline="") as handle:
             writer = csv.DictWriter(handle, COLUMNS)

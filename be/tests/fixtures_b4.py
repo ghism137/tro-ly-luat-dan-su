@@ -74,7 +74,7 @@ def proposed(fields: dict | None = None, **changes) -> dict:
 
 def row(**changes) -> dict:
     out = {
-        "id": "LD-01", "title": "Văn bản thử", "official_number": NUMBER, "doc_id": "05_2099_ND-CP",
+        "id": "LD-01", "title": "Văn bản thử", "official_number": NUMBER, "doc_id": "",
         "domain": "lao_dong", "groups": "LD1 LD2", "role": "Gốc", "priority": "P1", "verify": "",
         "status": "con_hieu_luc", "download_status": "da_tai", "source_url": URL, "source_site": "vbpl.vn",
         "assignee": "m1", "notes": "",

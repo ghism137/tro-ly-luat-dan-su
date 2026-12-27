@@ -119,7 +119,7 @@ def catalog() -> list[dict]:
     status = {A: "con_hieu_luc", B: "chua_xac_dinh", DECREE: "chua_xac_dinh", SKIPPED: "con_hieu_luc"}
     download = {A: "chua_tim", B: "chua_tim", SKIPPED: "bo_qua"}
     return [fx.catalog_row(
-        i, official_number=n, doc_id=doc_id(n), groups="LD1", title=f"Văn bản mẫu {i}",
+        i, official_number=n, doc_id="", groups="LD1", title=f"Văn bản mẫu {i}",
         status=status.get(i, "con_hieu_luc"), download_status=download.get(i, "da_tai"),
         source_url=f"https://vbpl.vn/trang-mau-{i}") for i, n in NUMBERS.items()]
 

@@ -10,9 +10,11 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from intake.check_catalog import DOWNLOAD, STATUS
+from intake.ids import doc_id_from_number
 from intake.jsonio import write_bytes_atomic
 
 COLUMNS = (
@@ -23,6 +25,16 @@ _ALLOWED = {"download_status": DOWNLOAD, "status": STATUS - {""}}
 _CELL = re.compile(r'("(?:[^"]|"")*"|(?!")[^,\r\n]*)(,|\r\n|\r|\n|\Z)')
 
 Span = tuple[int, int]
+
+
+def row_doc_id(row: Mapping[str, str]) -> str:
+    """`doc_id` of a row: the cell, else built from `official_number` (people leave the cell blank); "" if neither."""
+    if cell := (row.get("doc_id") or "").strip():
+        return cell
+    try:
+        return doc_id_from_number(row.get("official_number") or "")
+    except ValueError:
+        return ""
 
 
 def _records(text: str) -> list[list[Span]]:

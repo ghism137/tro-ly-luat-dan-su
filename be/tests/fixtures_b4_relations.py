@@ -37,7 +37,7 @@ def vbhn_inputs(text: str, notes: dict, issues: list | None = None, **changes):
     tree = structure(nodes=parsed.nodes, excluded_ranges=parsed.excluded_ranges, issues=issues or [],
                      footnotes=[{"marker": f"[^{n}]", "text": note} for n, note in notes.items()])
     base = dict(intake=intake(doc_type="vbhn"), structure=tree, text=text, catalog_row=row(),
-                catalog_rows=(row(), row(id="LD-02", doc_id=ORIGIN, official_number=ORIGIN_NUMBER)))
+                catalog_rows=(row(), row(id="LD-02", official_number=ORIGIN_NUMBER)))
     base.update(changes)
     return inputs(**base)
 
@@ -49,7 +49,7 @@ def run(ready, *lines, meta=None, manifest=()):
 
 def normative(**changes):
     """The plain decree of `fixtures_b4` as the document under review."""
-    base = dict(catalog_rows=(row(), row(id="LD-02", doc_id=ORIGIN, official_number=ORIGIN_NUMBER)))
+    base = dict(catalog_rows=(row(), row(id="LD-02", official_number=ORIGIN_NUMBER)))
     base.update(changes)
     return inputs(**base)
 

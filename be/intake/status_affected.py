@@ -11,7 +11,7 @@ from pathlib import Path
 
 from intake.b4_check import combine_pages
 from intake.b5_review import ApproveError
-from intake.catalog import read_catalog
+from intake.catalog import read_catalog, row_doc_id
 from intake.check_catalog import STATUS
 from intake.html_text import read_snapshot
 from intake.legal_sources import site_of
@@ -74,7 +74,7 @@ def reached(rows: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[st
 
 
 def listed_rows(catalogs: Iterable[tuple[Path, Mapping]], doc_id: str) -> list[tuple[Path, Mapping]]:
-    return [(p, c) for p, c in catalogs if c.get("doc_id") == doc_id and c["download_status"] != "bo_qua"]
+    return [(p, c) for p, c in catalogs if row_doc_id(c) == doc_id and c["download_status"] != "bo_qua"]
 
 
 @dataclass(frozen=True)

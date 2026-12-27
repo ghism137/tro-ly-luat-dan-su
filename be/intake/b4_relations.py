@@ -16,6 +16,7 @@ from intake.b4_items import WARN, item
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
 from intake.b4_values import Files, _quoted_doc_ids, check_value
+from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
 from intake.evidence import contains_number, normalize
 from intake.html_text import read_snapshot
@@ -33,9 +34,9 @@ class _Context:
         self.is_vbhn = inputs.intake["doc_type"] == "vbhn"
         self.original = meta.get("consolidates") if self.is_vbhn else None
         rows = [*inputs.catalog_rows, inputs.catalog_row]
-        self.numbers = {r["doc_id"]: r["official_number"] for r in rows
-                        if r.get("doc_id") and r.get("official_number")}
-        self.catalog = {r.get("doc_id") for r in rows} | {self.doc_id}
+        self.numbers = {row_doc_id(r): r["official_number"] for r in rows
+                        if row_doc_id(r) and r.get("official_number")}
+        self.catalog = {row_doc_id(r) for r in rows} | {self.doc_id}
         self.tree = {node["locator"] for node in walk(inputs.structure["nodes"])}
         url = inputs.catalog_row.get("source_url")
         pages = {name: read_snapshot(html, site_of(url) or "") for name, html in inputs.snapshots.items()}

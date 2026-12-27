@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from intake.catalog import COLUMNS, read_catalog, update_row
+from intake.catalog import COLUMNS, read_catalog, row_doc_id, update_row
 from tests import fixtures_docx as fx
 
 HEADER = ",".join(COLUMNS)
@@ -40,6 +40,13 @@ class ReadTests(Base):
         self.write(f"{HEADER},them\r\n{line('LD-01')},x\r\n{blank}\r\n\r\n")
         rows = read_catalog(self.path)
         self.assertEqual([(r["id"], r["them"]) for r in rows], [("LD-01", "x")])
+
+    def test_doc_id_of_a_row(self):
+        number = "05/2099/NĐ-CP"
+        self.assertEqual(row_doc_id({"doc_id": "", "official_number": number}), "05_2099_ND-CP")  # as people leave it
+        self.assertEqual(row_doc_id({"doc_id": " 05_2099_ND-CP ", "official_number": "khác"}), "05_2099_ND-CP")
+        self.assertEqual(row_doc_id({"doc_id": "", "official_number": "chưa rõ"}), "")
+        self.assertEqual(row_doc_id({}), "")
 
     def test_untrustworthy_files_raise(self):
         cases = {

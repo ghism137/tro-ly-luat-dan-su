@@ -13,6 +13,7 @@ import re
 import unicodedata
 from datetime import date
 
+from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
 from intake.ids import doc_id_from_number, doc_type_from_number
 from intake.locators import depth, overlaps
@@ -37,15 +38,6 @@ def _consolidations(result, metas: dict, target: str) -> list[dict]:
     return [metas[d] for d in sorted(result.built) if metas[d]["is_consolidated"] and metas[d]["consolidates"] == target]
 
 
-def _row_id(row: dict) -> str | None:
-    if row["doc_id"].strip():
-        return row["doc_id"].strip()
-    try:
-        return doc_id_from_number(row["official_number"])
-    except ValueError:
-        return None
-
-
 def _related(row: dict) -> list[tuple[str, str]]:
     """(official number, doc_id) of every number after "Liên quan:" in `notes`, the row's own left out."""
     _, found, tail = unicodedata.normalize("NFC", row["notes"]).partition(_RELATED)
@@ -55,7 +47,7 @@ def _related(row: dict) -> list[tuple[str, str]]:
             doc_id = doc_id_from_number(match[0])
         except ValueError:
             continue
-        if doc_id != _row_id(row):
+        if doc_id != row_doc_id(row):
             out[doc_id] = match[0]
     return [(number, doc_id) for doc_id, number in out.items()]
 
@@ -76,7 +68,7 @@ def _why_absent(result, doc_id: str | None, row: dict | None, catalog: list[dict
 
 
 def _amenders(result, metas: dict, catalog: list[dict] | None, rows: list[dict]):
-    by_id = {_row_id(row): row for row in catalog or [] if _row_id(row)}
+    by_id = {row_doc_id(row): row for row in catalog or [] if row_doc_id(row)}
     found: dict[tuple[str, str], dict] = {}
 
     def present(target: str) -> bool:
@@ -111,7 +103,7 @@ def _amenders(result, metas: dict, catalog: list[dict] | None, rows: list[dict])
 
     replaced, unnamed = [], []
     for row in rows:
-        related, doc_id = _related(row), _row_id(row)
+        related, doc_id = _related(row), row_doc_id(row) or None
         if row["role"] == _AMENDING:
             if not related:
                 unnamed.append({"catalog_id": row["id"], "official_number": row["official_number"]})

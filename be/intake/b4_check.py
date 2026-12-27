@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
 from intake.b4_values import Files, has_outer_space
+from intake.catalog import row_doc_id
 from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
 from intake.html_text import SourcePage, read_snapshot
@@ -79,7 +80,7 @@ def catalog_checks(out: Merge, inputs: Inputs) -> None:
         out.items.append(item("catalog_mismatch", "official_number", "Lệch danh mục: số hiệu trong văn bản khác",
                               catalog_value=expected, **proof_extra(number, out.provenance["official_number"])))
     approved = [r["id"] for r in inputs.catalog_rows
-                if r.get("doc_id") == doc_id and r.get("download_status") == "da_duyet"]
+                if row_doc_id(r) == doc_id and r.get("download_status") == "da_duyet"]
     if approved:
         out.items.append(item("duplicate_document", doc_id, "Văn bản đã được duyệt ở dòng " + ", ".join(approved),
                               severity=WARN, kind="document"))
