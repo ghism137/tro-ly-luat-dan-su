@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from ingestion.v2_manifest import _date_errors
+from intake.b4_affected import KEY_PREFIX
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
@@ -148,6 +149,9 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     for key, decision in review.decisions.items():
         entries = by_key[key]
         codes = {e["code"] for e in entries}
+        if key.startswith(KEY_PREFIX) and decision["action"] != "accept":
+            raise ApproveError(f"{decision['action']} {key}: status của văn bản khác không sửa hay bỏ được trong "
+                               "review này; nếu sai thì drop quan hệ, hoặc duyệt lại chính văn bản đó")
         if decision["action"] == "accept" or key == "status" or any(e["kind"] == "relation" for e in entries):
             continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:

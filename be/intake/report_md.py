@@ -45,6 +45,7 @@ CODES: dict[str, tuple[str, str]] = {
 }
 UNKNOWN_CODE = ("Mã chưa có tên tiếng Việt", "Đọc mô tả và hỏi người phụ trách trước khi duyệt.")
 _LINK_CODES = {"source_mismatch", "missing_required", "status_conflict", "status_unconfirmed"}
+_OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)
 _KINDS = {"field": "trường", "relation": "quan hệ", "document": "cả văn bản"}
 _RELATIONS = {"amends": "sửa đổi", "supplements": "bổ sung", "repeals": "bãi bỏ", "replaces": "thay thế",
               "guides": "hướng dẫn", "consolidates": "hợp nhất"}
@@ -134,6 +135,19 @@ def _section(title: str, items: list[dict], meta: dict, severity: str) -> list[s
     return lines
 
 
+def _others(items: list[dict]) -> list[str]:
+    """Their own section, first: nothing has to be decided, yet approving rewrites those documents."""
+    if not items:
+        return []
+    lines = ["", f"## Văn bản khác bị đổi trạng thái hoặc cần xem ({len(items)})", "",
+             "Duyệt văn bản này thì máy ghi các thay đổi dưới đây; mục ghi \"giữ nguyên\" thì không đổi. Không cần "
+             "quyết định, không `override` hay `drop` được. Thấy sai thì `drop` quan hệ gây ra nó, đừng duyệt khi chưa "
+             "rõ.", ""]
+    for item in items:
+        lines += _item(item, {})
+    return lines
+
+
 def _provenance(meta: dict) -> dict:
     value = meta.get("provenance")
     return value if isinstance(value, dict) else {}
@@ -204,14 +218,18 @@ def render_report(report: object) -> str:
         raise ReportError("report.json không đúng schema: " + "; ".join(errors))
     meta, items = report["merged_meta"], report["items"]
     blocks = [i for i in items if i["severity"] == "block"]
-    warns = [i for i in items if i["severity"] == "warn"]
+    others = [i for i in items if i["key"].startswith(_OTHERS)]
+    warns = [i for i in items if i["severity"] == "warn" and i not in others]
     if blocks:
         first = f"**CHƯA DUYỆT ĐƯỢC: còn {len(blocks)} mục chặn** ({len(warns)} mục cảnh báo)."
     elif not report["passed"]:
         first = "**CHƯA DUYỆT ĐƯỢC: còn 0 mục chặn nhưng báo cáo ghi là chưa đạt; hãy chạy lại bước kiểm B4.**"
     else:
         first = f"**DUYỆT ĐƯỢC: không còn mục chặn** ({len(warns)} mục cảnh báo cần xem)."
+    if others:
+        first += f" **{len(others)} văn bản khác bị đổi trạng thái hoặc cần xem.**"
     lines = [first, "", f"# Báo cáo kiểm: {_code(report['id'])}, văn bản {_code(report['doc_id'])}"]
+    lines += _others(others)
     lines += _section("Mục chặn: phải xử lý trước khi duyệt", blocks, meta, "block")
     lines += _section("Cảnh báo: cần xem, không chặn", warns, meta, "warn")
     if not items:

@@ -9,6 +9,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
+from intake.b4_affected import affected_items
 from intake.b4_check import Inputs, build_report, check_fields
 from intake.b4_relations import check_relations
 from intake.catalog import read_catalog
@@ -88,12 +89,14 @@ def run_b4(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.
            relations: Iterable[Mapping] = ()) -> dict:
     """Check one work item, write its `report.json` and return it.
 
-    `relation_items` and `relations` are added to those of `proposed.relations.jsonl`.
+    `relation_items` and `relations` are added to those of `proposed.relations.jsonl`. The other documents whose
+    status those relations change are flagged too (FR-027).
     """
     inputs, lines, manifest = prepare(folder, catalog_path, relations_path, today=today,
                                       status_override=status_override)
     check = check_fields(inputs)
     items, checked = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
+    items += affected_items(inputs, checked, manifest, Path(relations_path).parent, Path(catalog_path).parent)
     report = build_report(inputs, relation_items=[*relation_items, *items], relations=[*relations, *checked],
                           check=check)
     write_json(Path(folder) / "report.json", report)

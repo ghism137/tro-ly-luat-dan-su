@@ -14,19 +14,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingestion.v2_manifest import _date_errors
-from intake.b4_check import combine_pages
 from intake.b5_review import ApproveError
-from intake.catalog import read_catalog
-from intake.check_catalog import STATUS
-from intake.html_text import read_snapshot
 from intake.jsonio import encode_line
-from intake.legal_sources import site_of
 from intake.schemas import validate
-from intake.status_rules import (EXPIRED, REPORT_COLUMNS, UNKNOWN, Basis, StatusResult, conclude_status,
-                                 status_as_of)
+from intake.status_affected import CATALOGS, file_names, folder_of, judge, listed_rows, read_catalogs, saved_pages
+from intake.status_rules import EXPIRED, REPORT_COLUMNS, UNKNOWN, Basis, StatusResult, status_as_of
 
-_COURT = ("an_le", "ban_an", "giai_dap")
-CATALOGS = {"AL": "an_le.csv", "GD": "giai_dap.csv", "BA": "ban_an.csv"}  # by id prefix; else catalog.csv
 # Generated fields (spec 001 FR-017): name -> (relation types, this document's end, the other end).
 _GENERATED = {
     "amends": (("amends", "supplements"), "source_doc_id", "target_doc_id"),
@@ -65,25 +58,6 @@ def read_keyed(path: Path, key: str) -> Rows:
 
 def as_bytes(rows: Rows) -> bytes:
     return "".join((rows[k][1] or encode_line(rows[k][0])) + "\n" for k in sorted(rows)).encode("utf-8")
-
-
-def folder_of(root: Path, row: Mapping) -> Path:
-    """`van_ban/{domain}/{doc_type}/`, court documents without the domain (data-model §1)."""
-    doc_type = row["doc_type"]
-    parts = (doc_type,) if doc_type in _COURT else (row["domain"], doc_type)
-    base = (root / "van_ban").resolve()
-    out = base.joinpath(*parts).resolve()
-    if base not in out.parents:
-        raise ApproveError("đường dẫn đích ra ngoài van_ban/")
-    return out
-
-
-def file_names(row: Mapping) -> list[str]:
-    """The files of a document beside its `.meta.json`; each must be a plain name."""
-    names = [row["file_name"], *row.get("source_snapshot", ()), *filter(None, [row.get("original_pdf")])]
-    if any(not n or Path(n).name != n or n in (".", "..") or "\\" in n for n in names):
-        raise ApproveError("tên file không hợp lệ (chứa đường dẫn)")
-    return names
 
 
 def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Rows, list[dict]]:
@@ -130,16 +104,6 @@ class Statuses:
     unconcluded: list[str] = field(default_factory=list)  # for the person: relations point here, nothing concluded
 
 
-def read_catalogs(root: Path, undo: Mapping) -> list[tuple[Path, dict]]:
-    """`(file, row)` of every catalog, with the cells an unfinished approval changed put back."""
-    out = []
-    for name in ("catalog.csv", *CATALOGS.values()):
-        path = root / "danh_muc" / name
-        if path.exists():
-            out += [(path, {**row, **undo.get(row["id"], {})}) for row in read_catalog(path)]
-    return out
-
-
 def _result(value: str, proof: Mapping, row: Mapping, mark: str) -> StatusResult:
     basis = Basis("source_page", proof.get("method"), proof.get("evidence") or proof.get("source_url"),
                   proof.get("evidence_file") or row.get("source_url"))
@@ -163,16 +127,6 @@ def _apply(row: dict, result: StatusResult, day: str) -> dict:
     return out
 
 
-def _pages(root: Path, row: Mapping) -> dict:
-    out = {}
-    for name in file_names(row)[1:]:
-        path = folder_of(root, row) / name
-        if name.endswith(".html"):
-            out[name] = read_snapshot(path.read_text(encoding="utf-8-sig", errors="replace"),
-                                      site_of(row.get("source_url")) or "")
-    return out
-
-
 def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: set[str], own: str,
                       own_pages: Mapping, catalogs: list, dropped: set[str], *, day: str, today,
                       override: str | None, own_by_person: bool = False) -> Statuses:
@@ -185,38 +139,21 @@ def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: s
     out, mark = Statuses(), status_as_of(today, override)
     for doc_id in sorted(affected):
         row = rows[doc_id][0] if doc_id in rows else None
-        listed = [(p, c) for p, c in catalogs if c.get("doc_id") == doc_id and c["download_status"] != "bo_qua"]
+        listed = listed_rows(catalogs, doc_id)
         if row is None and not listed:
             continue
-        current = row["status"] if row else listed[0][1]["status"]
-        targets = {doc_id, row.get("consolidates") if row else None} - {None}
-        hits = [r for r in relations if r["target_doc_id"] in targets]
-        if current not in STATUS:
-            out.unconcluded.append(f"{doc_id}: status trong danh mục không hợp lệ")
+        found = judge(doc_id, row, listed, relations,
+                      lambda: own_pages if doc_id == own else saved_pages(root, row) if row else {}, mark,
+                      dropped=doc_id in dropped)
+        if found.result is None:
+            settled = doc_id == own and found.undecided and (own_by_person or not found.conflict)
+            if found.reason and not settled:
+                out.unconcluded.append(f"{doc_id}: {found.reason}")
             continue
-        pages = own_pages if doc_id == own else _pages(root, row) if row else {}
-
-        def conclude(name: str | None = None) -> StatusResult:
-            return conclude_status(
-                status_as_of=mark, catalog_status=current, valid_from=row and row.get("valid_from"),
-                valid_from_provenance=row and row["provenance"].get("valid_from"), relations=hits,
-                consolidated_through=(row or {}).get("consolidated_through") or (), page=pages.get(name),
-                page_file=name)
-
-        result = combine_pages(conclude, pages, current)
-        if result.status is None:
-            settled = doc_id == own and (own_by_person or not result.conflict)
-            if (hits or doc_id in dropped) and not settled:
-                out.unconcluded.append(f"{doc_id}: {result.reason}")
-            continue
-        if row and (result.status != row["status"]
-                    or (result.status == EXPIRED and row["valid_to"] != result.valid_to)):
-            if result.valid_to_missing:
-                out.unconcluded.append(f"{doc_id}: hết hiệu lực toàn bộ nhưng không suy ra được valid_to")
-                continue
-            rows[doc_id] = (checked_row(_apply(row, result, day)), None)
+        if found.row_differs:
+            rows[doc_id] = (checked_row(_apply(row, found.result, day)), None)
         if doc_id != own:
-            out.changes += [(p, c["id"], result) for p, c in listed if result.status != (c["status"] or UNKNOWN)]
+            out.changes += [(p, c["id"], found.result) for p, c in found.catalog]
     return out
 
 
