@@ -1,7 +1,7 @@
 # CLI contract: `python -m intake` và ingestion v2
 
 Chạy trong `be/`. Đường gốc dữ liệu: `be/data_paths.py` `data_root()` (mặc định `Data/` cạnh repo, biến `DATA_ROOT`; thư mục con qua `catalog_dir()`, `inbox_dir()`, `work_dir()`, `docs_dir()`; không có thì mã thoát 2). Mọi lệnh B1, B2, B4 chạy offline,
-xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn bản dừng hoặc còn mục `block`, `2` lỗi dùng lệnh.
+xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn bản dừng, còn mục `block` hoặc `approve` bị từ chối (chủ dự án duyệt 2026-12-27), `2` lỗi dùng lệnh.
 
 | Lệnh | Việc | Ghi |
 |---|---|---|
@@ -17,7 +17,9 @@ xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn
 B3 không có lệnh: agent chạy skill `intake-b3 <id>` (spec 002 FR-015).
 
 Lỗi `approve` (không ghi gì): `--by` trùng `assignee`, `review.json` thiếu quyết định
-cho mục `block`, mục `structure_error` thiếu `note` hoặc không phải `accept`, `report_sha256` không khớp `report.json` hiện tại, kiểm lại vẫn còn mục `block`.
+cho mục `block`, mục `structure_error` thiếu `note` hoặc không phải `accept`, `report_sha256` không khớp `report.json` hiện tại, kiểm lại vẫn còn mục `block`, một lần duyệt khác đang ghi dở.
+
+`approve` hiện chỉ dùng cho văn bản quy phạm (`catalog.csv`). Án lệ, bản án, giải đáp chưa duyệt được: B1, B2 của các loại này thuộc T046–T055 (chủ dự án duyệt 2026-12-27).
 
 ## Ingestion v2
 

@@ -24,13 +24,15 @@ Không file nào trong cây này được commit vào repo (#17, research R10).
 
 | File | Bước ghi | Nội dung | Schema |
 |---|---|---|---|
-| `intake.json` | B1 | Dòng danh mục, file nhận, `file_sha256`, `doc_id`, `doc_type` suy ra, `text_source`, bản lưu trang nguồn (nếu có), `retrieved_at`, `saved_from_url`, cờ dừng | `contracts/intake.schema.json` |
+| `intake.json` | B1 | Dòng danh mục, file nhận, `file_sha256`, `file_parts` (phần 2 trở đi, FR-012), `appendices` (phụ lục riêng, FR-034), `doc_id`, `doc_type` suy ra, `text_source`, bản lưu trang nguồn (nếu có), `retrieved_at`, `saved_from_url`, cờ dừng | `contracts/intake.schema.json` |
 | `text.md` | B2 | Toàn văn bản chữ (NFC); bảng Markdown; dấu chú thích `[^n]` | — (văn bản) |
 | `structure.json` | B2 | Cây cấu trúc, chú thích, các trường B2 trích (`method = file_text`), lỗi cấu trúc | `contracts/structure.schema.json` |
+| `text__plNN.md`, `structure__plNN.json` | B2 | Như hai file trên, cho từng phụ lục ở file riêng (FR-034); `doc_id` là `{doc_id mẹ}__plNN`, `fields` rỗng | `contracts/structure.schema.json` |
 | `proposed.meta.json` | B3 (agent) | Đề xuất trường còn thiếu, `not_found`, `conflicts` | `contracts/proposed-meta.schema.json` |
 | `proposed.relations.jsonl` | B3 (agent) | Quan hệ đề xuất, chưa có `relation_id` | `contracts/proposed-relation.schema.json` |
 | `report.json`, `report.md` | B4 | Kết quả kiểm, hàng đợi duyệt | `contracts/report.schema.json` |
 | `review.json` | Người (B5) | Quyết định cho từng mục bị gắn cờ | `contracts/review.schema.json` |
+| `approval.json` | B5 | Nhật ký một lần duyệt: người duyệt, hash đầu vào, giá trị cũ của các dòng bị đổi, `done`. Lần duyệt dừng giữa chừng thì chạy lại `approve` cho cùng kết quả; chưa xong thì chưa duyệt được mã khác (chủ dự án duyệt 2026-12-27) | — (nội bộ của B5) |
 
 ### Trạng thái
 
@@ -99,32 +101,35 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `doc_type_mismatch` | `doc_type` B3 khác B1 | warn |
 | `agent_value` | Mọi giá trị `method = agent` (spec 001 FR-016) | warn |
 | `agent_conflict` | Mục `conflicts` do B3 ghi | warn |
-| `missing_required` | Trường bắt buộc vẫn trống sau B1–B3 (gồm `valid_from` văn bản không ghi rõ; `valid_to` khi `status = het_hieu_luc_toan_bo`, spec 001 FR-029; `status` trống trong danh mục thì coi là `chua_xac_dinh`, không chặn): người duyệt điền theo `source_url` | block |
+| `missing_required` | Trường bắt buộc vẫn trống sau B1–B3 (gồm `valid_from` văn bản không ghi rõ; `official_number`, `issued_date` khi file để trống, spec 001 FR-014; `valid_to` khi `status = het_hieu_luc_toan_bo`, spec 001 FR-029; `status` trống trong danh mục thì coi là `chua_xac_dinh`, không chặn): người duyệt điền theo `source_url` | block |
 | `status_conflict` | Bộ đọc kết luận `status` khác danh mục (FR-027): lấy kết luận của bộ đọc, ghi cả hai giá trị và câu trích. Căn cứ của bộ đọc trái nhau: không kết luận, giữ danh mục | warn; căn cứ trái nhau: block |
 | `status_unconfirmed` | `status` lấy từ danh mục, bộ đọc không kết luận được, giá trị khác `chua_xac_dinh`; hết khi `review.json` có quyết định, B5 ghi `method = human`, `source_url`, `checked_at` và `status_checked_at` = ngày duyệt | block |
 | `partial_repeal_without_relation` | `het_hieu_luc_mot_phan` không có quan hệ nhắm vào vị trí cụ thể (spec 001 FR-018) | warn |
-| `amendment_without_relation` | VBHN có chú thích ghi một vị trí hoặc cụm từ "được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ", "được bỏ" mà chưa có quan hệ nhắm vào vị trí đó (`target_doc_id` là `consolidates` của VBHN; vị trí là đơn vị nhỏ nhất chứa dấu `[^n]`, hoặc đơn vị cha của nó). Chú thích chỉ chép lại căn cứ hoặc điều khoản thi hành thì không tính (FR-016) | block |
+| `amendment_without_relation` | VBHN có chú thích ghi một vị trí hoặc cụm từ "được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ", "được bỏ" mà chưa có quan hệ nhắm vào vị trí đó (`target_doc_id` là `consolidates` của VBHN; vị trí là đơn vị nhỏ nhất chứa dấu `[^n]`, hoặc đơn vị cha của nó; dấu ở tên Chương, Mục: Điều đầu tiên dưới tên đó, hoặc mọi Điều khi chú thích nói về cả Chương, Mục). Chú thích chỉ chép lại căn cứ hoặc điều khoản thi hành thì không tính (FR-016) | block |
 | `unknown_target` | Quan hệ nhắm vào `doc_id` không có trong danh mục | warn |
-| `duplicate_document` | Có nhiều file cho cùng một `doc_id` mà máy không tự chọn chắc chắn, hoặc văn bản đã duyệt (§12) | warn |
+| `duplicate_document` | Hai file chữ ngang hạng, khác nội dung cho cùng một `doc_id` (§12): `accept` là xác nhận dùng file B1 đã chọn, tên file nêu trong `detail`. Văn bản đã duyệt mà có file mới (§12) | ngang hạng: block (chủ dự án duyệt 2026-12-27); đã duyệt: warn |
 | `signer_missing` | Không đọc được người ký (spec 001 FR-030) | warn |
-| `structure_error` | Mỗi mục trong `errors` của `structure.json`; `kind = document`, `key` là `code\|detail` của lỗi. Hết khi `review.json` có `accept` kèm `note` không rỗng cho đúng mục đó; `override`, `drop` không dùng được | block |
+| `structure_error` | Mỗi mục trong `errors` của `structure.json`; `kind = document`, `key` là `code\|detail` của lỗi. Hết khi `review.json` có `accept` kèm `note` không rỗng cho đúng mục đó; `override`, `drop` không dùng được. Lỗi ở file phụ lục riêng: `key` là `plNN\|code\|detail`; phụ lục không dùng được: `code` của lỗi là `appendix_unusable` (FR-034) | block |
 | `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10 | theo mục |
 
 ## 5. B5: ghi kết quả
 
 `approve` ghép meta = giá trị B1 + B2 + B3 đã qua B4 + sửa của người trong `review.json`, rồi:
 1. chạy lại B4 trên kết quả ghép; còn mục `block` thì dừng, không ghi gì;
-2. chép file văn bản (và trang nguồn, nếu có) đã đặt tên từ `xu_ly/{id}/` vào `van_ban/{domain}/{doc_type}/`, ghi
+2. chép file văn bản (mọi phần trong `file_parts`, phụ lục riêng, trang nguồn, nếu có) đã đặt tên từ `xu_ly/{id}/` vào `van_ban/{domain}/{doc_type}/`, ghi
    `{file_name}.meta.json` cạnh đó (đạt `document-meta.schema.json`), `verified_by = --by`; mỗi mục `structure_error` được `accept` (FR-008, FR-033, FR-034)
    thành một mục của `accepted_issues`: `code`, `detail` như trong `structure.json`, `reason` là nguyên văn `note`;
-3. thay dòng của `doc_id` trong `manifest.jsonl`; thay các dòng quan hệ có `source_doc_id = doc_id` trong
-   `relations.jsonl` (quan hệ có `relation_id` = 16 ký tự đầu sha256 của `type|source_doc_id#source_locator|target_doc_id#target_locator`);
+3. thay dòng của `doc_id` và của các phụ lục riêng trong `manifest.jsonl`; thay các dòng quan hệ **có câu trích nằm trong file của văn bản này** (`provenance.evidence_file`) trong
+   `relations.jsonl`, không theo `source_doc_id`: quan hệ lấy từ chú thích VBHN có source là luật sửa đổi, duyệt lại luật đó không được xóa chúng. Văn bản khác đã ghi cùng quan hệ thì giữ dòng đang có; hai bên khác
+   `effective_from` hoặc `partial` thì không duyệt (chủ dự án duyệt 2026-12-27) (quan hệ có `relation_id` = 16 ký tự đầu sha256 của `type|source_doc_id#source_locator|target_doc_id#target_locator`);
 4. sinh lại `amends`, `amended_by`, `replaces`, `replaced_by`, `guides` của mọi văn bản bị ảnh hưởng từ `relations.jsonl`
    (spec 001 FR-017);
 5. đổi `download_status = da_duyet` trong `catalog.csv` (giữ BOM, thứ tự cột, thứ tự dòng);
 6. kết luận lại `status` (research R19) cho văn bản này và mọi văn bản bị quan hệ của nó tác động. Khác giá trị đang có thì
    ghi giá trị mới vào meta, manifest (thành `het_hieu_luc_toan_bo` thì ghi cả `valid_to` và `provenance` của nó), cột `status` của danh mục và thêm dòng vào `xu_ly/bao_cao_hieu_luc.csv` (FR-027). Văn bản bị
    tác động chưa nhập kho thì chỉ đổi danh mục và ghi báo cáo.
+
+File của bản cũ không còn dùng sau khi duyệt lại thì B5 không xóa, chỉ liệt kê cho người xóa (chủ dự án duyệt 2026-12-27).
 
 Các file JSONL sắp theo khóa (`doc_id`, `relation_id`) để diff gọn và chạy lại ra cùng nội dung.
 
@@ -167,7 +172,8 @@ Luật tách (FR-006, chủ dự án chốt 2026-12-25; số đo ở research R2
   của mảnh như của đơn vị nguyên. Xóa chunk cũ trong index khi chia lại: spec 012 FR-036.
 - Vị trí trong `effective_exceptions` là **ranh giới bắt buộc** (FR-031), kể cả khi Điều ngắn hơn `CHUNK_MAX_CHARS`: Điều 5 có 4 Khoản,
   riêng Khoản 3 hiệu lực khác ngày thì ra `d5k1-k2`, `d5k3`, `d5k4`. Ranh giới này thắng `CHUNK_MIN_CHARS`. Khoản bị quan hệ đã duyệt nhắm tới (cả Khoản hoặc một điểm của nó)
-  cũng là ranh giới bắt buộc, trong văn bản đích và trong VBHN (research R12).
+  cũng là ranh giới bắt buộc, trong văn bản đích và trong VBHN (research R12). Câu dẫn của Khoản (hoặc của Điều) khác ngày với đơn vị con đầu tiên thì tách thành mảnh riêng mang ngày của Khoản (Điều), dù ngắn hơn min:
+  `d5k3~1`, rồi `d5k3pa`. Tên Điều đi cùng câu dẫn; chỉ có tên Điều, không có câu dẫn, thì vẫn đi cùng đơn vị đầu tiên (chủ dự án duyệt 2026-12-27).
 - Chunk gồm nhiều Khoản liền nhau có locator dạng khoảng (`d36k2-k4`); `parent_chunk_id` là mã của Điều.
 - Đổi một ngưỡng hoặc `parser_version` thì chia lại cả văn bản. Ranh giới và các ngưỡng lưu trong IngestReport để so giữa các lần chạy.
 - **Theo ngữ nghĩa** (chỉ dùng cho Nhận định của án lệ, §10; research R17): embed từng đoạn (BGE-M3), tính độ giống nghĩa giữa hai đoạn kề
@@ -187,7 +193,7 @@ Luật tách (FR-006, chủ dự án chốt 2026-12-25; số đo ở research R2
   embedding, LLM như tiêu đề Điều.
 - Chunk chỉ có dòng tiêu đề (Điều chỉ có tên, hoặc phần dẫn trước các khoản) gộp vào chunk con đầu tiên (FR-005). Tên hoặc câu dẫn ngắn
   hơn min cộng với Khoản vừa max mà vượt max: giữ chung một chunk, ghi `chunk_above_max`, không cắt Khoản. Phần dẫn từ min trở lên thì
-  thành mảnh riêng của Điều (`d1~1`).
+  thành mảnh riêng của Điều (`d1~1`). Hai luật này nhường luật ngày hiệu lực ở trên.
 - Văn bản sửa đổi: Khoản dài hơn max được cắt trong phần trích “…” ở đầu Điều, rồi Khoản, rồi điểm được trích; mốc đầu tiên của mỗi mức
   đi cùng câu dẫn. Mảnh mang locator của Khoản sửa đổi kèm `~{n}`, không tạo nút hay locator cho đơn vị được trích.
 - Văn bản dựng cho embedding và cho LLM = `{short_name} ({official_number})` + dòng `Chương …`, `Mục …` nếu có +
@@ -279,7 +285,8 @@ không dùng được ghi trong `intake.json` (`received[].role = ignored`, kèm
 | Trường hợp | Nhận biết | Xử lý |
 |---|---|---|
 | Cùng một file | Cùng `file_sha256` | Giữ file nhận trước; file sau ghi `duplicate_of`, không xử lý (R9) |
-| Cùng văn bản, khác file | Cùng `doc_id` (cùng số hiệu) | Văn bản đã `da_duyet`: giữ bản đã duyệt, file mới vào hàng đợi mã `duplicate_document` (`warn`), người duyệt quyết có thay không. Chưa duyệt: chọn theo dạng file (FR-025): docx `chu` → pdf `chu` → `lan_lon` → `scan`, `scan_co_chu`; `loi_font`, `hong` không được chọn. Ngang nhau thì dùng file đầu theo tên và gắn `duplicate_document` |
+| Cùng văn bản, khác file | Cùng `doc_id` (cùng số hiệu) | Văn bản đã `da_duyet`: giữ bản đã duyệt, file mới vào hàng đợi mã `duplicate_document` (`warn`), người duyệt quyết có thay không. Chưa duyệt: chọn theo dạng file (FR-025): docx `chu` → pdf `chu` → `lan_lon` → `scan`, `scan_co_chu`; `loi_font`, `hong` không được chọn. Ngang hạng mà khác nội dung: `duplicate_document` mức `block`, nêu tên các file. Người duyệt xác nhận dùng file đầu theo tên, hoặc sửa tên file trong `nhap/` rồi chạy lại (chủ dự án duyệt 2026-12-27) |
+| Một văn bản ở nhiều file | Tên `{id}_p1`, `{id}_p2`, … | Không phải trùng: cả bộ là một ứng viên, hạng theo phần kém nhất; B2 nối theo thứ tự (FR-012) (chủ dự án duyệt 2026-12-27) |
 | Văn bản gốc và VBHN | `consolidates` của VBHN là `doc_id` văn bản gốc; hai số hiệu khác nhau | Không phải trùng: giữ cả hai, mỗi văn bản một dòng danh mục (VBHN thêm chữ vào mã: `LD-15` và `LD-15b`). Chọn khi truy xuất: spec 012 data-model §12 |
 | Văn bản sửa đổi và VBHN đã gộp nó | `consolidated_through` của VBHN có văn bản sửa đổi | Không phải trùng: giữ cả hai. Chọn khi truy xuất: spec 012 data-model §12 |
 | Nhiều VBHN của cùng văn bản gốc | Cùng `consolidates` | Giữ tất cả, vì chữ đang áp dụng của Khoản bị sửa có thể chỉ còn ở VBHN trước (R12). Chọn khi truy xuất: spec 012 data-model §12 |

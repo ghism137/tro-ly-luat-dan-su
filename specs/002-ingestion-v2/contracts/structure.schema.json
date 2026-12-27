@@ -290,12 +290,11 @@
     },
     "removed_lines": {
       "type": "array",
-      "description": "Chỉ với text_source = pdf_text: dòng đầu/chân trang, số trang đã bỏ khi tạo text.md (research R5)",
+      "description": "Dòng đã bỏ khi tạo text.md: đầu/chân trang, số trang của PDF (research R5; luôn có page); lời dẫn Công báo ở chỗ nối hai phần (noi_phan, FR-012; luôn có part)",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "page",
           "text",
           "reason"
         ],
@@ -303,6 +302,11 @@
           "page": {
             "type": "integer",
             "minimum": 1
+          },
+          "part": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Phần chứa dòng bị bỏ, chỉ khi văn bản ở nhiều file"
           },
           "text": {
             "type": "string",
@@ -312,9 +316,27 @@
             "enum": [
               "dau_trang",
               "chan_trang",
-              "so_trang"
+              "so_trang",
+              "noi_phan"
             ]
           }
+        },
+        "if": {
+          "properties": {
+            "reason": {
+              "const": "noi_phan"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "part"
+          ]
+        },
+        "else": {
+          "required": [
+            "page"
+          ]
         }
       }
     }

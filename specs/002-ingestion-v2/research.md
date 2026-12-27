@@ -133,7 +133,8 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
 
 - **Hiệu lực riêng trong chính văn bản** (FR-031, chủ dự án chốt 2026-12-25): trước khi áp quan hệ, chunk thuộc một vị trí trong
   `effective_exceptions` (hoặc vị trí con) lấy `valid_from` của mục đó, thay cho ngày chung, dù sớm hơn hay muộn hơn. Vị trí cụ thể
-  hơn thắng (`d5k3` thắng `d5`). `status` của văn bản (R19) vẫn xét theo ngày chung.
+  hơn thắng (`d5k3` thắng `d5`). `status` của văn bản (R19) vẫn xét theo ngày chung. Câu dẫn không phải là vị trí con: nó giữ ngày của Khoản (Điều) chứa nó, nên khác ngày với đơn vị
+  con đầu tiên thì phải đứng chunk riêng (FR-031) (chủ dự án duyệt 2026-12-27). Bộ mẫu 16 văn bản chưa có ca nào.
 - **Quyết định** (sửa 2026-12-25, chủ dự án chốt): chunk mang `valid_from`/`valid_to` của văn bản, rồi áp quan hệ đã duyệt:
   - **Đơn vị áp** là Khoản chứa `target_locator`; quan hệ nhắm vào cả Điều, hoặc Điều không có Khoản, thì là cả Điều; `target_locator` rỗng
     thì là cả văn bản. Khoản đó là ranh giới bắt buộc (data-model §6), không nằm chung chunk với Khoản không bị sửa. Quan hệ nhắm vào một
