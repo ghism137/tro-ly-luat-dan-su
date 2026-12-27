@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from ingestion.v2_manifest import _date_errors
 from intake.b4_affected import KEY_PREFIX
+from intake.b5_appendix import settle
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
@@ -36,6 +37,7 @@ class Merged:
     accepted: list[dict]  # `accepted_issues`
     status_by_person: bool
     pages: Mapping[str, SourcePage]
+    appendices: tuple = ()  # own fields of each separate appendix to store
 
 
 def _noted(decision: Mapping) -> bool:
@@ -53,6 +55,8 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
         return action == "override" or (action == "accept" and _noted(decision))
     if code == "status_unconfirmed":
         return action in ("accept", "override")
+    if code == "duplicate_document":  # the block kind: two files of one rank, the chosen one is confirmed
+        return action == "accept"
     if code in ("evidence_not_found", "value_mismatch"):
         return action != "accept" or meta.get(entry["key"]) is not None
     if code == "schema":
@@ -183,7 +187,8 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     errors = {structure_key(e): e for e in inputs.structure["errors"]}
     accepted = [{"code": errors[k]["code"], "detail": errors[k]["detail"], "reason": d["note"]}
                 for k, d in sorted(review.decisions.items()) if k in errors]
-    return Merged(meta, relations, accepted, by_person, pages)
+    stored, left_out = settle(inputs.intake, nodes, inputs.appendices, meta, review.decisions)
+    return Merged(meta, relations, accepted + left_out, by_person, pages, tuple(stored))
 
 
 def _refuse(entries: list[dict]) -> None:

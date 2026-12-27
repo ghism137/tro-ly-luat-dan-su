@@ -82,9 +82,10 @@ def duplicate_files(metas: Iterable[dict]) -> dict[str, str]:
     out: dict[str, str] = {}
     for meta in metas:
         doc_id = meta["doc_id"]
-        earlier = first.setdefault(meta["file_sha256"], doc_id)
-        if earlier != doc_id:
-            out[doc_id] = f"file trùng (cùng file_sha256) với văn bản {earlier} đã nhận trước"
+        for sha256 in (meta["file_sha256"], *(p["file_sha256"] for p in meta.get("file_parts") or ())):
+            earlier = first.setdefault(sha256, doc_id)
+            if earlier != doc_id:
+                out[doc_id] = f"file trùng (cùng file_sha256) với văn bản {earlier} đã nhận trước"
     return out
 
 

@@ -9,28 +9,25 @@ from __future__ import annotations
 
 import hashlib
 import json
-import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from data_paths import data_root, require_dir
-from intake.b1_doc import ConvertError, SofficeMissing, resolve_type, short_name, soffice_convert
+from intake import b1_appendix
+from intake.b1_doc import resolve_type, short_name, soffice_convert
+from intake.b1_files import Convert, convert_doc, retrieved_at
 from intake.b1_rows import (Row, Stop, find_duplicates, find_rival, notices_for, prepare, read_checks,
                             received_files, select_text)
 from intake.catalog import read_catalog
-from intake.file_kind import inspect
 from intake.html_text import read_snapshot
-from intake.inbox import choose_text, scan_folder
+from intake.inbox import choose_text, part_number, scan_folder
 from intake.jsonio import write_bytes_atomic, write_json
+from intake.parts import file_list
 from intake.schemas import validate
 
 VERSION = "b1-1"
-VIETNAM = timezone(timedelta(hours=7))  # one fixed zone, so every machine writes the same `retrieved_at`
 _DOMAINS = {"lao_dong", "hon_nhan_gia_dinh", "dat_dai", "chung"}
-
-Convert = Callable[[Path, Path], Path]
 
 
 @dataclass
@@ -49,34 +46,12 @@ class Run:
     not_due: list[str] = field(default_factory=list)  # asked for by id, but not `da_tai`
 
 
-def _retrieved_at(path: Path) -> str:
-    return datetime.fromtimestamp(int(path.stat().st_mtime), VIETNAM).isoformat()
-
-
-def _convert(source: Path, target: Path | None, convert: Convert) -> bytes:
-    """Bytes of the docx made from `source`; `target` is an earlier conversion of the same input, kept as is."""
-    if target and target.is_file():
-        return target.read_bytes()
-    with tempfile.TemporaryDirectory() as tmp:
-        try:
-            converted = convert(source, Path(tmp))
-        except SofficeMissing:
-            raise Stop("soffice_missing", "không có soffice (LibreOffice). Mở file .doc bằng Word, lưu thành .docx "
-                        "vào cùng thư mục trong nhap/ rồi chạy lại") from None
-        except ConvertError as error:
-            raise Stop("convert_failed", f"không chuyển được .doc sang .docx ({error}). Mở bằng Word, lưu thành "
-                        ".docx vào nhap/ rồi chạy lại") from None
-        kind = inspect(converted)["ket_qua"]
-        if kind != "chu":
-            raise Stop("unusable_file", f"file .doc sau khi chuyển docx có kết quả kiểm '{kind}', không dùng được")
-        return converted.read_bytes()
-
-
 def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Convert) -> tuple[Result, dict[str, bytes]]:
     """The work item and the files it owns in `xu_ly/{id}/`, nothing written yet."""
     row, catalog_id = mine.row, mine.row["id"]
     best, tie = choose_text(mine.candidates)
-    pdfs = [f for f in mine.files if f.kind == "pdf" and f.name not in mine.duplicates]
+    pdfs = [f for f in mine.files
+            if f.kind == "pdf" and f.name not in mine.duplicates and not part_number(f, catalog_id)]
     original = sorted(pdfs, key=lambda f: f.order)[0] if pdfs and best and best.file.kind != "pdf" else None
     inputs = {
         "version": VERSION,
@@ -84,9 +59,11 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
         "files": [[f.name, f.sha256] for f in mine.files],
         "duplicates": mine.duplicates,
         "checks": [sorted(checks.get(f.sha256, ())) for f in mine.files],
-        "mtime": _retrieved_at(best.file.path) if best else None,
+        "mtime": retrieved_at(best.file.path) if best else None,
         "rival": find_rival(mine, best, others) if best and mine.doc_id else None,
     }
+    if separate := b1_appendix.groups(mine):  # no new key for a document without them: its bytes stay
+        inputs["appendices"] = [[f.name, retrieved_at(f.path)] for found in separate.values() for f in found]
     fingerprint = hashlib.sha256(json.dumps(inputs, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
     item = {"id": catalog_id, "inputs_sha256": fingerprint, "stopped": None, "catalog_row": row}
     if row["official_number"].strip():
@@ -94,7 +71,7 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
     if mine.doc_id:
         item["doc_id"] = mine.doc_id
     files: dict[str, bytes] = {}
-    chosen = None
+    chosen, appendices = None, []
     try:
         chosen = select_text(mine, others)
         item["text_source"] = "docx" if chosen.file.kind != "pdf" else "pdf_text"
@@ -108,23 +85,30 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
         base = f"{mine.doc_id}__{short_name(row['title'])}"
         file_format = "pdf" if chosen.file.kind == "pdf" else "docx"
         file_name = f"{base}.{file_format}"
-        if chosen.file.kind == "doc":
-            previous = _previous(out)
-            same = previous.get("inputs_sha256") == fingerprint and previous.get("file_name") == file_name
-            kept = out / file_name if same else None
-            if kept and kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() != previous.get("file_sha256"):
-                kept = None
-            data = _convert(chosen.file.path, kept, convert)
-        else:
-            data = chosen.file.path.read_bytes()
+        previous = _previous(out)
+        same_inputs = previous.get("inputs_sha256") == fingerprint
+        before = dict(file_list(previous)) if same_inputs and previous.get("file_name") else {}
+        copies = []  # (name, bytes) of part 1, 2, …
+        for number, member in enumerate(chosen.members, 1):
+            name = file_name if number == 1 else f"{base}__p{number}.{file_format}"
+            if member.file.kind == "doc":
+                kept = out / name if name in before else None
+                if kept and kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() != before[name]:
+                    kept = None
+                copies.append((name, convert_doc(member.file.path, kept, convert)))
+            else:
+                copies.append((name, member.file.path.read_bytes()))
+        data = copies[0][1]
         resolved = resolve_type(row["official_number"], data, file_format)
         if not resolved:
             raise Stop("doc_type", "không xác định được loại văn bản từ số hiệu hay dòng tên loại")
-        files[file_name] = data
+        files.update(copies)
         if original:
             files[f"{base}.pdf"] = original.path.read_bytes()
+        appendices, extra = b1_appendix.build(mine, checks, base, out, previous, same_inputs, convert)
+        files |= extra
         snapshots, saved_from = [], None
-        received = received_files(mine, chosen, original)
+        received = received_files(mine, chosen, original, {a["inbox_name"] for a in appendices})
         kept_pages = {e["inbox_name"] for e in received if e["role"] == "source_snapshot"}
         for file in sorted((f for f in mine.files if f.name in kept_pages), key=lambda f: f.order):
             name = f"{base}__nguon{f'-{len(snapshots) + 1}' if snapshots else ''}.html"
@@ -139,13 +123,21 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
             "source_snapshot": snapshots, "saved_from_url": saved_from,
             "retrieved_at": inputs["mtime"], "crawler": crawler,
         }
+        if len(copies) > 1:
+            item["file_parts"] = [{"file_name": name, "file_sha256": hashlib.sha256(part).hexdigest()}
+                                  for name, part in copies[1:]]
+        if tie and len(tied := mine.tied(chosen)) > 1:
+            item["tied_files"] = tied
+        if appendices:
+            item["appendices"] = appendices
     except Stop as stop:
-        item["stopped"], files = stop.stopped, {}
+        item["stopped"], files, appendices = stop.stopped, {}, []
         if chosen is None and best and stop.stopped["code"] == "ocr":
             chosen, item["text_source"] = best, "ocr"
         received = received_files(mine, chosen, None)
     item["received"] = received
-    return Result(catalog_id, item, notices_for(mine, tie, received)), files
+    notices = notices_for(mine, tie, received) + b1_appendix.notices(appendices)
+    return Result(catalog_id, item, notices), files
 
 
 def _previous(out: Path) -> dict:
@@ -168,7 +160,9 @@ def _write(out: Path, item: dict, files: dict[str, bytes]) -> None:
             write_bytes_atomic(path, data)
     if previous != item:
         write_json(out / "intake.json", item)
-    owned = [previous.get("file_name"), previous.get("original_pdf"), *previous.get("source_snapshot", [])]
+    owned = [previous.get("file_name"), previous.get("original_pdf"), *previous.get("source_snapshot", []),
+             *(a.get("file_name") for a in previous.get("appendices", ())),
+             *(a["file_name"] for a in previous.get("file_parts", ()))]
     for name in owned:
         if name and name not in files and Path(name).name == name and "__" in name:
             (out / name).unlink(missing_ok=True)

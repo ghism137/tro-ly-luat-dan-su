@@ -97,6 +97,8 @@ def step_b2(env: Env, ids: list[str] | None) -> int:
             code = BLOCKED
         else:
             say(f"{catalog_id}: B2 {'không đổi' if result.status == 'unchanged' else 'đã ghi'}")
+        for note in result.notes:
+            say(f"{catalog_id}:   {note}")
     return code
 
 

@@ -9,6 +9,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
+from intake import b4_appendix
 from intake.b4_affected import affected_items
 from intake.b4_check import Inputs, build_report, check_fields
 from intake.b4_relations import check_relations
@@ -52,7 +53,7 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
     proposed = folder / "proposed.meta.json"
     names = [Path(name).name for name in intake.get("source_snapshot", [])]
     relations = restore(_jsonl(Path(relations_path)), "relation_id", undo.get("relations"))
-    files = [folder / name for name in (*WORK_FILES, *names)]
+    files = [folder / name for name in (*WORK_FILES, *b4_appendix.work_files(intake), *names)]
     digest = json.dumps([inputs_sha256(p for p in files if p.exists()), found[0], relations],
                         ensure_ascii=False, sort_keys=True)
     return Inputs(
@@ -61,7 +62,7 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
         inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest(),
         proposed=_json(proposed) if proposed.exists() else None,
         snapshots={name: (folder / name).read_text(encoding="utf-8-sig", errors="replace") for name in names},
-        approved_relations=tuple(relations),
+        approved_relations=tuple(relations), appendices=b4_appendix.load(folder, intake),
     )
 
 

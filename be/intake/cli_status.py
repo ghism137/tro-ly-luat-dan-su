@@ -7,13 +7,12 @@ as unknown.
 
 from __future__ import annotations
 
-import hashlib
-from pathlib import Path
-
+from intake import b2_appendix
 from intake.b2_extract import _fingerprint
 from intake.b4_run import prepare
 from intake.cli_common import BLOCKED, DONE, Env, approval_pending, read_json, say
 from intake.inbox import scan_folder
+from intake.parts import read_parts
 
 UNKNOWN = "không rõ"
 # Cells that approving changes and that B1 and B2 do not read.
@@ -40,10 +39,15 @@ def _rerun(env: Env, catalog_id: str, intake: dict, structure: dict | None, repo
         if stale:
             return stale
         if structure is not None:
-            path = folder / Path(intake.get("file_name") or "").name
-            actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+            actual = "+".join(read_parts(folder, intake)[1]) if intake.get("file_name") else ""
             if structure.get("inputs_sha256") != _fingerprint(intake, actual):
                 return "b2"
+            for entry in intake.get("appendices", ()):
+                if not entry["stopped"]:
+                    made = read_json(folder / b2_appendix.names(entry)[1]) or {}
+                    current = b2_appendix.read_file(folder, entry)[1]
+                    if made.get("inputs_sha256") != b2_appendix.fingerprint(intake, entry, current):
+                        return "b2"
         if report is not None:
             if structure is None or structure.get("stopped"):
                 return "b2"
@@ -105,6 +109,10 @@ def step_status(env: Env, everything: bool) -> int:
     for catalog_id in wanted:
         cells, bad = _line(env, catalog_id, rows[catalog_id], files)
         say(" | ".join(cells))
+        for entry in (read_json(env.folder(catalog_id) / "intake.json") or {}).get("appendices", ()):
+            if entry["stopped"] and rows[catalog_id].get("download_status") != "da_duyet":
+                say(f"  phụ lục {entry['doc_id']} không dùng được ({entry['stopped']['code']}): thay file trong nhap/ "
+                    "rồi chạy B1, hoặc accept kèm note khi duyệt")
         if bad:
             code = BLOCKED
     skipped = sum(r.get("download_status") == "bo_qua" for r in rows.values())

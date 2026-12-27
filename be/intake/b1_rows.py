@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from intake.b1_doc import document_id
-from intake.inbox import MIXED, Candidate, InboxFile, candidate, choose_text, unchecked_blocks
+from intake.inbox import MIXED, Candidate, InboxFile, assemble, candidate, choose_text, part_number, unchecked_blocks
 
 _RECEIVED = {"da_tai", "da_duyet"}
 
@@ -25,6 +25,12 @@ class Row:
     duplicates: dict[str, str]  # inbox name -> name of the same file received earlier
     candidates: list[Candidate]
     doc_id: str | None
+    missing: str = ""  # part sets that lack a part
+
+    def tied(self, best: Candidate) -> list[str]:
+        """Files of the candidates as good as `best`, the chosen ones first."""
+        same = sorted((c for c in self.candidates if c.rank == best.rank), key=lambda c: (c.rank, c.file.order))
+        return list(dict.fromkeys(m.file.name for c in same for m in c.members))
 
 
 def read_checks(path: Path) -> dict[str, set[tuple[str, str]]]:
@@ -59,7 +65,8 @@ def prepare(row: dict, files: list[InboxFile], duplicates: dict[str, str], check
         doc_id = document_id(row["official_number"])
     except ValueError:
         doc_id = None
-    return Row(row, files, duplicates, candidates, doc_id)
+    candidates, missing = assemble(candidates, row["id"])
+    return Row(row, files, duplicates, candidates, doc_id, missing)
 
 
 def find_rival(mine: Row, best: Candidate, others: list[Row]) -> str | None:
@@ -72,14 +79,20 @@ def find_rival(mine: Row, best: Candidate, others: list[Row]) -> str | None:
     return min(ahead)[2] if ahead else None
 
 
-def received_files(mine: Row, chosen: Candidate | None, pdf: InboxFile | None) -> list[dict]:
+def received_files(mine: Row, chosen: Candidate | None, pdf: InboxFile | None,
+                   appendices: frozenset[str] | set[str] = frozenset()) -> list[dict]:
     out, seen, original_doc = [], {}, False
+    later = {m.file.name for m in chosen.parts} if chosen else set()
     for file in sorted(mine.files, key=lambda f: f.order):
         same = mine.duplicates.get(file.name) or seen.get(file.sha256)
         seen.setdefault(file.sha256, file.name)
         role = "ignored"
         if same:
             pass
+        elif file.name in appendices:
+            role = "appendix"
+        elif file.name in later:
+            role = "text_part"
         elif chosen and file == chosen.file:
             role = "original_doc" if file.kind == "doc" else "text"
             original_doc = original_doc or file.kind == "doc"
@@ -97,7 +110,10 @@ def received_files(mine: Row, chosen: Candidate | None, pdf: InboxFile | None) -
 def notices_for(mine: Row, tie: bool, received: list[dict]) -> list[str]:
     out = []
     if tie:
-        out.append("duplicate_document: nhiều file ngang nhau, dùng file đầu theo tên")
+        out.append("duplicate_document: nhiều file ngang hạng, khác nội dung, đang dùng file đầu theo tên. B4 sẽ chặn "
+                   "duyệt: accept để giữ, hoặc đổi tên thành _p1, _p2 nếu là hai phần của một văn bản")
+    if mine.missing:
+        out.append(f"{mine.missing}: các file phần đó không được đọc")
     kinds = {f.name: f.kind for f in mine.files}
     for entry in received:
         if entry["role"] != "ignored":
@@ -106,7 +122,10 @@ def notices_for(mine: Row, tie: bool, received: list[dict]) -> list[str]:
         if "duplicate_of" in entry:
             reason = f"trùng nội dung với {entry['duplicate_of']}"
         elif kinds[name] == "appendix":
-            reason = "phụ lục hoặc mẫu ở file riêng, B1 chưa xử lý"
+            reason = ("phụ lục hoặc mẫu ở file riêng không được đọc: mẫu hay file số sai thì kiểm xem nội dung đã có "
+                      "trong văn bản chưa; phụ lục thì đặt tên {id}_plNN, chỉ được đọc khi văn bản chính không dừng")
+        elif part_number(next(f for f in mine.files if f.name == name), mine.row["id"]):
+            reason = "phần của một bộ không đủ hoặc không được chọn"
         elif kinds[name] == "other":
             reason = "đuôi file không nhận"
         else:
@@ -119,6 +138,8 @@ def select_text(mine: Row, others: list[Row]) -> Candidate:
     """The file to read, or `Stop` with the reason there is none."""
     if not mine.row["source_url"].strip():
         raise Stop("missing_source_url", "dòng danh mục thiếu source_url")
+    if mine.missing and not any(c.rank is not None or None in (m.result for m in c.members) for c in mine.candidates):
+        raise Stop("missing_part", f"{mine.missing}. Thêm đủ các phần (_p1, _p2, …, cùng đuôi file) rồi chạy lại B1")
     if not mine.candidates:
         if any(f.name in mine.duplicates and f.kind in ("docx", "doc", "pdf") for f in mine.files):
             raise Stop("duplicate_file", "file văn bản trùng hẳn với file đã nhận: "
@@ -132,7 +153,8 @@ def select_text(mine: Row, others: list[Row]) -> Candidate:
     if best is None:
         raise Stop("unusable_file", "file hỏng, vỡ font hoặc không có chữ; không file nào dùng được")
     if best.rank >= MIXED:
-        raise Stop("ocr", f"{best.file.name} cần OCR (spec 009)")
+        worst = max(best.members, key=lambda m: m.own_rank())
+        raise Stop("ocr", f"{worst.file.name} cần OCR (spec 009)")
     rival = find_rival(mine, best, others) if mine.doc_id else None
     if rival:
         raise Stop("duplicate_document", f"cùng doc_id với dòng {rival}, file của dòng đó được chọn (data-model §12)")

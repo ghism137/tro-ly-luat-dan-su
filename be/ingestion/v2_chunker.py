@@ -32,6 +32,7 @@ from data_paths import catalog_dir
 from intake.catalog import read_catalog
 from intake.structure import PARSER_VERSION, Parsed, parse_document
 
+from .v2_appendix import UNUSABLE
 from .v2_blocks import Piece
 from .v2_report import REPORT_NAME, build_report, write_report
 from .v2_split import Embed, Options, split_appendix, split_article, unit_spans
@@ -61,7 +62,8 @@ def chunk_document(text: str, *, meta: dict, opts: Options, genre: str = "standa
     """`meta`: doc_id, valid_from, valid_to, groups, domain, text_source, effective_exceptions, accepted_issues.
     `footnotes`, `images`: as in `TextDoc`. `appendix_of`: see `parse_document`. `amended`: positions that approved
     relations act on. A document with blocking parse errors that no person explained gives no chunk (FR-008)."""
-    parsed = parse_document(text, genre, images=images or (), appendix_of=appendix_of, accepted=meta.get("accepted_issues") or ())
+    accepted = [a for a in meta.get("accepted_issues") or () if a["code"] != UNUSABLE]  # not an error of this text
+    parsed = parse_document(text, genre, images=images or (), appendix_of=appendix_of, accepted=accepted)
     if parsed.errors:
         return ChunkResult([], [{"code": "blocked", "detail": e["detail"], "cause": e["code"]} for e in parsed.errors])
     exceptions = [loc for e in meta.get("effective_exceptions") or [] for loc in e["locators"]]
