@@ -168,7 +168,7 @@ class OwnershipTests(b5.DataCase):
 
     def test_consolidated_text_first(self):
         self.consolidated()
-        self.approved("LD-03")
+        self.assertEqual(self.approved("LD-03").unconcluded, [])  # its reviewer has just confirmed the status
         self.item("LD-02", b5.NEW)
         result = self.approved("LD-02")
         self.assertEqual(self.evidence(), [(NEW_DOC, b5.NOTE)])

@@ -248,6 +248,11 @@ def check_fields(inputs: Inputs) -> FieldCheck:
                                   severity=WARN, kind="document"))
         elif issue["code"] in _FIELD_ISSUES:
             out.items.append(item("checklist", structure_key(issue), issue["detail"], severity=WARN, kind="document"))
+    for entry in intake.get("received", ()):  # e.g. an annex in its own file
+        if entry["role"] == "ignored" and "duplicate_of" not in entry:
+            name = entry["inbox_name"]
+            out.items.append(item("checklist", f"file|{name}", f"File {name} đã tải nhưng không được đọc: kiểm xem "
+                                  "văn bản có thiếu phụ lục, mẫu hay phần nào không", severity=WARN, kind="document"))
     return FieldCheck(out.items, out.meta, status, pending)
 
 

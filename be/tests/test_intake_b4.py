@@ -126,6 +126,16 @@ class MergeTests(unittest.TestCase):
         self.assertIn(("signer_missing", WARN), codes(out, "signers"))
         self.assertTrue(out["passed"])
 
+    def test_files_b1_did_not_use_are_shown(self):
+        received = [{"inbox_name": "LD/LD-01.docx", "sha256": "0" * 64, "role": "text"},
+                    {"inbox_name": "LD/LD-01_pl01.pdf", "sha256": "1" * 64, "role": "ignored"},
+                    {"inbox_name": "LD/LD-01 (1).docx", "sha256": "0" * 64, "role": "ignored",
+                     "duplicate_of": "LD/LD-01.docx"}]
+        out = report(intake=intake(received=received), catalog_row=row(status="chua_xac_dinh"))
+        [entry] = [i for i in out["items"] if i["code"] == "checklist"]
+        self.assertEqual((entry["kind"], entry["key"], entry["severity"]), ("document", "file|LD/LD-01_pl01.pdf", WARN))
+        self.assertTrue(out["passed"])
+
     def test_structure_errors_block_with_a_matchable_key(self):
         error = {"code": "image_not_read", "detail": "d1"}
         out = report(structure=structure(errors=[error], issues=[{"code": "pdf_table_raw", "detail": "d2"}]),
