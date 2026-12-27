@@ -22,6 +22,8 @@ from intake.schemas import validate
 from intake.status_rules import UNKNOWN, StatusResult, conclude_status, status_as_of
 
 _MISSING = "thiếu trường bắt buộc"
+# B2's notes on an empty field: a blank in the file, or a value the code could not settle. Its words are kept.
+_FIELD_ISSUES = ("field_blank_in_text", "field_ambiguous", "number_unreadable", "field_unproven")
 _NO_SIGNERS = ("an_le", "ban_an", "giai_dap")  # spec 001 FR-030 asks only normative texts
 _FROM_INTAKE = ("doc_id", "doc_type", "domain", "retrieved_at", "file_name", "file_format", "file_sha256",
                 "crawler", "original_pdf", "source_snapshot")
@@ -244,6 +246,8 @@ def check_fields(inputs: Inputs) -> FieldCheck:
         if issue["code"] == "pdf_table_raw":
             out.items.append(item("checklist", structure_key(issue), "Bảng lấy từ PDF, cần so với bản PDF",
                                   severity=WARN, kind="document"))
+        elif issue["code"] in _FIELD_ISSUES:
+            out.items.append(item("checklist", structure_key(issue), issue["detail"], severity=WARN, kind="document"))
     return FieldCheck(out.items, out.meta, status, pending)
 
 

@@ -126,6 +126,94 @@ class ConsolidatedTests(unittest.TestCase):
                          ("09/VBHN-BNV", "2099-03-05", "CHÍNH PHỦ"))
 
 
+class OneCellTests(unittest.TestCase):
+    """The docx reader joins the paragraphs of a cell with spaces, so one cell holds several things."""
+
+    LEFT = "CHÍNH PHỦ ____ Số: 12/2099/NĐ-CP"
+    NATIONAL = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ____"
+    RIGHT = f"{NATIONAL} {DATE}"
+    AGENCY = "VĂN PHÒNG QUỐC HỘI Số: 19/VBHN-VPQH"
+    CERTIFY = "XÁC THỰC VĂN BẢN HỢP NHẤT Hà Nội, ngày 3 tháng 2 năm 2099 CHỦ NHIỆM Nguyễn Văn Mẫu"
+
+    def header(self, right=RIGHT):
+        return run(f"| {self.LEFT} | {right} |\nNGHỊ ĐỊNH\nCăn cứ văn bản mẫu;")
+
+    def certified(self, agency=AGENCY, certify=CERTIFY):
+        return run(ConsolidatedTests.HEAD, f"| {agency} | {certify} |", "vbhn")
+
+    def numbered_head(self, agency="BỘ NỘI VỤ", certifier=""):
+        head = (f"| {agency} -------- | {self.NATIONAL} |\n| --- | --- |\n| Số: 18/VBHN-BNV | {DATE} |\n"
+                "NGHỊ ĐỊNH\nQuy định mẫu\nCăn cứ văn bản mẫu;")
+        return run(head, f"| {certifier} | XÁC THỰC VĂN BẢN HỢP NHẤT CHỦ NHIỆM Nguyễn Văn Mẫu |", "vbhn")
+
+    def test_header_cells(self):
+        values = self.header()[0]
+        self.assertEqual((values["official_number"], values["issued_date"], values["issuer"]),
+                         ("12/2099/NĐ-CP", "2099-03-05", "CHÍNH PHỦ"))
+
+    def test_a_citation_or_a_second_date_in_the_header_cell_is_not_taken(self):
+        for right in (self.RIGHT.replace(DATE, "theo văn bản mẫu " + DATE), self.RIGHT + " và ngày 4 tháng 3 năm 2099",
+                      f"{self.RIGHT} ____ Hà Nội, ngày 4 tháng 3 năm 2099"):
+            with self.subTest(right=right):
+                self.assertNotIn("issued_date", self.header(right)[0])
+
+    def test_certification_row(self):
+        self.assertEqual(self.certified()[0], {"official_number": "19/VBHN-VPQH", "issued_date": "2099-02-03",
+                                               "issuer": "VĂN PHÒNG QUỐC HỘI", "signers": ["Nguyễn Văn Mẫu"]})
+
+    def test_cited_numbers_and_dates_in_the_certification_row_are_not_taken(self):
+        self.assertNotIn("official_number", self.certified("Theo văn bản Số: 19/VBHN-VPQH")[0])
+        for certify in (self.CERTIFY.replace("Hà Nội,", "theo văn bản mẫu Hà Nội,"),
+                        self.CERTIFY.replace("CHỦ NHIỆM", "về việc mẫu CHỦ NHIỆM")):
+            with self.subTest(certify=certify):
+                self.assertNotIn("issued_date", self.certified(certify=certify)[0])
+
+    def test_two_numbers_or_dates_in_certification_stay_empty(self):
+        second = " | XÁC THỰC VĂN BẢN HỢP NHẤT Hà Nội, ngày 4 tháng 2 năm 2099 KT. BỘ TRƯỞNG"
+        values = self.certified(self.AGENCY + " ____ Số: 20/VBHN-VPQH", self.CERTIFY + second)[0]
+        self.assertNotIn("official_number", values)
+        self.assertNotIn("issued_date", values)
+
+    def test_the_letterhead_names_the_agency_when_the_certification_does_not(self):
+        self.assertEqual(self.numbered_head()[0], {"official_number": "18/VBHN-BNV", "issued_date": "2099-03-05",
+                                                   "issuer": "BỘ NỘI VỤ", "signers": ["Nguyễn Văn Mẫu"]})
+        self.assertEqual(self.numbered_head(certifier="BỘ NỘI VỤ")[0]["issuer"], "BỘ NỘI VỤ")
+
+    def test_two_different_agencies_stay_empty(self):
+        values, issues, _, _ = self.numbered_head(certifier="BỘ TƯ PHÁP")
+        self.assertNotIn("issuer", values)
+        self.assertIn("field_ambiguous", issues)
+
+    def test_a_signature_beside_a_long_recipient_list(self):
+        recipients = "Nơi nhận: " + "- Cơ quan nhận thử nghiệm; " * 30 + "- Lưu: VT, ABC (2b)."
+        tail = f"| {recipients} | TM. CHÍNH PHỦ THỦ TƯỚNG Nguyễn Văn Mẫu |"
+        values, _, fields, text = run(tail=tail)
+        self.assertEqual(values["signers"], ["Nguyễn Văn Mẫu"])
+        quote = fields["signers"]["provenance"]["evidence"]
+        self.assertEqual(quote, "TM. CHÍNH PHỦ THỦ TƯỚNG Nguyễn Văn Mẫu")
+        self.assertIn(quote, text)
+
+
+class BlankInTextTests(unittest.TestCase):
+    def blanks(self, head, tail=TAIL, doc_type="nghi_dinh"):
+        _, _, _, text = run(head, tail, doc_type)
+        issues = extract_fields(text, parse_document(text).excluded_ranges, doc_type, "mau.pdf")[1]
+        return {i["detail"].split(":")[0] for i in issues if i["code"] == "field_blank_in_text"}
+
+    def test_a_number_and_date_left_blank_by_the_file_are_reported(self):
+        head = HEAD.replace("Số: 01/2099/NĐ-CP", "Số:      /2099/NĐ-CP")
+        for date in ("Hà Nội, ngày    tháng    năm 2099", "Hà Nội, ngày 5 tháng    năm 2099"):
+            with self.subTest(date=date):
+                blank = head.replace(DATE, date)
+                self.assertEqual(self.blanks(blank), {"official_number", "issued_date"})
+                self.assertFalse(run(blank)[0].keys() & {"official_number", "issued_date"})
+        self.assertEqual(self.blanks(HEAD), set())
+
+    def test_blank_fields_of_a_certification(self):
+        cert = ConsolidatedTests.CERT.replace("09/VBHN-BNV", "/VBHN-BNV").replace("ngày 8 tháng 9", "ngày   tháng 9")
+        self.assertEqual(self.blanks(ConsolidatedTests.HEAD, cert, "vbhn"), {"official_number", "issued_date"})
+
+
 class SignerTests(unittest.TestCase):
     def signers(self, tail):
         return run(tail=tail)[0].get("signers")
