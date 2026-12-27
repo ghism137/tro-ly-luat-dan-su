@@ -3,12 +3,15 @@
 import copy
 import hashlib
 import itertools
+import json
 import os
 import random
 import unittest
 from unittest import mock
 
+from ingestion import v2_build
 from ingestion.v2_dedupe import Dropped, dedupe, duplicate_files
+from ingestion.v2_split import Options
 from tests import fixtures_manifest as fm
 from tests.test_ingestion_v2_build import BuildCase, docx
 
@@ -253,6 +256,16 @@ class BuildWiring(BuildCase):
         result = self.build(*records, relations=[amended])
         self.assertEqual(pairs(result), [(f"{self.first}#d2", f"{self.second}#d2"),
                                          (f"{self.second}#d1", f"{self.first}#d1")])
+
+    def test_a_dropped_chunk_hands_over_its_contract_types(self):
+        records = [self.add(), self.add(self.second, issued_date="2099-02-01")]
+        self.manifest(*records)
+        row = {"contract_type": "hd_mau", "doc_id": self.first, "locator": "d1", "loai": "noi_dung",
+               "muc_do": "bat_buoc", "evidence": "Quy tắc mẫu dùng cho kiểm thử", "verified_by": "thanh-vien-gia"}
+        (self.folder / "contract_requirements.json").write_text(json.dumps([row]), encoding="utf-8")
+        result = v2_build.build(Options.from_env())
+        kept = {c["chunk_id"]: c.get("contract_types") for c in result.chunks}
+        self.assertEqual(kept, {f"{self.second}#d1": ["hd_mau"], f"{self.second}#d2": None})
 
     def test_repeats_inside_one_document_stay(self):
         sentence = "Quy tắc mẫu do nhóm tự đặt ra để kiểm thử việc lặp lại trong một văn bản."
