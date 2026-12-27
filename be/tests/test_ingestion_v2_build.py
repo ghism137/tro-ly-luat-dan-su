@@ -49,8 +49,7 @@ class BuildCase(unittest.TestCase):
 
     def add(self, doc_id=_MAIN, data=None, stamp=True, **changes):
         """Write the source file and return its manifest record."""
-        data = docx(*_LINES) if data is None else data
-        data = fm.own_bytes(data, doc_id) if stamp else data
+        data = fm.own_bytes(docx(*_LINES) if data is None else data, doc_id if stamp else "")
         meta = fm.document_meta(doc_id, **{"file_sha256": hashlib.sha256(data).hexdigest(), **changes})
         home = self.folder / meta["domain"] / meta["doc_type"]
         home.mkdir(parents=True, exist_ok=True)
@@ -63,6 +62,7 @@ class BuildCase(unittest.TestCase):
     def manifest(self, *records, relations=()):
         fm.write_jsonl(self.folder / "manifest.jsonl", list(records))
         fm.write_jsonl(self.folder / "relations.jsonl", list(relations))
+        (self.folder / "contract_requirements.json").write_text("[]", encoding="utf-8")
 
     def build(self, *records, **options):
         self.manifest(*records, **options)
