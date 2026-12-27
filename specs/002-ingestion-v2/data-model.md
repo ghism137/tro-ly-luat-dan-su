@@ -193,7 +193,7 @@ Luật tách (FR-006, chủ dự án chốt 2026-12-25; số đo ở research R2
 - Văn bản dựng cho embedding và cho LLM = `{short_name} ({official_number})` + dòng `Chương …`, `Mục …` nếu có +
   `Điều N. {article_title}` + nội dung (FR-005; User Story 2). Phần này dựng lúc index (spec 012 T030, T031), không lưu vào `content`. `content` đã mở đầu bằng dòng
   `Điều N. {article_title}` (chunk cả Điều, chunk đầu của Điều dài) thì không ghép dòng đó lần nữa.
-- Trùng `content_hash` trong cùng collection: chỉ bỏ một chunk khi thời gian hiệu lực của nó nằm trọn trong thời gian hiệu lực của chunk kia; khác thời gian thì giữ cả hai (§12). Chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Ghi vào IngestReport (FR-007).
+- Trùng `content_hash` giữa hai chunk khác `doc_id`: chỉ bỏ một chunk khi thời gian hiệu lực của nó nằm trọn trong thời gian hiệu lực của chunk kia; khác thời gian thì giữ cả hai (§12). Chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Hai chunk cùng `doc_id` (kể cả ở file phụ lục riêng) trùng nhau thì giữ cả hai. Ghi số chunk bị bỏ và số chunk lặp trong cùng văn bản vào IngestReport (FR-007).
 
 ## 7. Payload Qdrant
 
@@ -216,7 +216,7 @@ Thẻ `contract_types` trên chunk chỉ dùng để tìm; `loai` và `muc_do` �
 ## 9. IngestReport
 
 `be/ingestion_v2_report.json` sau mỗi lần ingest: số văn bản đọc/bị chặn (kèm lý do), số chunk theo cấp
-(Điều/Khoản/Điểm/phụ lục), số chunk gộp tiêu đề, số trùng bị bỏ, số chunk có bảng, số chunk thiếu `article_title`, cảnh báo
+(Điều/Khoản/Điểm/phụ lục), số chunk gộp tiêu đề, số trùng bị bỏ, số chunk lặp trong cùng văn bản, số chunk có bảng, số chunk thiếu `article_title`, cảnh báo
 `chunk_below_min`, `chunk_above_max`, `table_header_unknown`, `image_not_read`, `appendix_preface`, `appendix_blocked`, `accepted_issue_unused` (mục của
 `accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested` và `current_text_missing` (chỗ kho thiếu căn cứ, FR-035), danh
 sách dòng danh mục `Sửa đổi` không ghi văn bản bị sửa, sha256 của file chunk. Dùng để đo SC-001, SC-002.
@@ -283,7 +283,8 @@ không dùng được ghi trong `intake.json` (`received[].role = ignored`, kèm
 | Văn bản gốc và VBHN | `consolidates` của VBHN là `doc_id` văn bản gốc; hai số hiệu khác nhau | Không phải trùng: giữ cả hai, mỗi văn bản một dòng danh mục (VBHN thêm chữ vào mã: `LD-15` và `LD-15b`). Chọn khi truy xuất: spec 012 data-model §12 |
 | Văn bản sửa đổi và VBHN đã gộp nó | `consolidated_through` của VBHN có văn bản sửa đổi | Không phải trùng: giữ cả hai. Chọn khi truy xuất: spec 012 data-model §12 |
 | Nhiều VBHN của cùng văn bản gốc | Cùng `consolidates` | Giữ tất cả, vì chữ đang áp dụng của Khoản bị sửa có thể chỉ còn ở VBHN trước (R12). Chọn khi truy xuất: spec 012 data-model §12 |
-| Cùng đoạn chữ ở hai văn bản | Cùng `content_hash` | Thời gian hiệu lực của chunk này nằm trọn trong của chunk kia: bỏ chunk nằm trong (bằng nhau thì bỏ chunk của văn bản có `issued_date` cũ hơn); chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Khác thời gian: giữ cả hai, vì bỏ bản cũ thì câu hỏi về thời điểm trước đó mất căn cứ; bộ lọc `as_of` chọn đúng bản |
+| Cùng đoạn chữ trong một văn bản | Cùng `content_hash`, cùng `doc_id` | Giữ tất cả: mỗi chỗ là một phần của Điều hoặc mẫu biểu chứa nó (chủ dự án duyệt 2026-12-27) |
+| Cùng đoạn chữ ở hai văn bản | Cùng `content_hash`, khác `doc_id` | Thời gian hiệu lực của chunk này nằm trọn trong của chunk kia: bỏ chunk nằm trong (bằng nhau thì bỏ chunk của văn bản có `issued_date` cũ hơn); chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Khác thời gian: giữ cả hai, vì bỏ bản cũ thì câu hỏi về thời điểm trước đó mất căn cứ; bộ lọc `as_of` chọn đúng bản |
 
 File nộp vào mã của văn bản khác (VBHN đặt tên bằng mã của văn bản gốc) có số hiệu lệch danh mục: B4 gắn `catalog_mismatch`,
 người điều phối thêm dòng danh mục cho VBHN rồi đổi tên file.
