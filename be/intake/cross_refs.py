@@ -68,7 +68,8 @@ class CrossRefs:
                     atoms, start, end = chain
                     owner = names.owner(self.clean, end, self.aliases, self._quoted(start))
                     end = owner.end if owner else end
-                    refs += self._targets(atoms, start, end, owner)
+                    if owner or any(a.level == 3 for a in atoms) or not self._is_term(start):
+                        refs += self._targets(atoms, start, end, owner)
                     pos = end
                 else:
                     pos = atom.end()
@@ -83,6 +84,10 @@ class CrossRefs:
             if doc and doc.start() < pos:
                 doc = names.KIND_RE.search(self.clean, pos)
         return refs
+
+    def _is_term(self, at: int) -> bool:
+        """"điều khoản 2" with no article and no document is a term of a contract, not a Khoản."""
+        return self.clean[max(0, at - 8):at].rstrip().lower().endswith("điều")
 
     def _known(self, doc_id: str | None) -> str | None:
         return doc_id if doc_id in self.known else None

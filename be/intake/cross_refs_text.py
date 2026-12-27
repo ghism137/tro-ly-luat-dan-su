@@ -16,8 +16,12 @@ _LABEL = re.compile(r"^[ \t\xa0]*([“\"]?(?:Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+
 _AFTER_HEAD = re.compile(r"[ \t\xa0]+(\S\.?)")  # what follows "Điều N." on its line
 _NODE_LABEL = re.compile(r"Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+[a-zđ]?\.|[a-zđ]\)")
 
-# "địa điểm", "thời điểm" are not points
-ATOM_RE = re.compile(r"(?<!\w)(?<!địa )(?<!Địa )(?<!thời )(?<!Thời )(?:(?:[Cc]ác|[Tt]ừ)\s+){0,2}(?<!\w)([Đđ]iều|[Kk]hoản|[Đđ]iểm)(?=\s)")
+# Compounds that only look like a unit: "tài khoản" (account, but "chế tài khoản 2" cites), "thời điểm", "quan điểm" …
+_COMPOUNDS = ("tiểu", "thanh", "chuyển", "ngân", "địa", "thời", "đặc", "quan", "ưu", "nhược", "khuyết", "cao",
+              "trọng", "giao")
+_NOT_COMPOUND = "".join(rf"(?<!(?i:{word})\s)" for word in _COMPOUNDS) + r"(?:(?<!(?i:tài)\s)|(?<=(?i:chế\stài)\s))"
+ATOM_RE = re.compile(rf"(?<!\w){_NOT_COMPOUND}(?:(?:[Cc]ác|[Tt]ừ)\s+){{0,2}}(?<!\w)"
+                     r"([Đđ]iều|[Kk]hoản|[Đđ]iểm)(?=\s)")
 _NOT_MONEY = r"(?![\w/])(?![.,]\d)(?!\s*(?:%|(?:đồng|triệu|tỷ|tỉ|nghìn|ngàn)(?!\s+(?:thời|ý|loạt))(?!\w)))"
 _NOT_COUNT = r"(?!\s*(?:ngày|tháng|năm|giờ|tuổi|người|lần|tuần)(?!\w))"
 _VALUE = {level: re.compile(rf"\s*(?:từ\s+)?(\d+(?:đ|[a-z])?){_NOT_MONEY}") for level in (2, 3)}
