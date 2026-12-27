@@ -12,6 +12,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from intake.b5_fields import BY_PERSON, EDITABLE
 from intake.jsonio import write_bytes_atomic
 from intake.schemas import validate
 
@@ -43,6 +44,12 @@ CODES: dict[str, tuple[str, str]] = {
     "signer_missing": ("Không đọc được người ký", "Xem cuối văn bản; điền tên nếu thấy."),
     "checklist": ("Mục trong danh sách kiểm tra", "Kiểm theo mô tả của mục."),
 }
+# `missing_required` for the fields B5 will not take from a link check (spec 001 FR-014): say what it does take.
+_NEEDS_QUOTE = ("Phải có câu trích, không dùng `method=human` được: `override` với `method` là `file_text` (câu trong "
+                "file văn bản) hoặc `source_page` (câu trong bản lưu HTML của trang nguồn; chưa có thì thả bản lưu "
+                "cùng file vào `nhap/` rồi chạy lại B1, B2, B4).")
+_NOT_IN_REVIEW = ("Không điền được trong `review.json`: sửa dòng danh mục hoặc file trong `nhap/` rồi chạy lại B1, B2, "
+                  "B4; vẫn thiếu thì báo người phụ trách.")
 UNKNOWN_CODE = ("Mã chưa có tên tiếng Việt", "Đọc mô tả và hỏi người phụ trách trước khi duyệt.")
 _LINK_CODES = {"source_mismatch", "missing_required", "status_conflict", "status_unconfirmed"}
 _OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)
@@ -115,6 +122,22 @@ def _item(item: dict, meta: dict) -> list[str]:
     return lines
 
 
+def _action(item: dict, default: str) -> str:
+    if item["code"] != "missing_required" or item["key"] in BY_PERSON:
+        return default
+    return _NEEDS_QUOTE if item["key"] in EDITABLE else _NOT_IN_REVIEW
+
+
+def _by_target(items: list[dict]) -> list[str]:
+    """`unknown_target`, one line per target document; every key stays, since `review.json` matches on it."""
+    targets: dict[str, list[str]] = {}
+    for item in items:
+        parts = item["key"].split("|")
+        targets.setdefault(parts[-1].split("#")[0], []).append(item["key"])
+    return [f"- {_code(target, limit=None)}: {len(keys)} quan hệ; key: "
+            + ", ".join(_code(key, limit=None) for key in keys) for target, keys in targets.items()]
+
+
 def _section(title: str, items: list[dict], meta: dict, severity: str) -> list[str]:
     if not items:
         return []
@@ -124,8 +147,15 @@ def _section(title: str, items: list[dict], meta: dict, severity: str) -> list[s
     for code in codes:
         group = [i for i in items if i["code"] == code]
         name, action = CODES.get(code, UNKNOWN_CODE)
-        lines += ["", f"### {name} (mã `{code}`, {len(group)} mục)", "", f"Việc cần làm: {action}", ""]
-        for item in group:
+        lines += ["", f"### {name} (mã `{code}`, {len(group)} mục)"]
+        if code == "unknown_target":
+            lines += ["", f"Việc cần làm: {action}", "", *_by_target(group)]
+            continue
+        said = None
+        for item in sorted(group, key=lambda i: _action(i, action)):  # stable: the order within one action stays
+            if (todo := _action(item, action)) != said:
+                said = todo
+                lines += ["", f"Việc cần làm: {todo}", ""]
             if code == "agent_value" and severity == "warn":  # value and quote are in the agent section
                 url = item.get("source_url")
                 link = f" Mở link: {_link(url)}" if url else ""
