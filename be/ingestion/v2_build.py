@@ -25,7 +25,7 @@ from intake.structure.common import ARTICLE_RE, split_lines
 
 from .v2_chunker import chunk_document
 from .v2_dedupe import Dropped, dedupe, duplicate_files
-from .v2_manifest import BlockedLine, load_manifest
+from .v2_manifest import BlockedLine, Manifest, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
 from .v2_validity import CHANGES, Entry, apply, relations_on, target_of
@@ -50,13 +50,16 @@ class BuildResult:
     warnings: list[dict] = field(default_factory=list)  # {"code", ...}
     dropped: list[Dropped] = field(default_factory=list)  # repeats of another document, not in `chunks` (FR-007)
     repeated: list[list[str]] = field(default_factory=list)  # chunk_ids of equal text in one document, all kept
+    manifest: Manifest = field(default_factory=Manifest)  # for the report, as are the next two
+    built: set[str] = field(default_factory=set)  # doc_id of the manifest lines that gave chunks
+    dated: list[dict] = field(default_factory=list)  # `chunks` before deduplication
 
 
 def build(opts: Options, folder: Path | None = None) -> BuildResult:
     """Chunks of `folder` (default `docs_dir()`) in manifest order. Raises `FileNotFoundError` without a manifest."""
     folder = Path(folder) if folder is not None else docs_dir()
     manifest = load_manifest(folder)
-    out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked)
+    out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked, manifest=manifest)
     out.warnings = [{"code": "manifest", "detail": text} for text in manifest.warnings]
     known = {meta["doc_id"]: meta for meta in manifest.documents}
     amending = {r["source_doc_id"] for r in manifest.relations if r["type"] in ("amends", "supplements")}
@@ -94,7 +97,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             entries.append((entry, warnings))
     dated_out, dated_warnings = apply([entry for entry, _ in entries], known, manifest.relations)
     out.blocked += [BlockedDocument(doc_id, reason) for doc_id, reason in sorted(dated_out.items())]
-    built: set[str] = set()
+    built = out.built
     for entry, warnings in entries:
         doc_id = entry.meta["doc_id"]
         if doc_id not in dated_out:
@@ -105,6 +108,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
+    out.dated = out.chunks
     unique = dedupe(out.chunks, manifest.documents)  # last: it reads the final dates and tags
     out.chunks, out.dropped, out.repeated = unique.chunks, unique.dropped, unique.repeated
     return out

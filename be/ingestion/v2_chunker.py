@@ -2,8 +2,9 @@
 
     chunk_text(text, doc_id=...)        chunks of one text, without metadata
     chunk_document(text, meta=...)      chunks of one text with every field of chunk.schema.json
-    python -m ingestion.v2_chunker [--out ingestion_v2_output.json]
+    python -m ingestion.v2_chunker [--out ingestion_v2_output.json] [--as-of YYYY-MM-DD]
                                         chunks of every document of the manifest (contracts/cli.md; see v2_build)
+                                        and, next to them, ingestion_v2_report.json (see v2_report)
 
 Exit code: 0 all built, 1 some document or manifest/relations line is blocked (the others are written),
 2 wrong usage, missing data, a manifest without any line or bad CHUNK_* variable (the old output is left as it was).
@@ -24,11 +25,15 @@ import tempfile
 from collections import Counter
 from collections.abc import Collection
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
+from data_paths import catalog_dir
+from intake.catalog import read_catalog
 from intake.structure import PARSER_VERSION, Parsed, parse_document
 
 from .v2_blocks import Piece
+from .v2_report import REPORT_NAME, build_report, write_report
 from .v2_split import Embed, Options, split_appendix, split_article, unit_spans
 from .v2_validity import boundaries
 
@@ -163,20 +168,38 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")  # a broken id must not stop the report
     parser = argparse.ArgumentParser(prog="python -m ingestion.v2_chunker", description="Chia chunk các văn bản đã duyệt.")
     parser.add_argument("--out", type=Path, default=Path("ingestion_v2_output.json"), help="file JSON kết quả")
+    parser.add_argument("--as-of", type=date.fromisoformat, default=None,
+                        help="ngày dùng cho báo cáo (YYYY-MM-DD), mặc định hôm nay; không đổi file chunk")
     args = parser.parse_args(argv)
     try:
-        result = build(Options.from_env())
+        if args.out.name == REPORT_NAME:
+            raise ValueError(f"--out trùng tên file báo cáo {REPORT_NAME}")
+        opts = Options.from_env()
+        result = build(opts)
         if not result.documents and not result.blocked_lines:
             raise ValueError("manifest không có văn bản nào")
-        _write(args.out, result.chunks)
+        digest = hashlib.sha256(_write(args.out, result.chunks)).hexdigest()
+        report = build_report(result, catalog=_catalog(), as_of=args.as_of or date.today(), chunks_sha256=digest,
+                              options=opts)
+        write_report(args.out.with_name(REPORT_NAME), report)
     except (OSError, ValueError) as error:  # no manifest, bad CHUNK_* value, output not writable
         print(f"Không chạy được: {error}", file=sys.stderr)
         return 2
     _report(result)
+    for code in ("catalog_unavailable", "amender_not_ingested", "current_text_missing", "possible_replacement"):
+        if code in report["warning_counts"]:
+            print(f"CẢNH BÁO {code}: {report['warning_counts'][code]}", file=sys.stderr)
     return 1 if result.blocked or result.blocked_lines else 0
 
 
-def _write(path: Path, chunks: list[dict]) -> None:
+def _catalog() -> list[dict] | None:
+    try:
+        return read_catalog(catalog_dir() / "catalog.csv")
+    except (OSError, ValueError):  # the report says so; the chunks do not depend on the catalog
+        return None
+
+
+def _write(path: Path, chunks: list[dict]) -> bytes:
     """Same input, same bytes (R9); the old file stays until the new one is complete."""
     data = (json.dumps(chunks, ensure_ascii=False, sort_keys=True, indent=1) + "\n").encode("utf-8")
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
@@ -186,6 +209,7 @@ def _write(path: Path, chunks: list[dict]) -> None:
         os.replace(temp, path)
     finally:
         Path(temp).unlink(missing_ok=True)
+    return data
 
 
 def _report(result) -> None:
