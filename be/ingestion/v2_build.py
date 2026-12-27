@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from data_paths import docs_dir
+from intake.cross_refs import CrossRefs
 from intake.locators import depth
 from intake.schemas import validate
 from intake.structure.common import ARTICLE_RE, split_lines
@@ -123,6 +124,11 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
     errors = [w for w in result.warnings if w["code"] == "blocked"]
     if errors:
         raise Blocked("lỗi cấu trúc: " + "; ".join(f"{w['cause']}: {w['detail']}" for w in errors))
+    # FR-032: one scan per document. An appendix file cites as its parent; `__plNN` files are not citation targets.
+    refs = CrossRefs(doc.text, doc_id=used["doc_id"], nodes=result.nodes,
+                     known_doc_ids=[i for i in known if not _APPENDIX_NUMBER.search(i)])
+    for chunk in result.chunks:
+        chunk["cross_refs"] = refs.between(chunk["char_start"], chunk["char_end"])
     if appendix:
         _check_appendix(meta["doc_id"], doc.text, result)
     else:

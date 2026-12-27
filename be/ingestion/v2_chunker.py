@@ -9,7 +9,7 @@ Exit code: 0 all built, 1 some document or manifest/relations line is blocked (t
 2 wrong usage, missing data, a manifest without any line or bad CHUNK_* variable (the old output is left as it was).
 
 Chunks of one document carry the dates of its meta; `v2_build` then dates each one (`v2_validity`).
-`cross_refs` are not here yet.
+It also adds `cross_refs`, since targets depend on the whole manifest.
 """
 
 from __future__ import annotations

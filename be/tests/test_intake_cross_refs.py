@@ -1,14 +1,17 @@
 """T060: citations -> `cross_refs` (spec 002 FR-032, research R21). Texts are made up."""
 
+import os
 import random
 import time
 import unittest
+from unittest import mock
 
 from jsonschema import Draft202012Validator
 
 from intake.cross_refs import CrossRefs, cross_refs
 from intake.schemas import load_schemas, registry
 from intake.structure import parse_document
+from tests.test_ingestion_v2_build import BuildCase, docx
 
 OWN = "09_2030_ND-CP"
 OTHER = "145_2020_ND-CP"
@@ -211,6 +214,38 @@ class Contract(unittest.TestCase):
             for ref in found:
                 self.assertEqual(text[ref["char_start"]:ref["char_end"]], ref["van_ban"])
                 self.assertIn(ref["doc_id"], KNOWN | {None})
+
+
+class BuildWiring(BuildCase):
+    """FR-032 in the chunks of `v2_build`."""
+
+    def test_chunks_carry_targets_of_the_whole_manifest(self):
+        main = docx("Điều 1. Phạm vi mẫu",
+                    "Thực hiện theo Điều 1 Nghị định số 02/2099/NĐ-CP và Điều 2 Nghị định này.",
+                    "Điều 2. Đối tượng mẫu", "Đối tượng mẫu do nhóm tự đặt ra để kiểm thử việc viện dẫn.")
+        appendix = self.appendix(lines=("PHỤ LỤC I", "DANH MỤC MẪU",
+                                        "Mục thử do nhóm tự đặt ra, lập theo Điều 2 Nghị định này để đủ chữ cho việc kiểm.",
+                                        "Mục thử thứ hai cũng do nhóm tự đặt ra để đủ chữ cho việc kiểm dạng file."))
+        result = self.build(self.add(data=main), self.add("02_2099_ND-CP"), appendix)
+        self.assertEqual(result.blocked, [])
+        by = {c["chunk_id"]: c for c in result.chunks}
+        self.assertEqual([(r["doc_id"], r["locator"]) for r in by["01_2099_ND-CP#d1"]["cross_refs"]],
+                         [("02_2099_ND-CP", "d1"), ("01_2099_ND-CP", "d2")])
+        self.assertEqual(by["01_2099_ND-CP#d2"]["cross_refs"], [])
+        # The appendix file cites as its parent; its own tree has no article, so no position is claimed.
+        self.assertEqual([(r["doc_id"], r["locator"]) for r in by["01_2099_ND-CP#pl01"]["cross_refs"]],
+                         [("01_2099_ND-CP", None)])
+
+    def test_a_citation_is_in_one_piece_of_a_split_clause(self):
+        sentence = "Thực hiện theo Điều 1 Nghị định này về quy tắc mẫu do nhóm tự đặt ra."
+        record = self.add(data=docx("Điều 1. Phạm vi mẫu", "Quy tắc mẫu do nhóm tự đặt ra.",
+                                    "Điều 2. Đối tượng mẫu", "1. " + " ".join([sentence] * 6)))
+        with mock.patch.dict(os.environ, {"CHUNK_MAX_CHARS": "150", "CHUNK_MIN_CHARS": "20",
+                                          "CHUNK_SOLID_MAX_CHARS": "150"}):
+            chunks = self.build(record).chunks
+        self.assertGreater(len([c for c in chunks if "~" in c["chunk_id"]]), 1)
+        starts = [r["char_start"] for c in chunks for r in c["cross_refs"]]
+        self.assertEqual((len(starts), len(set(starts))), (6, 6))
 
 
 if __name__ == "__main__":
