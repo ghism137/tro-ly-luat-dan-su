@@ -10,7 +10,8 @@ CODES: dict[str, tuple[str, str]] = {
     "schema": ("Dữ liệu sai khuôn quy định", "Sửa giá trị hoặc quan hệ được nêu cho đúng khuôn."),
     "structure_error": ("Lỗi cấu trúc văn bản", "Đối chiếu với file văn bản. Chỉ được chấp nhận (accept) kèm lời giải "
                         "thích (note) không rỗng; không sửa hay bỏ được."),
-    "evidence_not_found": ("Không tìm thấy câu trích trong file", "Giá trị đã bị loại. Mở file, tìm đúng câu rồi nhập lại."),
+    "evidence_not_found": ("Không tìm thấy câu trích trong file", "Giá trị đã bị loại. "
+                           "Mở file, tìm đúng câu rồi nhập lại."),
     "value_mismatch": ("Giá trị không khớp câu trích", "Giá trị đã bị loại. Đọc câu trích rồi nhập giá trị đúng."),
     "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
     "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
