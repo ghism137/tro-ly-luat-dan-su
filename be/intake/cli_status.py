@@ -98,14 +98,16 @@ def _line(env: Env, catalog_id: str, row: dict, files: dict) -> tuple[list[str],
 
 
 def _again(env: Env, catalog_id: str, row: dict) -> bool:
-    """An approved document received again and not approved yet (data-model §2)."""
-    return row.get("download_status") == "da_duyet" and retake(env.root, env.folder(catalog_id)) is True
+    """A row `da_duyet` whose work folder is not what the store approved (data-model §2, §12)."""
+    folder = env.folder(catalog_id)
+    return row.get("download_status") == "da_duyet" and (folder / "intake.json").is_file() \
+        and retake(env.root, folder) is not False
 
 
-def _self_approved(env: Env) -> set[str]:
-    """`doc_id` of the stored documents nobody else has reviewed (spec 001 FR-011)."""
+def _stored(env: Env) -> dict[str, dict]:
+    """`manifest.jsonl` by `doc_id`."""
     rows = read_keyed(env.root / "van_ban" / "manifest.jsonl", "doc_id")
-    return {doc_id for doc_id, (record, _) in rows.items() if record.get("self_approved")}
+    return {doc_id: record for doc_id, (record, _) in rows.items()}
 
 
 def step_status(env: Env, everything: bool) -> int:
@@ -113,22 +115,29 @@ def step_status(env: Env, everything: bool) -> int:
     every work folder."""
     rows = env.rows()
     started = {p.parent.name for p in env.work.glob("*/intake.json")} if env.work.is_dir() else set()
-    wanted = []
+    wanted, stored, lost = [], _stored(env), set()
     for catalog_id, row in sorted(rows.items()):
         status = row.get("download_status")
+        if status == "da_duyet" and env.catalog_path(catalog_id).name == "catalog.csv":
+            intake = read_json(env.folder(catalog_id) / "intake.json") or {}
+            if (intake.get("doc_id") or row_doc_id(row)) not in stored:
+                lost.add(catalog_id)
         unfinished = status == "da_duyet" and (
-            _again(env, catalog_id, row) or approval_pending(env.folder(catalog_id)))
+            catalog_id in lost or _again(env, catalog_id, row) or approval_pending(env.folder(catalog_id)))
         if status == "da_tai" or unfinished or (
                 everything and status != "bo_qua" and (status == "da_duyet" or catalog_id in started)):
             wanted.append(catalog_id)
     files = scan_folder(env.root / "nhap" / "quy_pham", set(rows))[0]
-    own = _self_approved(env) if everything else set()
+    # spec 001 FR-011: nobody else has reviewed these
+    own = {doc_id for doc_id, record in stored.items() if record.get("self_approved")} if everything else set()
     say("id | bước | dừng vì | block/warn | cần chạy lại")
     code = DONE
     for catalog_id in wanted:
         cells, bad = _line(env, catalog_id, rows[catalog_id], files)
         if rows[catalog_id].get("download_status") == "da_duyet" and row_doc_id(rows[catalog_id]) in own:
             cells[1] += " (tự duyệt)"
+        if catalog_id in lost:
+            cells[2], bad = cells[2] or "manifest thiếu văn bản", True
         say(" | ".join(cells))
         for entry in (read_json(env.folder(catalog_id) / "intake.json") or {}).get("appendices", ()):
             if entry["stopped"] and (rows[catalog_id].get("download_status") != "da_duyet"

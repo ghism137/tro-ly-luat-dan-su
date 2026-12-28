@@ -100,7 +100,6 @@ class Spec002ReplaceTests(AppendixCase):
         self.assertEqual(self.decide(e.PDF)[0], 0)
 
     # FR-012, data-model §12: thêm file chữ thứ hai ngang hạng khác nội dung vào nhap/ không được tự chọn im lặng.
-    @unittest.expectedFailure
     def test_adding_second_tied_docx_beside_approved_docx_is_not_ignored(self):
         self.approve_row(e.DECREE)
         extra = _docx([*e.head(e.NUMBERS[e.DECREE], "10 tháng 01 năm 2020"), "Điều 1. Phạm vi",
@@ -112,7 +111,6 @@ class Spec002ReplaceTests(AppendixCase):
         self.assertIn(f"{e.DECREE} |", self.cli("status")[1])
 
     # FR-034, data-model §4, §12: thêm phụ lục riêng cần OCR vào văn bản đã duyệt phải được B1 ghi nhận và B4 chặn.
-    @unittest.expectedFailure
     def test_adding_unusable_appendix_to_approved_doc_is_flagged(self):
         self.approve_row(e.PDF)
         scan_pl = b"%PDF-1.4 phu luc quet thu"
@@ -124,7 +122,6 @@ class Spec002ReplaceTests(AppendixCase):
         self.assertIn("phụ lục", self.cli("status")[1])
 
     # FR-012, data-model §12: bỏ hết file khỏi nhap/ khi xu_ly/ đang giữ file mới thì B1 phải dừng, không giữ file mới.
-    @unittest.expectedFailure
     def test_emptying_inbox_while_work_holds_new_file_stops_b1(self):
         self.approve_row(e.PDF)
         self.inbox(f"{e.PDF}.pdf").unlink()
@@ -169,7 +166,6 @@ class Spec002ReplaceTests(AppendixCase):
         self.assertEqual((dup["severity"], dup["key"]), ("block", DECREE_DOC))
 
     # data-model §12: file mới chưa từng được nhận ở dòng da_duyet không được làm đổi kết quả b1 --all của dòng da_tai.
-    @unittest.expectedFailure
     def test_unreceived_file_on_approved_row_does_not_alter_b1_all(self):
         self.approve_row(e.PDF)
         shutil.rmtree(self.root / "xu_ly" / e.VBHN)
@@ -178,7 +174,6 @@ class Spec002ReplaceTests(AppendixCase):
         self.assertIsNone(self.work(e.VBHN, "intake.json")["stopped"])
 
     # data-model §12: dòng da_tai khác cùng số hiệu nộp đúng file đã duyệt phải bị dừng ở B1 hoặc bị B4 chặn duyệt.
-    @unittest.expectedFailure
     def test_other_da_tai_row_with_same_approved_file_is_blocked(self):
         self.approve_row(e.DECREE)
         self.inbox(f"{e.DECREE}.docx").unlink()
@@ -255,7 +250,6 @@ class Spec002ReplaceTests(AppendixCase):
             self.assertEqual(self.manifest()[PDF_DOC]["file_format"], "docx")
 
     # cli.md, data-model §2: dòng da_duyet đã nhận lại mà manifest thiếu hoặc rỗng thì status phải hiện lượt đang dở.
-    @unittest.expectedFailure
     def test_status_shows_retake_when_manifest_missing_or_empty(self):
         self.approve_row(e.PDF)
         (self.root / "van_ban" / "manifest.jsonl").write_bytes(b"")

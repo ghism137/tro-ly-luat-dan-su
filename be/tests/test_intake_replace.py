@@ -161,18 +161,22 @@ class ReceiveAgainTests(ReplaceCase):
         self.assertNotIn(f"{e.PDF} |", self.cli("status")[1])
         self.assertEqual(self.kept(), kept)
 
-    def test_emptied_inbox_with_another_attempt_in_xu_ly_says_so(self):
+    def test_emptied_inbox_with_another_attempt_in_xu_ly_stops(self):
         self.approve()
         approved, pdf = self.work(e.PDF, "intake.json")["file_sha256"], self.inbox(f"{e.PDF}.pdf").read_bytes()
         self.inbox(f"{e.PDF}.pdf").unlink()
         self.put(f"{e.PDF}.docx", same_text_docx())
         self.cli("b1", e.PDF)
         self.inbox(f"{e.PDF}.docx").unlink()
-        before = self.stamps()
-        out = self.cli("b1", e.PDF)[1]
-        self.assertEqual(self.stamps(), before)
+        code, out, _ = self.cli("run", e.PDF)
+        self.assertEqual((code, self.work(e.PDF, "intake.json")["stopped"]["code"]), (1, "missing_file"))
         self.assertNotIn("không có file mới", out)
+        self.assertNotIn("B2 đã", out)
+        self.assertNotIn("B4 ", out)
         self.assertIn(f"đặt lại file đã duyệt vào nhap/ rồi chạy b1 {e.PDF}", out)
+        before = self.stamps()
+        self.assertEqual(self.cli("b1", e.PDF)[0], 1)
+        self.assertEqual(self.stamps(), before)
         self.put(f"{e.PDF}.pdf", pdf)
         self.cli("b1", e.PDF)
         self.assertEqual(self.work(e.PDF, "intake.json")["file_sha256"], approved)

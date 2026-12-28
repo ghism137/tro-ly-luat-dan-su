@@ -1,11 +1,13 @@
 """Choosing between files: kinds, duplicates, `.doc` conversion (spec 002 data-model §12, FR-013)."""
 
+import hashlib
 import shutil
 import unittest
 from unittest import mock
 
 from intake.b1_doc import SofficeMissing, heading_type, soffice_convert
 from tests import fixtures_docx as fx
+from tests import fixtures_manifest as fm
 from tests.intake_b1_helpers import InboxCase, docx, pdf
 
 BASE = "01_2099_ND-CP__nghi-dinh-mau"
@@ -101,6 +103,8 @@ class ChoiceTests(InboxCase):
                   fx.catalog_row("LD-02", download_status="da_duyet", official_number="02/2099/NĐ-CP"))
         self.put("LD-01.docx", docx())
         self.put("LD-02.docx", docx())
+        stored = fm.document_meta("02_2099_ND-CP", file_sha256=hashlib.sha256(docx()).hexdigest())
+        fm.write_jsonl(self.root / "van_ban" / "manifest.jsonl", [stored])
         self.run_b1()
         self.assertEqual(self.stopped("LD-01"), "duplicate_file")
 

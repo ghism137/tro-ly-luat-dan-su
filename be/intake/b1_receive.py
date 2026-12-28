@@ -26,7 +26,6 @@ from intake.html_text import read_snapshot
 from intake.inbox import choose_text, part_number, scan_folder
 from intake.jsonio import write_bytes_atomic, write_json
 from intake.parts import file_list
-from intake.replace import differs
 from intake.schemas import validate
 
 VERSION = "b1-1"
@@ -39,7 +38,6 @@ class Result:
     item: dict
     notices: list[str] = field(default_factory=list)  # for the person running B1, not stored
     unchanged: bool = False  # an approved document without a new file: nothing written
-    stranded: str = ""  # nothing written, yet `xu_ly/` does not hold the approved files
 
 
 @dataclass
@@ -178,14 +176,17 @@ def _again(root: Path, mine: Row, checks: dict, out: Path, convert: Convert) -> 
     """An approved row asked for by id (data-model §12). No other row competes with it for a file."""
     approved = b1_replace.Approved(root, mine, out)
     if approved.nothing_new():
-        return Result(mine.row["id"], {}, unchanged=True, stranded=approved.stranded())
+        return Result(mine.row["id"], {}, unchanged=True)
     result, owned = _build(mine, [], checks, out, approved.converter(convert))
-    changed = differs(result.item, approved.stored)
+    changed = approved.another(result.item)
     if changed is False and approved.holds():
         result.unchanged = True
         return result
     _write(out, result.item, owned)
-    if changed:
+    if approved.emptied():
+        result.notices.append("nhap/ không còn file văn bản nào của mã này, xu_ly/ đang giữ lượt khác bản đã duyệt. "
+                              f"Muốn về bản cũ thì đặt lại file đã duyệt vào nhap/ rồi chạy b1 {mine.row['id']}")
+    elif changed:
         result.notices.append("văn bản đã duyệt: kho và danh mục giữ nguyên tới khi approve lại; muốn thôi thì bỏ "
                               "file mới khỏi nhap/ rồi chạy lại b1")
     return result
@@ -208,7 +209,8 @@ def receive(ids: Iterable[str] | None = None, *, root: Path | None = None, conve
     run = Run(skipped=len(skipped), unmatched=unmatched)
     run.extra_files = [f.name for r in skipped for f in files.get(r["id"], [])]
     checks = read_checks(root / "xu_ly" / "kiem_dang_file.csv")
-    duplicates = find_duplicates(rows, files)
+    stored = b1_replace.approved_shas(root) if any(r["download_status"] == "da_duyet" for r in rows) else set()
+    duplicates = find_duplicates(rows, files, stored)
     due = {
         r["id"]: prepare(r, files.get(r["id"], []), duplicates.get(r["id"], {}), checks)
         for r in rows if r["download_status"] == "da_tai"

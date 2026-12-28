@@ -88,7 +88,7 @@ def catalog_checks(out: Merge, inputs: Inputs) -> None:
     if number and not same_number(number, expected):
         out.items.append(item("catalog_mismatch", "official_number", "Lệch danh mục: số hiệu trong văn bản khác",
                               catalog_value=expected, **proof_extra(number, out.provenance["official_number"])))
-    out.items += duplicate_items(inputs.intake, inputs.stored, inputs.catalog_rows)
+    out.items += duplicate_items(inputs.intake, inputs.stored, inputs.catalog_rows, inputs.appendices)
 
 
 def _page_checks(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) -> None:

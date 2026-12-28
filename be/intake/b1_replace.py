@@ -14,7 +14,7 @@ from intake.b1_rows import Row
 from intake.b5_store import read_keyed
 from intake.cli_common import read_json
 from intake.parts import file_list
-from intake.replace import differs, files_of, of_document
+from intake.replace import differs, files_of, of_document, undecided
 from intake.status_affected import folder_of
 
 _TEXT_KINDS = ("docx", "doc", "pdf", "appendix")
@@ -26,10 +26,30 @@ def stored_of(root: Path, doc_id: str | None) -> tuple:
     return of_document((record for record, _ in rows.values()), doc_id)
 
 
+def approved_shas(root: Path) -> set[str]:
+    """sha256 of every file of the store that B1 chose: main files, parts, separate appendices."""
+    rows = read_keyed(root / "van_ban" / "manifest.jsonl", "doc_id")
+    return {sha for record, _ in rows.values() for _, sha in file_list(record)}
+
+
+def _last_approval(folder: Path) -> dict:
+    """The finished approval of this work folder; empty when there is none."""
+    journal = read_json(folder / "approval.json")
+    return journal if journal and journal.get("done") is True else {}
+
+
+def _another(intake: dict, stored: tuple, approval: dict) -> bool | None:
+    """Whether `intake` brings something the approval did not settle; `None`: the store lacks the document."""
+    changed = differs(intake, stored, approval.get("left_out"))
+    return changed if changed is None else changed or undecided(intake, approval)
+
+
 def retake(root: Path, folder: Path) -> bool | None:
-    """Whether `xu_ly/{id}/` holds files other than the approved ones; `None`: nothing to compare."""
+    """Whether `xu_ly/{id}/` holds another thing than what was approved; `None`: nothing to compare."""
     intake = read_json(folder / "intake.json")
-    return None if intake is None else differs(intake, stored_of(root, intake.get("doc_id")))
+    if intake is None:
+        return None
+    return _another(intake, stored_of(root, intake.get("doc_id")), _last_approval(folder))
 
 
 def _content(path: Path) -> dict[str, bytes] | None:
@@ -47,11 +67,15 @@ class Approved:
     def __init__(self, root: Path, mine: Row, out: Path):
         self.root, self.mine, self.out = root, mine, out
         self.stored = stored_of(root, mine.doc_id)
+        self.approval = _last_approval(out)
+
+    def another(self, intake: dict) -> bool | None:
+        return _another(intake, self.stored, self.approval)
 
     def holds(self) -> bool:
         """`out` has exactly the approved files, as B1 left them."""
         previous = read_json(self.out / "intake.json")
-        if not previous or previous.get("stopped") or differs(previous, self.stored) is not False:
+        if not previous or previous.get("stopped") or self.another(previous) is not False:
             return False
         for name, sha in files_of(previous).values():
             path = self.out / name
@@ -59,20 +83,15 @@ class Approved:
                 return False
         return True
 
-    def stranded(self) -> str:
-        """What to tell when the inbox has nothing to read and `out` still holds another attempt than the approved."""
-        if any(f.kind in _TEXT_KINDS for f in self.mine.files):
-            return ""
-        previous = read_json(self.out / "intake.json")
-        if not previous or not differs(previous, self.stored):
-            return ""
-        return (f"nhap/ không còn file văn bản nào của mã này, xu_ly/ đang giữ lượt nhận lại khác bản đã duyệt; không "
-                f"ghi gì. Muốn về bản cũ thì đặt lại file đã duyệt vào nhap/ rồi chạy b1 {self.mine.row['id']}")
+    def emptied(self) -> bool:
+        """The inbox has no file to read."""
+        return not any(f.kind in _TEXT_KINDS for f in self.mine.files)
 
     def nothing_new(self) -> bool:
-        """No file to read, or the inbox is as it was when `out` got the approved files."""
-        if not any(f.kind in _TEXT_KINDS for f in self.mine.files):
-            return True
+        """The inbox is as it was when `out` got the approved files, or it is empty and `out` holds nothing else."""
+        if self.emptied():
+            previous = read_json(self.out / "intake.json")
+            return not previous or not self.another(previous)
         if not self.holds():
             return False
         received = read_json(self.out / "intake.json")["received"]
