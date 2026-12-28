@@ -189,6 +189,8 @@ def _again(root: Path, mine: Row, checks: dict, out: Path, convert: Convert) -> 
     elif changed:
         result.notices.append("văn bản đã duyệt: kho và danh mục giữ nguyên tới khi approve lại; muốn thôi thì bỏ "
                               "file mới khỏi nhap/ rồi chạy lại b1")
+    else:
+        result.notices.append("văn bản đã duyệt, file không đổi: đã ghi lại xu_ly/. Muốn duyệt lại thì chạy b2, b4")
     return result
 
 

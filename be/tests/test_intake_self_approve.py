@@ -148,11 +148,14 @@ class ApproverTests(SelfCase):
 
 
 class NameTests(SelfCase):
-    def test_assignee_changed_since_b1_is_refused(self):
+    def reassign(self) -> None:
         path = self.root / "danh_muc" / "catalog.csv"
         text = path.read_bytes().decode("utf-8")
         lines = [x.replace(f",{OWNER},", f",{OTHER},") if x.startswith(f"{e.PDF},") else x for x in text.split("\n")]
         path.write_bytes("\n".join(lines).encode("utf-8"))
+
+    def test_assignee_changed_since_b1_is_refused(self):
+        self.reassign()
         self.cli("b4", e.PDF)
         self.review()
         self.refused(OWNER, False, "chạy lại từ B1")  # the meta would name the reviewer as downloader
@@ -163,6 +166,23 @@ class NameTests(SelfCase):
         self.review()
         self.refused(OTHER, False, "--tu-duyet")
         self.assertEqual(self.approve(OWNER)[0], 0)
+
+    def test_approved_document_can_be_approved_again_after_the_assignee_changed(self):
+        self.review()
+        self.assertEqual(self.approve(OWNER, True)[0], 0)
+        before = self.files("van_ban")
+        self.reassign()
+        code, out, _ = self.cli("b1", e.PDF)
+        self.assertEqual((code, self.work(e.PDF, "intake.json")["crawler"]), (0, OTHER))
+        self.assertNotIn("không có file mới", out)
+        self.assertEqual(self.files("van_ban"), before)
+        self.assertIn("không có file mới", self.cli("b1", e.PDF)[1])  # only once
+        for command in ("b2", "b4"):
+            self.cli(command, e.PDF)
+        self.review()
+        self.assertEqual(self.approve(OWNER)[0], 0)
+        self.assertTrue(all((m["crawler"], m["verified_by"]) == (OTHER, OWNER) and "self_approved" not in m
+                            for m in self.metas()))
 
     def test_spaces_around_the_name_write_nothing_new(self):
         self.review()

@@ -73,9 +73,12 @@ class Approved:
         return _another(intake, self.stored, self.approval)
 
     def holds(self) -> bool:
-        """`out` has exactly the approved files, as B1 left them."""
+        """`out` has exactly the approved files, as B1 left them, under the downloader the catalog names now."""
         previous = read_json(self.out / "intake.json")
         if not previous or previous.get("stopped") or self.another(previous) is not False:
+            return False
+        assignee = self.mine.row["assignee"].strip()
+        if assignee and assignee != previous.get("crawler"):  # B5 refuses a `crawler` that is not the `assignee`
             return False
         for name, sha in files_of(previous).values():
             path = self.out / name
