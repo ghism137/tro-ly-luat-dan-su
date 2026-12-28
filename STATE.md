@@ -19,10 +19,11 @@
 
 | Mã phiên | Vai trò | Được ghi | Không làm |
 |---|---|---|---|
-| `crawl` | Tìm nguồn, tải văn bản, giữ danh mục | `Data/danh_muc/`, `Data/nhap/`, `Data/xu_ly/kiem_cheo/`, file 4 trên Drive | Code parser, chunking; dòng HN, DD của người khác |
+| `crawl` | Tìm nguồn, tải văn bản, giữ danh mục; xử lý dữ liệu; đề xuất cho spec dữ liệu (001, 009, phần dữ liệu của 002) | `Data/danh_muc/`, `Data/nhap/`, `Data/xu_ly/kiem_cheo/`, file 4 trên Drive | Code parser, chunking; dòng HN, DD của người khác |
 | `parser` | Bộ đọc file, tách cấu trúc, chia chunk (spec 002) | Nhánh `ide/fix-spec-parser-ld`, `Data/xu_ly/thu_nghiem/` | Sửa `Data/nhap/`; sửa danh mục khi chủ dự án chưa đồng ý |
 | `kien-truc` | Bàn kiến trúc, spec; soạn đề xuất cho chủ dự án | Chỉ sửa spec khi chủ dự án yêu cầu | Code, crawl |
 | `kiem-pr` | Review PR, commit, nhánh; soạn issue khi được phép | Không ghi vào repo | Sửa code, merge |
+| `dieu-phoi` | Trả lời câu hỏi chung, chỉ việc nào vào phiên nào | Khối của mình, handoff; luật trong `.Agent/rules/` khi chủ dự án yêu cầu | Việc dữ liệu, code, spec tính năng |
 
 <!-- phien:crawl:begin -->
 ### Phiên `crawl`
@@ -85,6 +86,19 @@ Nhật ký:
 - 24/12: review ba PR đang mở; tạo issue #92, #93, #94 từ kết quả review.
 <!-- phien:kiem-pr:end -->
 
+<!-- phien:dieu-phoi:begin -->
+### Phiên `dieu-phoi`
+
+**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/chore-handoff-1228b` · **Handoff:** [2026-12-28-03](docs/handoffs/2026-12-28-03-dieu-phoi-model-plan-rule.md)
+
+- **Đang dở:** không có việc đang giữ.
+- **Tiếp theo:** theo dõi lượt kiểm T069 của phiên `parser` có được duyệt trước khi chạy không.
+
+Nhật ký:
+- 28/12: luật R-duyệt-model vào `main` (PR #114): báo model, số lượng, effort và chờ duyệt trước mọi lần gọi model.
+- 28/12: mở phiên `dieu-phoi`; giao vai `crawl` cho phiên mới.
+<!-- phien:dieu-phoi:end -->
+
 ## Cần chủ dự án quyết
 
 | Phiên | Issue | Câu hỏi |
@@ -96,6 +110,7 @@ Nhật ký:
 | `parser` | — | Văn bản đã duyệt có file mới: cho `b1 <id>` gọi đích danh nhận lại, B4 bắt xác nhận ghi đè? (phải sửa spec 002) |
 | `parser` | T064 | Phụ lục ở file riêng: duyệt chung với văn bản mẹ, phụ lục hỏng thì chặn duyệt trừ khi người duyệt chấp nhận kèm giải thích. Đồng ý không? |
 | `parser` | T024 | Trước khi chạy thật: ai duyệt (khác người tải), B3 dùng Gemini hay Claude, ai điền chỗ trống trong danh mục và đổi tên hai file LD-24 |
+| `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | — | Xem và merge PR của `ide/fix-spec-parser-ld` (chỉ chủ dự án merge) |
 | `kien-truc` | Spec 001, 002, 011, 012 | Đọc và đổi dòng `Status` nếu duyệt; 001, 002 có sửa thêm sau lần nói duyệt 25/12. Có thêm luật "spec chưa Approved thì agent không viết code" không? |
 | `kien-truc` | #105–#107 | Sửa code biểu mẫu ngay, hay để tới khi bật `FORMS_ENABLED` hoặc bắt đầu spec 011? |
@@ -109,19 +124,21 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-28 11:08, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-28 14:59, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 1 PR mở · 5 worktree trên máy này
+**Sức khỏe:** CI main xanh · 40 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 3 PR mở · 8 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −202 | — | — | — |
-| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −186 | — | — | — |
-| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +1 / −185 | [#109](https://github.com/ghism137/tro-ly-luat-dan-su/pull/109) | xanh | — |
-| `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai | sonnet (T068) | 5/55 | +1 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-b1-nhan-lai/specs/002-ingestion-v2/tasks.md) |
-| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −1 | — | — | — |
+| `ide/chore-duyet-model` | chore-duyet-model | — | 0/0 | +0 / −1 | — | — | — |
+| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −207 | — | — | — |
+| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −191 | — | — | — |
+| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +0 / −3 | — | — | — |
+| `ide/chore-handoff-1228b` | chore-handoff-1228b | — | 0/0 | +0 / −0 | — | — | — |
+| `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai<br>con KIEM069: +0, gemini giữ | — | 5/56 | +15 / −5 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-b1-nhan-lai/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −6 | — | — | — |
 
 ### Agent đang giữ việc
 
@@ -159,13 +176,13 @@ Nhật ký:
 | sonnet | code | T065 | review | `ide/fix-b1-nhan-lai` |
 | sonnet | code | T066 | review | `ide/fix-b1-nhan-lai` |
 | sonnet | code | T067 | review | `ide/fix-b1-nhan-lai` |
-| sonnet | code | T068 | giao | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T068 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T069 | review | `ide/fix-b1-nhan-lai` |
 
 ### Cảnh báo
 
-- `ide/chore-handoff-1224` lệch main 202 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1225` lệch main 186 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1228` lệch main 185 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1224` lệch main 207 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1225` lệch main 191 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
 <!-- status:end -->
 
 ## Đi sâu
