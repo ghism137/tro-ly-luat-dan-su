@@ -30,6 +30,9 @@
     "target_locator": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/target_locator"
     },
+    "partial": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/partial"
+    },
     "effective_from": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_from"
     },

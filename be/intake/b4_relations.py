@@ -1,0 +1,227 @@
+"""B4, relations: check the lines of `proposed.relations.jsonl` and compute `relation_id` (spec 002 T019).
+
+Pure: every input is a record already read. A line that fails never reaches `relations` and leaves a `block` entry.
+`status` is not concluded from these lines: R19 takes the relations of other documents already in the store.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Collection, Iterable, Mapping
+
+from intake.b4_amend import amendment_items
+from intake.b4_check import Inputs
+from intake.b4_dates import date_failure, preamble_date, source_valid_from
+from intake.b4_headings import renamed_targets
+from intake.b4_items import WARN, item
+from intake.b4_lead import lead_names
+from intake.b4_merge import walk
+from intake.b4_phrases import phrase_only
+from intake.b4_values import Files, _quoted_doc_ids, check_value
+from intake.catalog import row_doc_id
+from intake.check_catalog import NUMBER
+from intake.evidence import contains_number, contains_quote, normalize
+from intake.html_text import read_snapshot
+from intake.ids import relation_id
+from intake.legal_sources import has_link_flag, site_of
+from intake.schemas import validate
+from intake.status_rules import PARTLY
+
+_CHANGES = ("amends", "supplements", "repeals", "replaces")
+
+
+class _Context:
+    def __init__(self, inputs: Inputs, meta: Mapping, manifest: Iterable[Mapping]):
+        self.doc_id, self.meta, self.manifest = inputs.intake["doc_id"], meta, list(manifest)
+        self.is_vbhn = inputs.intake["doc_type"] == "vbhn"
+        self.original = meta.get("consolidates") if self.is_vbhn else None
+        rows = [*inputs.catalog_rows, inputs.catalog_row]
+        self.numbers = {row_doc_id(r): r["official_number"] for r in rows
+                        if row_doc_id(r) and r.get("official_number")}
+        self.catalog = {row_doc_id(r) for r in rows} | {self.doc_id}
+        self.tree = {node["locator"] for node in walk(inputs.structure["nodes"])}
+        url = inputs.catalog_row.get("source_url")
+        pages = {name: read_snapshot(html, site_of(url) or "") for name, html in inputs.snapshots.items()}
+        flagged, name = has_link_flag(inputs.catalog_row), inputs.intake["file_name"]
+        notes = tuple(f["text"] for f in inputs.structure["footnotes"])
+        self.files = Files(name, inputs.text, pages, flagged, notes)
+        self.nodes = inputs.structure["nodes"]
+        self.preamble = "\n".join(inputs.text[n["char_start"]:n["char_end"]]
+                                  for n in self.nodes if n["locator"] == "mo-dau")
+
+
+def line_key(row: Mapping) -> str:
+    def end(side: str) -> str:
+        return f"{row.get(side + '_doc_id')}#{row.get(side + '_locator') or ''}"
+
+    return f"{row.get('type')}|{end('source')}|{end('target')}"
+
+
+def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
+    """`(doc_id the quote must name, "")`, or `(None, why the line does not belong to this work item)`."""
+    source, target = row["source_doc_id"], row["target_doc_id"]
+    if source == target:
+        return None, "source và target là cùng một văn bản"
+    if source == context.doc_id:
+        return target, ""
+    if target == context.doc_id:
+        return source, ""
+    if context.is_vbhn and target == context.original:
+        return source, ""
+    return None, "Quan hệ không gắn với văn bản đang xét (hoặc chưa kiểm được consolidates)"
+
+
+def _names(text: str, doc_id: str, context: _Context) -> bool:
+    number = context.numbers.get(doc_id)
+    return bool(number and contains_number(text, number)) or doc_id in _quoted_doc_ids(text)
+
+
+def _lead_proves(row: Mapping, other: str, context: _Context) -> bool:
+    """FR-016 (a): a quote of `text.md` of the document under review, read under its titles and lead-ins."""
+    proof = row["provenance"]
+    if (row["source_doc_id"] != context.doc_id or proof["evidence_file"] != context.files.text_name
+            or not contains_quote(context.files.text, proof["evidence"])):
+        return False
+    return lead_names(proof["evidence"], row["source_locator"], context.files.text, context.nodes,
+                      lambda text: _names(text, other, context))
+
+
+def _source_meta(source: str, context: _Context) -> Mapping:
+    if source == context.doc_id:
+        return context.meta
+    found = [row for row in context.manifest if row.get("doc_id") == source]
+    return found[0] if len(found) == 1 else {}
+
+
+def _from_preamble(row: Mapping, number: str | None, context: _Context) -> str | None:
+    """FR-016 (b): a footnote of this consolidated text, about a source that is not in the store yet."""
+    source, proof = row["source_doc_id"], row["provenance"]
+    if (not context.is_vbhn or not number or source == context.doc_id
+            or any(entry.get("doc_id") == source for entry in context.manifest)
+            or proof["evidence_file"] != context.files.text_name
+            or not any(contains_quote(note, proof["evidence"]) for note in context.files.notes)):
+        return None
+    return preamble_date(context.preamble, number)
+
+
+def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str] | None:
+    # A line a reviewer wrote may also say the quote was read from the file, not proposed by an agent.
+    method = "file_text" if by_person and row["provenance"].get("method") == "file_text" else "agent"
+    failure = check_value("relation", None, row["provenance"], context.files, method=method)
+    if failure:
+        return failure
+    other, why = _other_side(row, context)
+    if other is None:
+        return "value_mismatch", why
+    quote = row["provenance"]["evidence"]
+    if not _names(quote, other, context) and not _lead_proves(row, other, context):
+        return "value_mismatch", f"Câu trích không chứa số hiệu của {other}"
+    target, locator = row["target_doc_id"], row["target_locator"]
+    if locator and target in (context.doc_id, context.original) and locator not in context.tree:
+        return "value_mismatch", f"Văn bản không có vị trí {locator}"
+    if row["effective_from"] is None:
+        return ("schema", "Loại quan hệ này bắt buộc có effective_from") if row["type"] in _CHANGES else None
+    source = row["source_doc_id"]
+    meta = _source_meta(source, context)
+    named = next((n for n in NUMBER.findall(normalize(quote)) if _quoted_doc_ids(n) == {source}), None)
+    number = context.numbers.get(source) or meta.get("official_number") or named
+    why = date_failure(row["effective_from"], quote, number,
+                       source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context))
+    return ("value_mismatch", why) if why else None
+
+
+def _read(lines: Iterable[str], context: _Context, items: list[dict],
+          by_person: Collection[int]) -> list[tuple[int, dict]]:
+    """`(line number, relation with relation_id)` of the lines that pass every check."""
+    out = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        where = f"proposed.relations.jsonl dòng {number}"
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not isinstance(row, dict):
+            items.append(item("schema", where, "Dòng không phải một đối tượng JSON", kind="relation"))
+            continue
+        errors = validate("proposed-relation.schema.json", row)
+        if errors:
+            items.append(item("schema", line_key(row), f"{where}: " + "; ".join(errors), kind="relation"))
+            continue
+        failure = _failure(row, context, number in by_person)
+        if failure is None:
+            row["relation_id"] = relation_id(row["type"], row["source_doc_id"], row["source_locator"],
+                                             row["target_doc_id"], row["target_locator"])
+            if row["type"] in _CHANGES and phrase_only(row["provenance"]["evidence"]):
+                row["partial"] = True
+            errors = validate("relation.schema.json", row)
+            failure = ("schema", "; ".join(errors)) if errors else None
+        if failure:
+            proof = row["provenance"]
+            items.append(item(failure[0], line_key(row), f"{where}: {failure[1]}", kind="relation",
+                              value=row["effective_from"], method=proof["method"],
+                              evidence=proof.get("evidence"), evidence_file=proof.get("evidence_file")))
+            continue
+        out.append((number, row))
+    return out
+
+
+def _unique(rows: list[tuple[int, dict]], items: list[dict]) -> list[dict]:
+    """One relation per `relation_id`. Repeats are reported; repeats that disagree on the date are all dropped."""
+    groups: dict[str, list[tuple[int, dict]]] = {}
+    for number, row in rows:
+        groups.setdefault(row["relation_id"], []).append((number, row))
+    out = []
+    for group in groups.values():
+        first = group[0][1]
+        if len(group) > 1:
+            lines = ", ".join(str(number) for number, _ in group)
+            if len({row["effective_from"] for _, row in group}) > 1:
+                items.append(item("value_mismatch", line_key(first), f"Dòng {lines} trùng quan hệ nhưng khác ngày",
+                                  kind="relation"))
+                continue
+            items.append(item("agent_conflict", line_key(first), f"Dòng {lines} trùng quan hệ, chỉ giữ một",
+                              severity=WARN, kind="relation"))
+            if any(row.get("partial") for _, row in group):
+                first["partial"] = True
+        out.append(first)
+    return out
+
+
+def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mapping,
+                    manifest: Iterable[Mapping] = (), by_person: Collection[int] = ()) -> tuple[list[dict], list[dict]]:
+    """`(queue entries, relations that passed)`.
+
+    `lines`: `proposed.relations.jsonl`; `merged_meta`: from `check_fields`; `manifest`: rows of `manifest.jsonl`,
+    the approved meta of source documents other than this one. `by_person`: numbers (from 1) of a reviewer's lines.
+    """
+    context, items = _Context(inputs, merged_meta, manifest), []
+    relations = _unique(_read(lines, context, items, by_person), items)
+    if context.is_vbhn:  # a change of a Chương or Mục name only leaves the Điều under it in force
+        renamed = renamed_targets(inputs.text, inputs.structure)
+        for row in relations:
+            if (row["type"] in _CHANGES and row["target_doc_id"] == context.original
+                    and (row["source_doc_id"], row["target_locator"]) in renamed):
+                row["partial"] = True
+    for row in relations:
+        key = line_key(row)
+        items.append(item("agent_value", key, "Quan hệ do agent trích, người duyệt cần xem", severity=WARN,
+                          kind="relation"))
+        if row["type"] == "amends" and row["target_locator"] is None:
+            items.append(item("checklist", key, "amends không nêu vị trí: tác động cả văn bản đích (research R12)",
+                              severity=WARN, kind="relation"))
+        if row["target_doc_id"] not in context.catalog:
+            items.append(item("unknown_target", key, "Văn bản đích không có trong danh mục", severity=WARN,
+                              kind="relation"))
+    ours = {context.doc_id, context.original}
+    if merged_meta.get("status") == PARTLY and not any(
+            r["type"] in ("repeals", "replaces", "amends") and r["target_locator"] and r["target_doc_id"] in ours
+            for r in [*relations, *inputs.approved_relations]):
+        items.append(item("partial_repeal_without_relation", "status",
+                          "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
+    if context.is_vbhn:
+        # An amending document approved earlier already has its relations in the store.
+        items += amendment_items(inputs.text, inputs.structure, context.original,
+                                 [*relations, *inputs.approved_relations])
+    return items, relations

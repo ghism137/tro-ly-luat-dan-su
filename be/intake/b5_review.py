@@ -1,0 +1,103 @@
+"""B5: read `review.json` and hold it against the report the reviewer saw (spec 002 FR-017, data-model §5).
+
+Every refusal raises `ApproveError`; nothing is written here.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import unicodedata
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from intake.b4_items import BLOCK
+from intake.legal_sources import is_allowed_source
+from intake.schemas import validate
+
+
+class ApproveError(ValueError):
+    """The approval is refused and nothing was written."""
+
+
+@dataclass(frozen=True)
+class Review:
+    decisions: dict[str, dict]  # by `items[].key`
+    add_relations: list[dict]
+
+
+def _no_repeats(pairs: list[tuple[str, object]]) -> dict:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ApproveError("JSON có khóa lặp trong cùng một đối tượng")
+    return out
+
+
+def read_record(path: Path, schema: str) -> tuple[dict, str]:
+    """`(record, sha256 of the file)` of a JSON file that passes `schema`."""
+    path = Path(path)
+    if not path.is_file():
+        raise ApproveError(f"thiếu file {path.name}")
+    data = path.read_bytes()
+    try:
+        record = json.loads(data.decode("utf-8-sig"), object_pairs_hook=_no_repeats)
+    except ApproveError:
+        raise
+    except ValueError as error:
+        raise ApproveError(f"{path.name} không đọc được: {error}") from None
+    errors = validate(schema, record)
+    if errors:
+        raise ApproveError(f"{path.name} không đạt schema: " + "; ".join(errors))
+    return record, hashlib.sha256(data).hexdigest()
+
+
+def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str) -> Review:
+    """The decisions by key: one per key, every key in the report, every `block` entry decided."""
+    if review["id"] != catalog_id or report["id"] != catalog_id:
+        raise ApproveError(f"id trong review.json hoặc report.json khác {catalog_id}")
+    if review["report_sha256"] != report_sha:
+        raise ApproveError("report_sha256 không khớp report.json hiện tại, cần duyệt lại")
+    decisions: dict[str, dict] = {}
+    keys = {entry["key"] for entry in report["items"]}
+    for decision in review["decisions"]:
+        key = decision["key"]
+        if key in decisions:
+            raise ApproveError(f"hai quyết định cùng key {key!r}")
+        if key not in keys:
+            raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
+        decisions[key] = decision
+    open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]
+                    if e["severity"] == BLOCK and e["key"] not in decisions})
+    if open_:
+        raise ApproveError("mục block chưa có quyết định: " + "; ".join(open_))
+    return Review(decisions, list(review.get("add_relations", ())))
+
+
+def _plain(name: str) -> str:
+    return unicodedata.normalize("NFC", name or "").strip().casefold()
+
+
+def check_approver(by: str, assignee: str) -> str:
+    """The name to store as `verified_by`; the reviewer must be someone else than the downloader."""
+    if not _plain(by):
+        raise ApproveError("--by trống")
+    if not _plain(assignee):
+        raise ApproveError("cột assignee trống, không kiểm được người duyệt khác người tải")
+    if _plain(by) == _plain(assignee):
+        raise ApproveError("người duyệt trùng người tải (assignee)")
+    return unicodedata.normalize("NFC", by).strip()
+
+
+def check_human(proof: Mapping, *, today: dt.date, link_flagged: bool) -> None:
+    """A value checked by opening a link (spec 001 FR-014): an allowed source and a day not after the approval."""
+    url, day = proof.get("source_url"), proof.get("checked_at")
+    if not url or not is_allowed_source(url, link_flagged=link_flagged):
+        raise ApproveError("provenance method=human cần source_url thuộc nguồn chính thống")
+    try:
+        checked = dt.date.fromisoformat(day or "")
+    except ValueError:
+        raise ApproveError("provenance method=human cần checked_at là ngày có thật") from None
+    if checked > today:
+        raise ApproveError("checked_at sau ngày duyệt")
