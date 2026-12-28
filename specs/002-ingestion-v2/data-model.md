@@ -297,6 +297,7 @@ không dùng được ghi trong `intake.json` (`received[].role = ignored`, kèm
 - "Cùng file" là trùng `sha256` của mọi file B1 chọn (file chính hoặc các phần, và phụ lục riêng) với `manifest.jsonl`. Cùng file và `xu_ly/{id}/` đang giữ
   đúng các file đó thì B1 báo không có file mới và không ghi gì; `run` dừng ở đó cho văn bản này. Trong `nhap/` có thêm file ngang hạng khác nội dung, hoặc phụ lục riêng
   không dùng được, mà lần duyệt trước chưa xét thì vẫn là có file mới: B1 ghi lại, `status` hiện, B4 chặn như văn bản mới.
+  Cột `assignee` khác `crawler` trong `intake.json` thì B1 cũng ghi lại, dù file không đổi: thiếu bước này thì không duyệt lại được (FR-017).
 - `nhap/` không còn file nào của mã này: `xu_ly/{id}/` đang giữ bản đã duyệt thì không ghi gì; đang giữ lượt khác thì B1 dừng `missing_file`, `run` không chạy tiếp.
 - Khác file thì B1 ghi `xu_ly/{id}/` như văn bản mới, `download_status` vẫn là `da_duyet`. `van_ban/`, `manifest.jsonl`, `relations.jsonl` và danh mục không đổi cho
   tới khi `approve` lại. Muốn thôi thì bỏ file mới khỏi `nhap/` rồi chạy lại `b1 <id>`: B1 nhận lại file cũ.
