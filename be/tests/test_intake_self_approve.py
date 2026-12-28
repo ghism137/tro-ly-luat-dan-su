@@ -147,6 +147,34 @@ class ApproverTests(SelfCase):
         self.assertNotIn(b"self_approv", b"".join(self.files("van_ban").values()))
 
 
+class NameTests(SelfCase):
+    def test_assignee_changed_since_b1_is_refused(self):
+        path = self.root / "danh_muc" / "catalog.csv"
+        text = path.read_bytes().decode("utf-8")
+        lines = [x.replace(f",{OWNER},", f",{OTHER},") if x.startswith(f"{e.PDF},") else x for x in text.split("\n")]
+        path.write_bytes("\n".join(lines).encode("utf-8"))
+        self.cli("b4", e.PDF)
+        self.review()
+        self.refused(OWNER, False, "chạy lại từ B1")  # the meta would name the reviewer as downloader
+        self.refused(OTHER, True, "chạy lại từ B1")
+        self.refused("m3", False, "chạy lại từ B1")
+        for command in ("b1", "b2", "b4"):
+            self.cli(command, e.PDF)
+        self.review()
+        self.refused(OTHER, False, "--tu-duyet")
+        self.assertEqual(self.approve(OWNER)[0], 0)
+
+    def test_spaces_around_the_name_write_nothing_new(self):
+        self.review()
+        self.assertEqual(self.approve(OTHER)[0], 0)
+        before = self.files("")
+        code, out, err = self.approve(f"  {OTHER}  ")
+        self.assertEqual(code, 0, err)
+        self.assertIn("đã duyệt trước đó", out)
+        self.assertEqual(self.files(""), before)
+        self.assertEqual(self.manifest()[PDF_DOC]["verified_by"], OTHER)
+
+
 class AffectedTests(b5.DataCase):
     def test_a_later_approval_that_rewrites_the_meta_keeps_the_mark(self):
         self.item()

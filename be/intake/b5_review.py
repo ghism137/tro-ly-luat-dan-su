@@ -79,19 +79,28 @@ def _plain(name: str) -> str:
     return unicodedata.normalize("NFC", name or "").strip().casefold()
 
 
-def check_approver(by: str, assignee: str, self_approve: bool = False) -> str:
+def tidy_name(name: str) -> str:
+    return unicodedata.normalize("NFC", name).strip()
+
+
+def check_approver(by: str, assignee: str, self_approve: bool = False, *, crawler: str) -> str:
     """The name to store as `verified_by`. The reviewer is someone else than the downloader, or says that they are
-    the same person (`self_approve`, spec 002 FR-017); the flag is refused for two different people."""
+    the same person (`self_approve`, spec 002 FR-017); the flag is refused for two different people.
+
+    `crawler`: the downloader B1 recorded, which the meta stores; it must still be the `assignee` of the catalog, or
+    the comparison would not be against the person the store names (spec 001 FR-011)."""
     if not _plain(by):
         raise ApproveError("--by trống")
     if not _plain(assignee):
         raise ApproveError("cột assignee trống, không kiểm được người duyệt khác người tải")
+    if _plain(crawler) != _plain(assignee):
+        raise ApproveError("cột assignee đã đổi so với người tải ghi trong intake.json, chạy lại từ B1 rồi duyệt lại")
     same = _plain(by) == _plain(assignee)
     if same and not self_approve:
         raise ApproveError("người duyệt trùng người tải (assignee): nếu tự duyệt thì chạy lại với --tu-duyet")
     if self_approve and not same:
         raise ApproveError("--tu-duyet chỉ dùng khi --by là người tải (assignee); bỏ cờ này")
-    return unicodedata.normalize("NFC", by).strip()
+    return tidy_name(by)
 
 
 def check_human(proof: Mapping, *, today: dt.date, link_flagged: bool) -> None:

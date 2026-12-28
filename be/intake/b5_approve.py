@@ -26,7 +26,7 @@ from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
 from intake.b5_merge import Merged, merge_review
-from intake.b5_review import ApproveError, check_approver, check_review, read_record
+from intake.b5_review import ApproveError, check_approver, check_review, read_record, tidy_name
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
                              folder_of, merge_relations, own_change, read_catalogs, read_keyed, with_generated)
 from intake.catalog import update_row
@@ -119,7 +119,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     row = inputs.catalog_row
     if row["download_status"] not in ("da_tai", "da_duyet"):
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
-    by = check_approver(by, row.get("assignee") or "", self_approve)
+    by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     review = check_review(review_record, report, report_sha, catalog_id)
     _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
@@ -286,7 +286,7 @@ def approve(catalog_id: str, by: str, *, root: Path | None = None, today: dt.dat
     pattern = load_schemas()["common.schema.json"]["$defs"]["catalog_id"]["pattern"]
     if not re.fullmatch(pattern, catalog_id):
         raise ApproveError("mã danh mục không hợp lệ")
-    root = Path(root) if root else data_root()
+    root, by = Path(root) if root else data_root(), tidy_name(by)  # one spelling, so the journal matches again
     try:
         plan = _plan(catalog_id, by, root, today, status_override, self_approve)
     except ApproveError:
