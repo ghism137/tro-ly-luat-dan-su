@@ -27,18 +27,18 @@
 <!-- phien:crawl:begin -->
 ### Phiên `crawl`
 
-**Cập nhật:** 2026-12-25 · **Nhánh:** `ide/chore-state-phien`, `ide/fix-nguon-kiem-cheo` · **Handoff:** [2026-12-24-03](docs/handoffs/2026-12-24-03-parser-trial-prep.md)
+**Cập nhật:** 2026-12-25 · **Nhánh:** `ide/chore-handoff-1225` · **Handoff:** [2026-12-25-03](docs/handoffs/2026-12-25-03-crawl-issues-official-sources.md)
 
 - **Đang dở:** kiểm chéo CH, án lệ, bản án, giải đáp. Sonnet xong; Gemini còn 156 dòng, chờ hạn mức làm mới 28/12 và lệnh của chủ dự án.
-- **Tiếp theo:** ghi quyết định của chủ dự án về 42 mục xung đột vào danh mục; 7 dòng LD còn phải tải tay (LD-02, 27, 33, 36, 38, 44, 118).
+- **Tiếp theo:** #101 trước lượt Gemini; ghi quyết định của chủ dự án về 42 mục xung đột; chủ dự án tải tay LD-02, 27, 33, 36, 38, 44, 118 và GD-01-2018.
 - **Chờ người khác:** người phụ trách HN, DD kiểm danh mục mảng mình rồi tải theo file 4; số hiệu HN, DD chưa kiểm xong.
 
 Nhật ký:
+- 25/12: ngoại lệ link `http` cho GD-01-2018 (spec 001 FR-003); PR #99, #100 đã vào `main`, đóng #94.
 - 25/12: làm #92, #94 (PR #99): danh sách nguồn dùng chung, siết nhãn `dung`, đổi link chuyển hướng ra địa chỉ thật.
 - 25/12: thêm LD-30b, LD-73b (#85); đóng #3, #4, #6, #7, #8, #18, #30, #85, #86; mở #97 (xử lý thời gian), #98 (sửa spec truy xuất).
 - 25/12: chia `STATE.md` theo phiên.
 - 24/12: tải 39 trong 46 văn bản lao động vào `Data/nhap/`; file 4 lên bản 2.5; PR #89, #90, #91 đã vào `main`.
-- 24/12: kiểm số hiệu 129 dòng lao động, không thấy số sai; chốt quy tắc máy kết luận hiệu lực (spec 001, 002).
 <!-- phien:crawl:end -->
 
 <!-- phien:parser:begin -->
@@ -90,6 +90,7 @@ Nhật ký:
 | Phiên | Issue | Câu hỏi |
 |---|---|---|
 | `crawl` | — | Quyết 42 mục trong `Data/xu_ly/danh_sach_xung_dot.html` |
+| `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | #10, T044 | Kiểm mẫu rồi cho phép chép 167 file `dung` sang `nhap/quy_pham/` |
 | `parser` | — | Văn bản đã duyệt có file mới: cho `b1 <id>` gọi đích danh nhận lại, B4 bắt xác nhận ghi đè? (phải sửa spec 002) |
 | `parser` | T064 | Phụ lục ở file riêng: duyệt chung với văn bản mẹ, phụ lục hỏng thì chặn duyệt trừ khi người duyệt chấp nhận kèm giải thích. Đồng ý không? |
@@ -107,22 +108,18 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-28 07:16, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-28 10:43, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 2 PR mở · 8 worktree trên máy này
+**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 2 PR mở · 4 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −15 | — | — | — |
-| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +1 / −0 | [#104](https://github.com/ghism137/tro-ly-luat-dan-su/pull/104) | xanh | — |
-| `ide/chore-kiem-danh-muc` | chore-kiem-danh-muc | — | 0/0 | +0 / −16 | — | — | — |
-| `ide/chore-state-phien` | chore-state-phien | — | 0/0 | +0 / −5 | — | — | — |
-| `ide/chore-tra-so-hieu` | chore-tra-so-hieu | — | 0/0 | +0 / −18 | — | — | — |
-| `ide/fix-hieu-luc-sap-toi` | fix-hieu-luc-sap-toi | — | 0/0 | +0 / −15 | — | — | — |
-| `ide/fix-nguon-kiem-cheo` | fix-nguon-kiem-cheo | — | 0/0 | +0 / −4 | — | — | — |
-| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 5/67 | +182 / −0 | [#108](https://github.com/ghism137/tro-ly-luat-dan-su/pull/108) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/002-ingestion-v2/tasks.md), [012-retrieval-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/012-retrieval-v2/tasks.md) |
+| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −17 | — | — | — |
+| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −1 | — | — | — |
+| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +1 / −0 | [#109](https://github.com/ghism137/tro-ly-luat-dan-su/pull/109) | xanh | — |
+| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 5/67 | +183 / −2 | [#108](https://github.com/ghism137/tro-ly-luat-dan-su/pull/108) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/002-ingestion-v2/tasks.md), [012-retrieval-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/012-retrieval-v2/tasks.md) |
 
 ### Agent đang giữ việc
 
