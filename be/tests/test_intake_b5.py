@@ -48,8 +48,8 @@ class ReviewFileTests(b5.DataCase):
         self.refused("thiếu mục")
 
     def test_approver(self):
-        self.row("LD-01", NUM, assignee=unicodedata.normalize("NFC", "Bạn Một"))
-        self.b4()
+        name = unicodedata.normalize("NFC", "Bạn Một")
+        self.item(row={"assignee": name}, intake={"crawler": name})  # as B1 writes them
         self.review()
         for by, why in (("  ", "trống"), (" " + unicodedata.normalize("NFD", "BẠN MỘT") + " ", "trùng")):
             self.refused(why, by=by)

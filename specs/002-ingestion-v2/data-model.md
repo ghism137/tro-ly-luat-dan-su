@@ -48,7 +48,7 @@ inbox ──B1──▶ received ──B2──▶ structured ──B3──▶ 
   (`python -m intake status` in bảng). Một nơi ghi, không lệch.
 - Lỗi cấu trúc (FR-008), ảnh trong Điều hoặc phụ lục (FR-033), chữ lạ trước tên phụ lục (FR-034) không làm dừng ở B2: ghi vào `errors` của
   `structure.json`, B4 chặn duyệt bằng mã `structure_error` (§4). `issues` là các chỗ bất thường không chặn.
-- `approved` ↔ dòng danh mục `download_status = da_duyet` (B5 đổi).
+- `approved` ↔ dòng danh mục `download_status = da_duyet` (B5 đổi). Nhận lại file (§12) không đổi `download_status`; `status` nhận ra lượt đang dở khi file trong `intake.json` khác bản trong `manifest.jsonl` (chủ dự án duyệt 2026-12-28).
 - Đầu vào của một bước đổi (`inputs_sha256` khác) → kết quả các bước sau bị coi là cũ; `status` báo "cần chạy lại".
 
 ## 3. Trường B2 trích bằng code (`method = file_text`)
@@ -107,7 +107,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `partial_repeal_without_relation` | `het_hieu_luc_mot_phan` không có quan hệ nhắm vào vị trí cụ thể (spec 001 FR-018) | warn |
 | `amendment_without_relation` | VBHN có chú thích ghi một vị trí hoặc cụm từ "được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ", "được bỏ" mà chưa có quan hệ nhắm vào vị trí đó (`target_doc_id` là `consolidates` của VBHN; vị trí là đơn vị nhỏ nhất chứa dấu `[^n]`, hoặc đơn vị cha của nó; dấu ở tên Chương, Mục: Điều đầu tiên dưới tên đó, hoặc mọi Điều khi chú thích nói về cả Chương, Mục). Chú thích chỉ chép lại căn cứ hoặc điều khoản thi hành thì không tính (FR-016) | block |
 | `unknown_target` | Quan hệ nhắm vào `doc_id` không có trong danh mục | warn |
-| `duplicate_document` | Hai file chữ ngang hạng, khác nội dung cho cùng một `doc_id` (§12): `accept` là xác nhận dùng file B1 đã chọn, tên file nêu trong `detail`. Văn bản đã duyệt mà có file mới (§12) | ngang hạng: block (chủ dự án duyệt 2026-12-27); đã duyệt: warn |
+| `duplicate_document` | Hai file chữ ngang hạng, khác nội dung cho cùng một `doc_id` (§12): `accept` là xác nhận dùng file B1 đã chọn, tên file nêu trong `detail`. Văn bản đã duyệt mà file đang xét khác bản trong `manifest.jsonl` (§12): `key` là `doc_id`, `detail` nêu file cũ và file mới, `accept` là xác nhận ghi đè | ngang hạng: block (chủ dự án duyệt 2026-12-27); đã duyệt, khác file: block (chủ dự án duyệt 2026-12-28) |
 | `signer_missing` | Không đọc được người ký (spec 001 FR-030) | warn |
 | `structure_error` | Mỗi mục trong `errors` của `structure.json`; `kind = document`, `key` là `code\|detail` của lỗi. Hết khi `review.json` có `accept` kèm `note` không rỗng cho đúng mục đó; `override`, `drop` không dùng được. Lỗi ở file phụ lục riêng: `key` là `plNN\|code\|detail`; phụ lục không dùng được: `code` của lỗi là `appendix_unusable` (FR-034) | block |
 | `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10 | theo mục |
@@ -117,7 +117,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 `approve` ghép meta = giá trị B1 + B2 + B3 đã qua B4 + sửa của người trong `review.json`, rồi:
 1. chạy lại B4 trên kết quả ghép; còn mục `block` thì dừng, không ghi gì;
 2. chép file văn bản (mọi phần trong `file_parts`, phụ lục riêng, trang nguồn, nếu có) đã đặt tên từ `xu_ly/{id}/` vào `van_ban/{domain}/{doc_type}/`, ghi
-   `{file_name}.meta.json` cạnh đó (đạt `document-meta.schema.json`), `verified_by = --by`; mỗi mục `structure_error` được `accept` (FR-008, FR-033, FR-034)
+   `{file_name}.meta.json` cạnh đó (đạt `document-meta.schema.json`), `verified_by = --by`, thêm `self_approved = true` khi tự duyệt (FR-017, ghi cả ở phụ lục riêng và `manifest.jsonl`; người khác duyệt lại thì trường này mất) (chủ dự án duyệt 2026-12-28); mỗi mục `structure_error` được `accept` (FR-008, FR-033, FR-034)
    thành một mục của `accepted_issues`: `code`, `detail` như trong `structure.json`, `reason` là nguyên văn `note`;
 3. thay dòng của `doc_id` và của các phụ lục riêng trong `manifest.jsonl`; thay các dòng quan hệ **có câu trích nằm trong file của văn bản này** (`provenance.evidence_file`) trong
    `relations.jsonl`, không theo `source_doc_id`: quan hệ lấy từ chú thích VBHN có source là luật sửa đổi, duyệt lại luật đó không được xóa chúng. Văn bản khác đã ghi cùng quan hệ thì giữ dòng đang có; hai bên khác
@@ -285,13 +285,26 @@ không dùng được ghi trong `intake.json` (`received[].role = ignored`, kèm
 | Trường hợp | Nhận biết | Xử lý |
 |---|---|---|
 | Cùng một file | Cùng `file_sha256` | Giữ file nhận trước; file sau ghi `duplicate_of`, không xử lý (R9) |
-| Cùng văn bản, khác file | Cùng `doc_id` (cùng số hiệu) | Văn bản đã `da_duyet`: giữ bản đã duyệt, file mới vào hàng đợi mã `duplicate_document` (`warn`), người duyệt quyết có thay không. Chưa duyệt: chọn theo dạng file (FR-025): docx `chu` → pdf `chu` → `lan_lon` → `scan`, `scan_co_chu`; `loi_font`, `hong` không được chọn. Ngang hạng mà khác nội dung: `duplicate_document` mức `block`, nêu tên các file. Người duyệt xác nhận dùng file đầu theo tên, hoặc sửa tên file trong `nhap/` rồi chạy lại (chủ dự án duyệt 2026-12-27) |
+| Cùng văn bản, khác file | Cùng `doc_id` (cùng số hiệu) | Văn bản đã `da_duyet`: giữ bản đã duyệt, file mới vào hàng đợi mã `duplicate_document` mức `block`, người duyệt quyết có thay không; cách nhận lại ở dưới bảng (chủ dự án duyệt 2026-12-28). Chưa duyệt: chọn theo dạng file (FR-025): docx `chu` → pdf `chu` → `lan_lon` → `scan`, `scan_co_chu`; `loi_font`, `hong` không được chọn. Ngang hạng mà khác nội dung: `duplicate_document` mức `block`, nêu tên các file. Người duyệt xác nhận dùng file đầu theo tên, hoặc sửa tên file trong `nhap/` rồi chạy lại (chủ dự án duyệt 2026-12-27) |
 | Một văn bản ở nhiều file | Tên `{id}_p1`, `{id}_p2`, … | Không phải trùng: cả bộ là một ứng viên, hạng theo phần kém nhất; B2 nối theo thứ tự (FR-012) (chủ dự án duyệt 2026-12-27) |
 | Văn bản gốc và VBHN | `consolidates` của VBHN là `doc_id` văn bản gốc; hai số hiệu khác nhau | Không phải trùng: giữ cả hai, mỗi văn bản một dòng danh mục (VBHN thêm chữ vào mã: `LD-15` và `LD-15b`). Chọn khi truy xuất: spec 012 data-model §12 |
 | Văn bản sửa đổi và VBHN đã gộp nó | `consolidated_through` của VBHN có văn bản sửa đổi | Không phải trùng: giữ cả hai. Chọn khi truy xuất: spec 012 data-model §12 |
 | Nhiều VBHN của cùng văn bản gốc | Cùng `consolidates` | Giữ tất cả, vì chữ đang áp dụng của Khoản bị sửa có thể chỉ còn ở VBHN trước (R12). Chọn khi truy xuất: spec 012 data-model §12 |
 | Cùng đoạn chữ trong một văn bản | Cùng `content_hash`, cùng `doc_id` | Giữ tất cả: mỗi chỗ là một phần của Điều hoặc mẫu biểu chứa nó (chủ dự án duyệt 2026-12-27) |
 | Cùng đoạn chữ ở hai văn bản | Cùng `content_hash`, khác `doc_id` | Thời gian hiệu lực của chunk này nằm trọn trong của chunk kia: bỏ chunk nằm trong (bằng nhau thì bỏ chunk của văn bản có `issued_date` cũ hơn); chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Khác thời gian: giữ cả hai, vì bỏ bản cũ thì câu hỏi về thời điểm trước đó mất căn cứ; bộ lọc `as_of` chọn đúng bản |
+
+**Nhận lại văn bản đã duyệt** (chủ dự án duyệt 2026-12-28). Người tải thêm file vào `nhap/`, rồi chạy `b1 <id>` hoặc `run <id>`:
+- "Cùng file" là trùng `sha256` của mọi file B1 chọn (file chính hoặc các phần, và phụ lục riêng) với `manifest.jsonl`. Cùng file và `xu_ly/{id}/` đang giữ
+  đúng các file đó thì B1 báo không có file mới và không ghi gì; `run` dừng ở đó cho văn bản này. Trong `nhap/` có thêm file ngang hạng khác nội dung, hoặc phụ lục riêng
+  không dùng được, mà lần duyệt trước chưa xét thì vẫn là có file mới: B1 ghi lại, `status` hiện, B4 chặn như văn bản mới.
+  Cột `assignee` khác `crawler` trong `intake.json` thì B1 cũng ghi lại, dù file không đổi: thiếu bước này thì không duyệt lại được (FR-017).
+- `nhap/` không còn file nào của mã này: `xu_ly/{id}/` đang giữ bản đã duyệt thì không ghi gì; đang giữ lượt khác thì B1 dừng `missing_file`, `run` không chạy tiếp.
+- Khác file thì B1 ghi `xu_ly/{id}/` như văn bản mới, `download_status` vẫn là `da_duyet`. `van_ban/`, `manifest.jsonl`, `relations.jsonl` và danh mục không đổi cho
+  tới khi `approve` lại. Muốn thôi thì bỏ file mới khỏi `nhap/` rồi chạy lại `b1 <id>`: B1 nhận lại file cũ.
+- Một lần duyệt đang ghi dở thì B1 không chạy cho văn bản đó, để `approve` còn đủ dữ liệu chạy tiếp.
+- Dòng đã duyệt không bị dòng khác cùng `doc_id` giành file, và không làm đổi kết quả B1 của các dòng `da_tai`: khi tìm file trùng, dòng đã duyệt chỉ tính các file
+  có trong `manifest.jsonl`. Dòng khác mã, cùng `doc_id` với văn bản đã duyệt thì B4 chặn bằng `duplicate_document`, kể cả khi trùng `sha256`.
+- `manifest.jsonl` thiếu văn bản mà danh mục ghi `da_duyet` thì `status` luôn hiện dòng đó.
 
 File nộp vào mã của văn bản khác (VBHN đặt tên bằng mã của văn bản gốc) có số hiệu lệch danh mục: B4 gắn `catalog_mismatch`,
 người điều phối thêm dòng danh mục cho VBHN rồi đổi tên file.

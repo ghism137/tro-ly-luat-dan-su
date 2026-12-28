@@ -323,6 +323,10 @@
     "verified_by": {
       "$ref": "common.schema.json#/$defs/member"
     },
+    "self_approved": {
+      "const": true,
+      "description": "Tự duyệt: người duyệt trùng người tải, chưa có người thứ hai xem (FR-011). Khác người thì bỏ trường này. B5 ghi, B3 không đề xuất."
+    },
     "notes": {
       "type": "string"
     },

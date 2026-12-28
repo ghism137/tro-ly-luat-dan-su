@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from intake.b1_receive import Run, receive
+from intake.b1_replace import retake
 from intake.b2_extract import extract
 from intake.b4_run import run_b4
 from intake.cli_common import BLOCKED, DONE, Env, approval_pending, check_ids, failure, read_json, say
@@ -55,8 +56,10 @@ def _print_b1(runs: list[Run]) -> int:
     code = DONE
     for run in runs:
         for result in run.results:
-            stop = result.item["stopped"]
-            if stop:
+            stop = None if result.unchanged else result.item["stopped"]
+            if result.unchanged:
+                say(f"{result.id}: B1 không có file mới so với bản đã duyệt, không ghi gì")
+            elif stop:
                 code = BLOCKED
                 say(f"{result.id}: B1 DỪNG {stop['code']}: {stop['detail']}")
             else:
@@ -64,7 +67,10 @@ def _print_b1(runs: list[Run]) -> int:
             for notice in result.notices:
                 say(f"{result.id}:   {notice}")
         for catalog_id in run.not_due:
-            say(f"{catalog_id}: không nhận, download_status không phải da_tai")
+            say(f"{catalog_id}: không nhận, download_status không phải da_tai hoặc da_duyet")
+        for catalog_id in run.pending:
+            code = BLOCKED
+            say(f"{catalog_id}: B1 không chạy: lần duyệt đang ghi dở, chạy lại approve trước")
     if runs:  # the same for every run over one inbox
         say(f"Bỏ qua {runs[0].skipped} dòng bo_qua")
         for name in runs[0].extra_files:
@@ -141,13 +147,21 @@ def step_b4(env: Env, ids: list[str] | None) -> int:
 
 
 def step_run(env: Env, ids: list[str] | None) -> int:
-    """B1, then B2, then B4 for the documents that already have `proposed.meta.json`."""
+    """B1, then B2, then B4 for the documents that already have `proposed.meta.json`.
+
+    An approved row goes on only when it was asked for by id and its files differ from the approved ones.
+    """
     code = step_b1(env, ids)
     rows = env.rows()
     env.work.mkdir(exist_ok=True)
     wanted = sorted(p.parent.name for p in env.work.glob("*/intake.json")) if ids is None else dict.fromkeys(ids)
-    received = [i for i in wanted if (env.folder(i) / "intake.json").is_file()
-                and rows.get(i, {}).get("download_status") not in (_SKIP, _DONE_ROW)]
+    def goes_on(catalog_id: str) -> bool:
+        folder, status = env.folder(catalog_id), rows.get(catalog_id, {}).get("download_status")
+        if not (folder / "intake.json").is_file() or status == _SKIP or approval_pending(folder):
+            return False
+        return status != _DONE_ROW or (ids is not None and retake(env.root, folder) is not False)
+
+    received = [i for i in wanted if goes_on(i)]
     if not received:
         return code
     code = max(code, step_b2(env, received))

@@ -1,6 +1,6 @@
 """B5: approve one work item and write the store (spec 002 T021, FR-017; data-model §5, §12).
 
-    approve(catalog_id, by, *, root=None, today, status_override=None) -> Approved
+    approve(catalog_id, by, *, root=None, today, status_override=None, self_approve=False) -> Approved
 
 Everything is built and checked in memory first; `ApproveError` means nothing was written. The writes are recorded
 beforehand in `xu_ly/{id}/approval.json` with the values they replace, so running the same approval again after a
@@ -26,12 +26,13 @@ from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
 from intake.b5_merge import Merged, merge_review
-from intake.b5_review import ApproveError, check_approver, check_review, read_record
+from intake.b5_review import ApproveError, check_approver, check_review, read_record, tidy_name
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
                              folder_of, merge_relations, own_change, read_catalogs, read_keyed, with_generated)
 from intake.catalog import update_row
 from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_json
 from intake.parts import file_list
+from intake.replace import considered, differs, of_document, unreadable
 from intake.schemas import load_schemas
 from intake.status_affected import own_file_names, reached
 from intake.status_rules import record_status, status_as_of
@@ -80,7 +81,8 @@ def _check_stopped(folder: Path) -> None:
             raise ApproveError(f"{name} đang dừng: {record['stopped'].get('code')}, chưa duyệt được")
 
 
-def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | None) -> _Plan | Approved:
+def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | None,
+          self_approve: bool) -> _Plan | Approved:
     work = root / "xu_ly"
     folder = work / catalog_id
     for other in sorted(work.glob(f"*/{_JOURNAL}")):
@@ -94,8 +96,10 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     keys = {"report_sha256": report_sha, "review_sha256": review_sha, "by": by, "status_override": override,
             "work_sha256": inputs_sha256(p for p in (folder / n for n in (
                 *WORK_FILES, *b4_appendix.work_files(intake), *names)) if p.exists())}
+    keys |= {"self_approve": True} if self_approve else {}  # absent otherwise: the journal keeps its bytes
     journal = _read_journal(folder / _JOURNAL)
-    same = journal is not None and all(journal.get(k) == v for k, v in keys.items())
+    same = journal is not None and all(journal.get(k) == v for k, v in keys.items()) \
+        and bool(journal.get("self_approve")) == self_approve
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)
     if same and journal["done"]:
         rows = [c for p, c in read_catalogs(root / "danh_muc", {}) if p == catalog_path and c["id"] == catalog_id]
@@ -115,7 +119,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     row = inputs.catalog_row
     if row["download_status"] not in ("da_tai", "da_duyet"):
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
-    by = check_approver(by, row.get("assignee") or "")
+    by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     review = check_review(review_record, report, report_sha, catalog_id)
     _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
@@ -128,7 +132,8 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
             if value is not None:
                 rows[key] = (value, None)
     old = manifest.get(doc_id, (None, None))[0]
-    if old and [sha for _, sha in file_list(old)] != [sha for _, sha in file_list(inputs.intake)]:
+    before = of_document((r for r, _ in manifest.values()), doc_id)
+    if differs(inputs.intake, before, unreadable(inputs.appendices)):
         decision = review.decisions.get(doc_id)
         codes = {e["code"] for e in report["items"] if e["key"] == doc_id}
         if "duplicate_document" not in codes or not decision or decision["action"] != "accept":
@@ -167,7 +172,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
            manifest: dict, relations: dict, own_files: set[str], keys: dict, undo: Mapping,
            pending: Mapping) -> _Plan:
     doc_id, folder, stamp = inputs.intake["doc_id"], root / "xu_ly" / catalog_id, day.isoformat()
-    meta = {**merged.meta, "verified_by": by}
+    meta = {**merged.meta, "verified_by": by} | ({"self_approved": True} if keys.get("self_approve") else {})
     if merged.accepted:
         meta["accepted_issues"] = merged.accepted
     new_relations, mine = merge_relations(relations, own_files, merged.relations)
@@ -241,7 +246,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
         status_changed=sorted(row_id for _, row_id, _ in statuses.changes),
         kept_foreign=sorted(r["relation_id"] for r in linked
                             if r["source_doc_id"] == doc_id and r["provenance"]["evidence_file"] not in own_files))
-    record = {**keys, "approved_on": stamp, "done": False, "undo": undo}
+    record = {**keys, **considered(inputs.intake, merged.appendices), "approved_on": stamp, "done": False, "undo": undo}
     return _Plan(result, record, folder / _JOURNAL, files, statuses.changes, catalog_path)
 
 
@@ -272,7 +277,7 @@ def _write(plan: _Plan, root: Path) -> Approved:
 
 
 def approve(catalog_id: str, by: str, *, root: Path | None = None, today: dt.date,
-            status_override: str | None = None) -> Approved:
+            status_override: str | None = None, self_approve: bool = False) -> Approved:
     """Approve `xu_ly/{catalog_id}/` as reviewer `by` on `today`; `root` is the data folder.
 
     `ApproveError`: refused, nothing written. An `OSError` while writing leaves the approval unfinished: run the
@@ -281,9 +286,9 @@ def approve(catalog_id: str, by: str, *, root: Path | None = None, today: dt.dat
     pattern = load_schemas()["common.schema.json"]["$defs"]["catalog_id"]["pattern"]
     if not re.fullmatch(pattern, catalog_id):
         raise ApproveError("mã danh mục không hợp lệ")
-    root = Path(root) if root else data_root()
+    root, by = Path(root) if root else data_root(), tidy_name(by)  # one spelling, so the journal matches again
     try:
-        plan = _plan(catalog_id, by, root, today, status_override)
+        plan = _plan(catalog_id, by, root, today, status_override, self_approve)
     except ApproveError:
         raise
     except (OSError, KeyError, TypeError, ValueError) as error:

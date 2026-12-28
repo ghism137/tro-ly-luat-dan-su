@@ -45,17 +45,18 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/fix-spec-parser-ld`, PR #108 · **Handoff:** [2026-12-28-01](docs/handoffs/2026-12-28-01-intake-b1-b5-trial.md)
+**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/fix-b1-nhan-lai` · **Handoff:** [2026-12-28-04](docs/handoffs/2026-12-28-04-replace-and-self-approve.md)
 
-- **Đang dở:** 30 task của spec 002 viết xong, chờ review; T058, T059 và đo SC-007 chờ có cả kho. B3 chưa chạy bằng model thật.
-- **Tiếp theo:** chờ ba câu trả lời ở mục "Cần chủ dự án quyết", rồi T024 (lô 5 văn bản thật), hỏi trước khi chạy.
+- **Đang dở:** 32 task của spec 002 viết xong, chờ review; T058, T059 và đo SC-007 chờ có cả kho. B3 chưa chạy bằng model thật.
+- **Tiếp theo:** đọc kết quả phiên review output, rồi T024 (lô 5 văn bản thật): báo kế hoạch dùng model và chờ duyệt.
+- **Chờ người khác:** phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục); thiếu thì B1 dừng.
 
 Nhật ký:
+- 28/12: chủ dự án giữ bốn cách xử lý ca biên của T068, T069; B3 của T024 dùng Gemini Hydrogen high; mở #117 cho chín chỗ spec còn hở.
+- 28/12: xong T068 (thay file của văn bản đã duyệt), T069 (tự duyệt có đánh dấu); Gemini tìm 8 lỗi, đã sửa; 1127 test qua.
 - 28/12: thử lại 12 văn bản sau khi sửa theo 13 điểm: 10 văn bản có lớp chữ đều duyệt được (trước là 5), 1036 chunk; 1077 test qua.
 - 27/12: viết xong B1, B2, B4, B5, dòng lệnh, hiệu lực cấp chunk, viện dẫn, khử trùng; ghi 13 điểm rút ra khi thử vào spec 001, 002.
 - 25/12: làm T007, T011, T012, T033; ghi vào spec cách áp hiệu lực theo từng Khoản.
-- 25/12: so BGE-M3 với Vietnamese_Embedding: model sau tìm tốt hơn ở câu đủ ý; chưa đổi model, so lại khi đo SC-007.
-- 25/12: chọn chia chunk theo cấu trúc (cách C), ngưỡng 2000; sửa FR-006. Mở #95, #96.
 <!-- phien:parser:end -->
 
 <!-- phien:kien-truc:begin -->
@@ -107,9 +108,7 @@ Nhật ký:
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
-| `parser` | — | Văn bản đã duyệt có file mới: cho `b1 <id>` gọi đích danh nhận lại, B4 bắt xác nhận ghi đè? (phải sửa spec 002) |
-| `parser` | T064 | Phụ lục ở file riêng: duyệt chung với văn bản mẹ, phụ lục hỏng thì chặn duyệt trừ khi người duyệt chấp nhận kèm giải thích. Đồng ý không? |
-| `parser` | T024 | Trước khi chạy thật: ai duyệt (khác người tải), B3 dùng Gemini hay Claude, ai điền chỗ trống trong danh mục và đổi tên hai file LD-24 |
+| `parser` | #117 | Chốt từng điểm trong chín chỗ spec 002 còn hở |
 | `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | — | Xem và merge PR của `ide/fix-spec-parser-ld` (chỉ chủ dự án merge) |
 | `kien-truc` | Spec 001, 002, 011, 012 | Đọc và đổi dòng `Status` nếu duyệt; 001, 002 có sửa thêm sau lần nói duyệt 25/12. Có thêm luật "spec chưa Approved thì agent không viết code" không? |
@@ -124,21 +123,21 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-28 14:59, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-28 17:07, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 40 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 3 PR mở · 8 worktree trên máy này
+**Sức khỏe:** CI main xanh · 41 issue mở · P0 mở 9 · chờ quyết 17 · quá hạn 0 · 4 PR mở · 7 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-duyet-model` | chore-duyet-model | — | 0/0 | +0 / −1 | — | — | — |
-| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −207 | — | — | — |
-| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −191 | — | — | — |
-| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +0 / −3 | — | — | — |
-| `ide/chore-handoff-1228b` | chore-handoff-1228b | — | 0/0 | +0 / −0 | — | — | — |
-| `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai<br>con KIEM069: +0, gemini giữ | — | 5/56 | +15 / −5 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-b1-nhan-lai/specs/002-ingestion-v2/tasks.md) |
-| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −6 | — | — | — |
+| `ide/chore-duyet-model` | chore-duyet-model | — | 0/0 | +0 / −3 | — | — | — |
+| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −209 | — | — | — |
+| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −193 | — | — | — |
+| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +0 / −5 | — | — | — |
+| `ide/chore-handoff-1228b` | chore-handoff-1228b | — | 0/0 | +0 / −1 | — | — | — |
+| `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai | — | 5/56 | +20 / −0 | [#116](https://github.com/ghism137/tro-ly-luat-dan-su/pull/116) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-b1-nhan-lai/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −8 | — | — | — |
 
 ### Agent đang giữ việc
 
@@ -181,8 +180,9 @@ Nhật ký:
 
 ### Cảnh báo
 
-- `ide/chore-handoff-1224` lệch main 207 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1225` lệch main 191 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1224` lệch main 209 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1225` lệch main 193 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/fix-b1-nhan-lai` T024 có 1 commit nhưng tasks.md chưa ghi trạng thái
 <!-- status:end -->
 
 ## Đi sâu

@@ -1,8 +1,8 @@
 """B1: receive the hand-downloaded files of legal texts (spec 002 T016, FR-012, FR-013, FR-028).
 
-For each catalog row with `download_status = da_tai`, writes `xu_ly/{id}/intake.json` and the named copies beside
-it. The inbox is only read; `van_ban/` is written by B5 alone (FR-017). The same inputs give the same bytes and a
-file that is already right is not written again (research R9).
+For each catalog row with `download_status = da_tai`, and for an approved one asked for by id (`b1_replace`), writes
+`xu_ly/{id}/intake.json` and the named copies beside it. The inbox is only read; `van_ban/` is written by B5 alone
+(FR-017). The same inputs give the same bytes and a file that is already right is not written again (research R9).
 """
 
 from __future__ import annotations
@@ -15,11 +15,13 @@ from pathlib import Path
 
 from data_paths import data_root, require_dir
 from intake import b1_appendix
+from intake import b1_replace
 from intake.b1_doc import resolve_type, short_name, soffice_convert
 from intake.b1_files import Convert, convert_doc, retrieved_at
 from intake.b1_rows import (Row, Stop, find_duplicates, find_rival, notices_for, prepare, read_checks,
                             received_files, select_text)
 from intake.catalog import read_catalog
+from intake.cli_common import approval_pending
 from intake.html_text import read_snapshot
 from intake.inbox import choose_text, part_number, scan_folder
 from intake.jsonio import write_bytes_atomic, write_json
@@ -35,6 +37,7 @@ class Result:
     id: str
     item: dict
     notices: list[str] = field(default_factory=list)  # for the person running B1, not stored
+    unchanged: bool = False  # an approved document without a new file: nothing written
 
 
 @dataclass
@@ -43,7 +46,8 @@ class Run:
     skipped: int = 0  # rows `bo_qua` (FR-028)
     extra_files: list[str] = field(default_factory=list)  # files of `bo_qua` rows
     unmatched: list[str] = field(default_factory=list)
-    not_due: list[str] = field(default_factory=list)  # asked for by id, but not `da_tai`
+    not_due: list[str] = field(default_factory=list)  # asked for by id, but neither `da_tai` nor `da_duyet`
+    pending: list[str] = field(default_factory=list)  # an approval stopped while writing: B1 leaves them alone
 
 
 def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Convert) -> tuple[Result, dict[str, bytes]]:
@@ -168,6 +172,28 @@ def _write(out: Path, item: dict, files: dict[str, bytes]) -> None:
             (out / name).unlink(missing_ok=True)
 
 
+def _again(root: Path, mine: Row, checks: dict, out: Path, convert: Convert) -> Result:
+    """An approved row asked for by id (data-model §12). No other row competes with it for a file."""
+    approved = b1_replace.Approved(root, mine, out)
+    if approved.nothing_new():
+        return Result(mine.row["id"], {}, unchanged=True)
+    result, owned = _build(mine, [], checks, out, approved.converter(convert))
+    changed = approved.another(result.item)
+    if changed is False and approved.holds():
+        result.unchanged = True
+        return result
+    _write(out, result.item, owned)
+    if approved.emptied():
+        result.notices.append("nhap/ không còn file văn bản nào của mã này, xu_ly/ đang giữ lượt khác bản đã duyệt. "
+                              f"Muốn về bản cũ thì đặt lại file đã duyệt vào nhap/ rồi chạy b1 {mine.row['id']}")
+    elif changed:
+        result.notices.append("văn bản đã duyệt: kho và danh mục giữ nguyên tới khi approve lại; muốn thôi thì bỏ "
+                              "file mới khỏi nhap/ rồi chạy lại b1")
+    else:
+        result.notices.append("văn bản đã duyệt, file không đổi: đã ghi lại xu_ly/. Muốn duyệt lại thì chạy b2, b4")
+    return result
+
+
 def receive(ids: Iterable[str] | None = None, *, root: Path | None = None, convert: Convert = soffice_convert) -> Run:
     """Run B1 for `ids`, or for every row due when `ids` is `None`. An unknown id raises `ValueError`."""
     root = Path(root) if root else data_root()
@@ -185,16 +211,28 @@ def receive(ids: Iterable[str] | None = None, *, root: Path | None = None, conve
     run = Run(skipped=len(skipped), unmatched=unmatched)
     run.extra_files = [f.name for r in skipped for f in files.get(r["id"], [])]
     checks = read_checks(root / "xu_ly" / "kiem_dang_file.csv")
-    duplicates = find_duplicates(rows, files)
+    stored = b1_replace.approved_shas(root) if any(r["download_status"] == "da_duyet" for r in rows) else set()
+    duplicates = find_duplicates(rows, files, stored)
     due = {
         r["id"]: prepare(r, files.get(r["id"], []), duplicates.get(r["id"], {}), checks)
         for r in rows if r["download_status"] == "da_tai"
     }
-    run.not_due = [i for i in wanted or [] if i not in due]
-    for catalog_id, mine in due.items():
-        if wanted is not None and catalog_id not in wanted:
+    approved = {
+        r["id"]: prepare(r, files.get(r["id"], []), duplicates.get(r["id"], {}), checks)
+        for r in rows if r["download_status"] == "da_duyet" and r["id"] in (wanted or ())
+    }
+    run.not_due = [i for i in wanted or [] if i not in due and i not in approved]
+    for catalog_id in (r["id"] for r in rows):
+        mine = due.get(catalog_id) or approved.get(catalog_id)
+        if mine is None or (wanted is not None and catalog_id not in wanted):
             continue
         out = root / "xu_ly" / catalog_id
+        if approval_pending(out):
+            run.pending.append(catalog_id)
+            continue
+        if catalog_id in approved:
+            run.results.append(_again(root, mine, checks, out, convert))
+            continue
         others = [other for other_id, other in due.items() if other_id != catalog_id]
         result, owned = _build(mine, others, checks, out, convert)
         _write(out, result.item, owned)

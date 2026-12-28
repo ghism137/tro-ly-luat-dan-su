@@ -5,18 +5,18 @@ xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn
 
 | Lệnh | Việc | Ghi |
 |---|---|---|
-| `python -m intake b1 <id…>\|--all` | Nhận file từ `nhap/{nhom}/{id}.*`, gồm thư mục con của `quy_pham/` (dòng `download_status = da_tai`; dòng `bo_qua` không bao giờ chạy, FR-028) | `xu_ly/{id}/intake.json`, bản chép file đã đặt tên trong `xu_ly/{id}/` |
+| `python -m intake b1 <id…>\|--all` | Nhận file từ `nhap/{nhom}/{id}.*`, gồm thư mục con của `quy_pham/` (`--all`: dòng `download_status = da_tai`; nêu mã: cả dòng `da_duyet`, để thay file, data-model §12 (chủ dự án duyệt 2026-12-28); dòng `bo_qua` không bao giờ chạy, FR-028) | `xu_ly/{id}/intake.json`, bản chép file đã đặt tên trong `xu_ly/{id}/` |
 | `python -m intake b2 <id…>\|--all` | Trích chữ, tách cấu trúc, trích trường có quy luật | `xu_ly/{id}/text.md`, `structure.json` |
 | `python -m intake b4 <id…>\|--all` | Kiểm đề xuất B3 + đối chiếu danh mục, trang nguồn đã lưu (nếu có) | `xu_ly/{id}/report.json`, `report.md` |
-| `python -m intake run <id…>\|--all` | B1 → B2; nếu đã có `proposed.*` thì B4 | như trên |
-| `python -m intake status [--all]` | Bảng `id \| bước \| dừng vì \| số mục block/warn \| cần chạy lại` | không ghi |
+| `python -m intake run <id…>\|--all` | B1 → B2; nếu đã có `proposed.*` thì B4. Nêu mã thì chạy cả dòng `da_duyet` có file khác bản đã duyệt (chủ dự án duyệt 2026-12-28) | như trên |
+| `python -m intake status [--all]` | Bảng `id \| bước \| dừng vì \| số mục block/warn \| cần chạy lại`. Dòng `da_duyet` đang có lượt nhận lại chưa duyệt thì luôn hiện, kèm bước của lượt đó. Với `--all`, văn bản tự duyệt ghi rõ "tự duyệt" (chủ dự án duyệt 2026-12-28) | không ghi |
 | `python -m intake review <id>` | In các mục của `report.json`, tạo `review.json` mẫu nếu chưa có | `xu_ly/{id}/review.json` (mẫu) |
-| `python -m intake approve <id> --by <tên>` | B5: ghép, kiểm lại, ghi kết quả (data-model mục 5) | `.meta.json`, `manifest.jsonl`, `relations.jsonl`, `catalog.csv`, `xu_ly/bao_cao_hieu_luc.csv` (khi `status` đổi) |
+| `python -m intake approve <id> --by <tên> [--tu-duyet]` | B5: ghép, kiểm lại, ghi kết quả (data-model mục 5). `--tu-duyet`: người duyệt cũng là người tải; in rõ "tự duyệt" (chủ dự án duyệt 2026-12-28) | `.meta.json`, `manifest.jsonl`, `relations.jsonl`, `catalog.csv`, `xu_ly/bao_cao_hieu_luc.csv` (khi `status` đổi) |
 | `python -m intake coverage` | Báo cáo độ phủ danh mục theo lĩnh vực, nhóm, `download_status` (spec 001 FR-009) | không ghi |
 
 B3 không có lệnh: agent chạy skill `intake-b3 <id>` (spec 002 FR-015).
 
-Lỗi `approve` (không ghi gì): `--by` trùng `assignee`, `review.json` thiếu quyết định
+Lỗi `approve` (không ghi gì): `assignee` trống, `--by` trùng `assignee` mà không có `--tu-duyet`, có `--tu-duyet` mà `--by` khác `assignee` (chủ dự án duyệt 2026-12-28), `review.json` thiếu quyết định
 cho mục `block`, mục `structure_error` thiếu `note` hoặc không phải `accept`, `report_sha256` không khớp `report.json` hiện tại, kiểm lại vẫn còn mục `block`, một lần duyệt khác đang ghi dở.
 
 `approve` hiện chỉ dùng cho văn bản quy phạm (`catalog.csv`). Án lệ, bản án, giải đáp chưa duyệt được: B1, B2 của các loại này thuộc T046–T055 (chủ dự án duyệt 2026-12-27).

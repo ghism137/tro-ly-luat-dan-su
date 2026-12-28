@@ -43,15 +43,24 @@ def read_checks(path: Path) -> dict[str, set[tuple[str, str]]]:
     return checks
 
 
-def find_duplicates(rows: list[dict], files: dict[str, list[InboxFile]]) -> dict[str, dict[str, str]]:
-    """Identical files. The approved rows were received first, then catalog order, then file name."""
+def find_duplicates(rows: list[dict], files: dict[str, list[InboxFile]],
+                    approved: set[str]) -> dict[str, dict[str, str]]:
+    """Identical files. The approved rows were received first, then catalog order, then file name.
+
+    An approved row counts for the others only with its files of the store (`approved`, sha256): what was put in
+    `nhap/` for it since then changes nothing for them.
+    """
     received = [r for r in rows if r["download_status"] in _RECEIVED]
     first: dict[str, str] = {}
     out: dict[str, dict[str, str]] = {}
     for row in sorted(received, key=lambda r: r["download_status"] != "da_duyet"):
+        own: dict[str, str] = {}  # files of an approved row that only that row knows
         for file in files.get(row["id"], []):
-            if file.sha256 in first:
-                out.setdefault(row["id"], {})[file.name] = first[file.sha256]
+            earlier = first.get(file.sha256) or own.get(file.sha256)
+            if earlier:
+                out.setdefault(row["id"], {})[file.name] = earlier
+            elif row["download_status"] == "da_duyet" and file.sha256 not in approved:
+                own[file.sha256] = file.name
             else:
                 first[file.sha256] = file.name
     return out

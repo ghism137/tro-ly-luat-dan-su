@@ -34,7 +34,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("review", help="xem report, tạo review.json mẫu").add_argument("id")
     approve = commands.add_parser("approve", help="duyệt và ghi kho (B5)")
     approve.add_argument("id")
-    approve.add_argument("--by", required=True, help="tên hoặc mã người duyệt, khác người tải")
+    approve.add_argument("--by", required=True, help="tên hoặc mã người duyệt, khác người tải (trừ khi --tu-duyet)")
+    approve.add_argument("--tu-duyet", action="store_true", help="người duyệt cũng là người tải")
     commands.add_parser("coverage", help="độ phủ danh mục")
     return parser
 
@@ -49,7 +50,7 @@ def _dispatch(args: argparse.Namespace, env: Env) -> int:
     if args.command == "review":
         return step_review(env, args.id)
     if args.command == "approve":
-        return step_approve(env, args.id, args.by)
+        return step_approve(env, args.id, args.by, args.tu_duyet)
     return step_coverage(env)
 
 
