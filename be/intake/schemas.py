@@ -25,8 +25,6 @@ CONTRACT_DIRS = (
     REPO_ROOT / "specs" / "002-ingestion-v2" / "contracts",
 )
 _MAX_NAME = 40  # a longer unknown key may be a quote pasted in the wrong place
-# Queue codes of spec 002 data-model §4 that `report.schema.json` does not list yet; drop this once it does.
-_UNLISTED_CODES = ("amendment_without_position", "suspension")
 # Parts of a pattern that matter when translating it: an escape, a character class, the end anchor.
 _PATTERN_TOKEN = re.compile(r"\\.|\[(?:\\.|[^\]\\])*\]|\$")
 
@@ -40,8 +38,6 @@ def load_schemas() -> dict[str, dict]:
             if path.name in schemas:
                 raise ValueError(f"two contract schemas are named {path.name}")
             schemas[path.name] = json.loads(path.read_text(encoding="utf-8"))
-    codes = schemas["report.schema.json"]["properties"]["items"]["items"]["properties"]["code"]["enum"]
-    codes += [code for code in _UNLISTED_CODES if code not in codes]
     return schemas
 
 
