@@ -171,7 +171,9 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
 
     check = Merge(meta=meta, provenance=provenance)
     catalog_checks(check, inputs)
-    still_open += [e for e in check.items if e["severity"] == BLOCK]
+    # Replacing the approved files stays an entry of the merged values; `accept` is the confirmation it asks for.
+    still_open += [e for e in check.items if e["severity"] == BLOCK and not (
+        e["code"] == "duplicate_document" and review.decisions.get(e["key"], {}).get("action") == "accept")]
     still_open += schema_items(meta, status_pending=False)
     if meta.get("status") == EXPIRED and meta.get("valid_to") is None:
         still_open.append({"key": "valid_to", "code": "missing_required"})

@@ -32,6 +32,7 @@ from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_
 from intake.catalog import update_row
 from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_json
 from intake.parts import file_list
+from intake.replace import differs, of_document
 from intake.schemas import load_schemas
 from intake.status_affected import own_file_names, reached
 from intake.status_rules import record_status, status_as_of
@@ -128,7 +129,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
             if value is not None:
                 rows[key] = (value, None)
     old = manifest.get(doc_id, (None, None))[0]
-    if old and [sha for _, sha in file_list(old)] != [sha for _, sha in file_list(inputs.intake)]:
+    if differs(inputs.intake, of_document((r for r, _ in manifest.values()), doc_id)):
         decision = review.decisions.get(doc_id)
         codes = {e["code"] for e in report["items"] if e["key"] == doc_id}
         if "duplicate_document" not in codes or not decision or decision["action"] != "accept":

@@ -15,12 +15,12 @@ from intake.b4_appendix import appendix_items
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
 from intake.b4_values import Files, has_outer_space
-from intake.catalog import row_doc_id
 from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
 from intake.html_text import SourcePage, read_snapshot
 from intake.legal_sources import has_link_flag, is_allowed_source, site_of, source_tier
 from intake.parts import tie_items
+from intake.replace import duplicate_items
 from intake.schemas import validate
 from intake.status_rules import UNKNOWN, StatusResult, conclude_status, status_as_of
 
@@ -48,6 +48,7 @@ class Inputs:
     catalog_rows: tuple = ()
     status_override: str | None = None
     appendices: tuple = ()  # separate appendix files (`b4_appendix`)
+    stored: tuple = ()  # this document's rows of `van_ban/manifest.jsonl` (`replace`)
 
 
 @dataclass(frozen=True)
@@ -82,16 +83,12 @@ def same_number(number: str, expected: str) -> bool:
 
 
 def catalog_checks(out: Merge, inputs: Inputs) -> None:
-    row, doc_id = inputs.catalog_row, inputs.intake["doc_id"]
+    row = inputs.catalog_row
     number, expected = out.meta.get("official_number"), row.get("official_number") or ""
     if number and not same_number(number, expected):
         out.items.append(item("catalog_mismatch", "official_number", "Lệch danh mục: số hiệu trong văn bản khác",
                               catalog_value=expected, **proof_extra(number, out.provenance["official_number"])))
-    approved = [r["id"] for r in inputs.catalog_rows
-                if row_doc_id(r) == doc_id and r.get("download_status") == "da_duyet"]
-    if approved:
-        out.items.append(item("duplicate_document", doc_id, "Văn bản đã được duyệt ở dòng " + ", ".join(approved),
-                              severity=WARN, kind="document"))
+    out.items += duplicate_items(inputs.intake, inputs.stored, inputs.catalog_rows)
 
 
 def _page_checks(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) -> None:

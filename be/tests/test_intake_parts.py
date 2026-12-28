@@ -3,7 +3,6 @@
 import json
 import unittest
 
-from intake.catalog import update_row
 from intake.textdoc import TextDoc
 from intake.textjoin import join
 from tests import fixtures_docx as fx
@@ -116,20 +115,16 @@ class SeveralFilesTests(PartCase):
         self.put(f"{e.PDF}_p1.docx", part_one())
         self.put(f"{e.PDF}_p2.docx", part_two())
         self.approve_and_chunk()
-        self.reopen(e.PDF)
         self.put(f"{e.PDF}_p2.docx", docx([CONTINUED, *SECOND, "Dòng thêm mới."], NOTES[1]))
-        self.assertIn("| b1", self.cli("status")[1])
-        self.cli("b1", e.PDF)
+        self.cli("b1", e.PDF)  # an approved row is received again when asked for by id
         self.assertIn("| b2", self.cli("status")[1])
-        # B4 only knows the document is in the store while its row says so (B1 reads `da_tai` rows only).
-        update_row(self.root / "danh_muc" / "catalog.csv", e.PDF, download_status="da_duyet")
         self.cli("b2", e.PDF)
         e.propose(self.root, e.PDF)
         self.cli("b4", e.PDF)
-        [warn] = [i for i in self.work(e.PDF, "report.json")["items"] if i["code"] == "duplicate_document"]
-        code, _, err = self.decide(e.PDF)  # accepts only the block entries
-        self.assertEqual((code, warn["severity"]), (1, "warn"))
-        self.assertIn("accept mục duplicate_document", err)
+        [entry] = [i for i in self.work(e.PDF, "report.json")["items"] if i["code"] == "duplicate_document"]
+        self.assertEqual(entry["severity"], "block")
+        code, _, err = self.decide(e.PDF)  # accepts the block entries, so the new file replaces the approved one
+        self.assertEqual(code, 0, err)
 
     def test_ingestion_checks_the_sha_of_part_two(self):
         self.put(f"{e.PDF}_p1.docx", part_one())

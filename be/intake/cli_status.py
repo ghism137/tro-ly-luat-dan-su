@@ -8,6 +8,7 @@ as unknown.
 from __future__ import annotations
 
 from intake import b2_appendix
+from intake.b1_replace import retake
 from intake.b2_extract import _fingerprint
 from intake.b4_run import prepare
 from intake.cli_common import BLOCKED, DONE, Env, approval_pending, read_json, say
@@ -62,7 +63,7 @@ def _rerun(env: Env, catalog_id: str, intake: dict, structure: dict | None, repo
 def _line(env: Env, catalog_id: str, row: dict, files: dict) -> tuple[list[str], bool]:
     """The five cells of one document and whether it is stopped or blocked."""
     folder = env.folder(catalog_id)
-    approved = row.get("download_status") == "da_duyet"
+    approved = row.get("download_status") == "da_duyet" and not _again(env, catalog_id, row)
     intake, structure, report = (read_json(folder / n) for n in ("intake.json", "structure.json", "report.json"))
     if intake is None:
         broken = (folder / "intake.json").exists()
@@ -94,14 +95,23 @@ def _line(env: Env, catalog_id: str, row: dict, files: dict) -> tuple[list[str],
     return [catalog_id, step, stopped, counts, rerun], bool(stopped or (blocks and not approved))
 
 
+def _again(env: Env, catalog_id: str, row: dict) -> bool:
+    """An approved document received again and not approved yet (data-model §2)."""
+    return row.get("download_status") == "da_duyet" and retake(env.root, env.folder(catalog_id)) is True
+
+
 def step_status(env: Env, everything: bool) -> int:
-    """Rows still to do (`da_tai`); with `everything` also the approved ones and every work folder."""
+    """Rows still to do (`da_tai`, or approved and received again); with `everything` also the other approved ones and
+    every work folder."""
     rows = env.rows()
     started = {p.parent.name for p in env.work.glob("*/intake.json")} if env.work.is_dir() else set()
     wanted = []
     for catalog_id, row in sorted(rows.items()):
         status = row.get("download_status")
-        if status == "da_tai" or (everything and status != "bo_qua" and (status == "da_duyet" or catalog_id in started)):
+        unfinished = status == "da_duyet" and (
+            _again(env, catalog_id, row) or approval_pending(env.folder(catalog_id)))
+        if status == "da_tai" or unfinished or (
+                everything and status != "bo_qua" and (status == "da_duyet" or catalog_id in started)):
             wanted.append(catalog_id)
     files = scan_folder(env.root / "nhap" / "quy_pham", set(rows))[0]
     say("id | bước | dừng vì | block/warn | cần chạy lại")
@@ -110,7 +120,8 @@ def step_status(env: Env, everything: bool) -> int:
         cells, bad = _line(env, catalog_id, rows[catalog_id], files)
         say(" | ".join(cells))
         for entry in (read_json(env.folder(catalog_id) / "intake.json") or {}).get("appendices", ()):
-            if entry["stopped"] and rows[catalog_id].get("download_status") != "da_duyet":
+            if entry["stopped"] and (rows[catalog_id].get("download_status") != "da_duyet"
+                                     or _again(env, catalog_id, rows[catalog_id])):
                 say(f"  phụ lục {entry['doc_id']} không dùng được ({entry['stopped']['code']}): thay file trong nhap/ "
                     "rồi chạy B1, hoặc accept kèm note khi duyệt")
         if bad:

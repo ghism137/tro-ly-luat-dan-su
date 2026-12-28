@@ -15,6 +15,7 @@ from intake.b4_check import Inputs, build_report, check_fields
 from intake.b4_relations import check_relations
 from intake.catalog import read_catalog
 from intake.jsonio import inputs_sha256, write_json
+from intake.replace import differs, of_document, stored_files
 
 WORK_FILES = ("intake.json", "structure.json", "text.md", "proposed.meta.json", "proposed.relations.jsonl")
 
@@ -79,6 +80,11 @@ def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt
     manifest = restore(_jsonl(Path(relations_path).parent / "manifest.jsonl"), "doc_id", (undo or {}).get("manifest"))
     # A source's approved dates decide relations, so its row makes the report stale like any input.
     used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)]
+    stored = of_document(manifest, inputs.intake["doc_id"])
+    inputs = replace(inputs, stored=stored)
+    if differs(inputs.intake, stored):  # the approved files the report names
+        digest = json.dumps([inputs.inputs_sha256, stored_files(stored)], ensure_ascii=False, sort_keys=True)
+        inputs = replace(inputs, inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest())
     if used:
         digest = json.dumps([inputs.inputs_sha256, used], ensure_ascii=False, sort_keys=True)
         inputs = replace(inputs, inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest())
