@@ -376,6 +376,9 @@
         "issued_date": {
           "$ref": "common.schema.json#/$defs/provenance",
           "description": "method = human chỉ khi file để trống trường này (FR-014); B5 kiểm, không kiểm ở schema"
+        },
+        "consolidated_through": {
+          "$ref": "common.schema.json#/$defs/provenance_long"
         }
       },
       "additionalProperties": {

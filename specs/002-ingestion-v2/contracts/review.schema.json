@@ -41,7 +41,7 @@
           },
           "value": {},
           "provenance": {
-            "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/common.schema.json#/$defs/provenance"
+            "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/common.schema.json#/$defs/provenance_long"
           },
           "note": {
             "type": "string",
@@ -60,7 +60,28 @@
             "value",
             "provenance"
           ]
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "not": {
+                "properties": {
+                  "key": {
+                    "const": "consolidated_through"
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "provenance": {
+                  "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/common.schema.json#/$defs/provenance"
+                }
+              }
+            },
+            "$comment": "Chỉ câu trích của consolidated_through được dài tới 2000 ký tự (spec 001 FR-014)"
+          }
+        ]
       }
     },
     "add_relations": {

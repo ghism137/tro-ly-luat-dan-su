@@ -73,6 +73,20 @@
             }
           },
           "description": "Mỗi mục tự mang provenance nên không có provenance chung (spec 001 FR-031)"
+        },
+        "consolidated_through": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {},
+            "provenance": {
+              "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/common.schema.json#/$defs/provenance_long"
+            }
+          },
+          "description": "Câu trích được dài tới 2000 ký tự (spec 001 FR-014)"
         }
       },
       "additionalProperties": {

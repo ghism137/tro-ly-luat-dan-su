@@ -51,7 +51,7 @@ chuyển tiếp, chú thích (VBHN), rồi trang nguồn nếu có.
 `provenance = {"method": "agent", "evidence": "...", "evidence_file": "...", "agent": "gemini"}` (Claude ghi `sonnet`/`opus`).
 
 1. `evidence` là **một đoạn liền, chép nguyên văn**: giữ dấu, chữ hoa/thường, số, dấu câu. Không viết lại, không tóm tắt,
-   không dùng "…" để nối hai đoạn, không thêm ngoặc. Dài 5–500 ký tự; đủ để thấy giá trị, không cần cả câu dài.
+   không dùng "…" để nối hai đoạn, không thêm ngoặc. Dài 5–500 ký tự (riêng `consolidated_through` tới 2000); đủ để thấy giá trị, không cần cả câu dài.
 2. `evidence_file` là **tên file** (không đường dẫn): `file_name` trong `intake.json` nếu trích từ `text.md` **hoặc từ chú
    thích** (không ghi `text.md`, `structure.json`; văn bản ở nhiều file vẫn ghi `file_name`), hoặc tên trong `source_snapshot` nếu trích từ trang nguồn. Với HTML,
    chép phần chữ hiển thị, không chép thẻ HTML. Một câu trích nằm trọn trong `text.md` **hoặc** trọn trong một
@@ -88,10 +88,10 @@ Không ghi `amends`, `amended_by`, `replaces`, `replaced_by`, `guides`: code sin
 - `valid_from` là ngày hiệu lực của **văn bản gốc**, ghi ở phần mở đầu; không phải ngày ký VBHN, không phải ngày của văn
   bản sửa đổi. Câu trích dừng trước "được sửa đổi, bổ sung bởi" để chỉ có một ngày hiệu lực.
 - **Bắt buộc có `consolidates`** khi văn bản ghi số hiệu gốc: thiếu nó thì B4 loại mọi quan hệ lấy từ chú thích.
-- `consolidated_through`: trích đoạn liền ngắn nhất chứa đủ các số hiệu. Dài quá 500 ký tự thì không ghi trường, nêu các
+- `consolidated_through`: trích đoạn liền ngắn nhất chứa đủ các số hiệu, và ghi đủ mọi văn bản trong danh sách. Dài quá 2000 ký tự thì không ghi trường, nêu các
   số hiệu trong `not_found`.
 
-**Một lỗi schema làm B4 bỏ cả file** `proposed.meta.json` (câu trích ngoài 5–500 ký tự, thiếu `agent`, khóa lạ…). `id` và
+**Một lỗi schema làm B4 bỏ cả file** `proposed.meta.json` (câu trích ngoài giới hạn độ dài, thiếu `agent`, khóa lạ…). `id` và
 `doc_id` chép từ `intake.json`. Giá trị chuỗi không có khoảng trắng, xuống dòng ở đầu, cuối.
 
 Nếu thấy giá trị B2 đã trích (`official_number`, `issued_date`, `issuer` trong `structure.json`) sai so với văn bản, không
@@ -150,7 +150,8 @@ bị loại.
 - **Vị trí** (`source_locator`, `target_locator`): `d{Điều}[k{Khoản}][p{điểm}]`, Điều kèm chữ viết thường (`d10a`), điểm
   bỏ dấu (`đ` → `dd`); `mo-dau` = phần mở đầu; `plNN` = phụ lục; `null` = cả văn bản. Tra `structure.json` để chắc số.
   `target_locator` trong văn bản đang làm (VBHN: cả khi đích là văn bản gốc) phải có trong `nodes`; mỗi đơn vị một dòng,
-  không ghi khoảng (`d5k1-k3`). Biết vị trí thì không để `null` (`null` = tác động cả văn bản).
+  không ghi khoảng (`d5k1-k3`). Biết vị trí thì không để `null`. Với `repeals`, `replaces`, `null` = tác động cả văn bản;
+  với `amends`, `supplements`, `null` = không rõ chỗ sửa, B4 chặn để người duyệt điền: chỉ để `null` khi câu trích thật sự không nêu vị trí.
 - **`doc_id` văn bản kia**: lấy cột `doc_id` trong `catalog.csv` theo số hiệu. Không có trong danh mục thì tự dựng từ số
   hiệu: bỏ dấu, `Đ` → `D`, `/` → `_`, chữ hoa (`12/2022/NĐ-CP` → `12_2022_ND-CP`, `01/VBHN-VPQH` → `01_VBHN-VPQH`); phải
   khớp mẫu `doc_id` trong `common.schema.json`. B4 sẽ gắn cờ văn bản ngoài danh mục, bạn không cần làm.
@@ -167,6 +168,9 @@ bị loại.
   source là văn bản khác thì lấy trong `van_ban/manifest.jsonl`; chưa có ở đó mà câu trích là chú thích của VBHN thì lấy
   ngày ở phần mở đầu của chính VBHN (mục Chú thích của VBHN). Ngoài các trường hợp đó: không ghi quan hệ. Câu kiểu
   "Kể từ ngày X, bãi bỏ …" B4 không gán được ngày: chọn câu hiệu lực khác, không có thì ghi `not_found`.
+- **Ngưng hiệu lực** (toàn bộ hoặc một phần, "ngưng thi hành", "ngưng áp dụng" một văn bản hoặc quy định) là tạm thời: không ghi thành `repeals` hay
+  `amends`. Ghi một mục vào `conflicts` với `field` là `suspends`, `detail` nêu số hiệu, vị trí bị ngưng, ngày bắt đầu, ngày kết thúc nếu có, `evidence`
+  là mảng một `provenance` chứa câu trích. Câu chỉ nói về thủ tục ngưng hiệu lực nói chung thì không ghi.
 - Không ghi cùng một quan hệ (cùng `type`, source, target) hai lần.
 - **`"partial": true`** khi chỉ một phần chữ ở vị trí đích bị đổi: thay, bỏ, bổ sung cụm từ; hoặc chỉ sửa tên Điều, câu
   dẫn. B4 tự nhận ra ca cụm từ, **không** nhận ra ca tên Điều, câu dẫn: bạn phải ghi. Đổi trọn đơn vị thì không ghi

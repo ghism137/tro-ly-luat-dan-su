@@ -137,7 +137,8 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   con đầu tiên thì phải đứng chunk riêng (FR-031) (chủ dự án duyệt 2026-12-27). Bộ mẫu 16 văn bản chưa có ca nào.
 - **Quyết định** (sửa 2026-12-25, chủ dự án chốt): chunk mang `valid_from`/`valid_to` của văn bản, rồi áp quan hệ đã duyệt:
   - **Đơn vị áp** là Khoản chứa `target_locator`; quan hệ nhắm vào cả Điều, hoặc Điều không có Khoản, thì là cả Điều; `target_locator` rỗng
-    thì là cả văn bản. Khoản đó là ranh giới bắt buộc (data-model §6), không nằm chung chunk với Khoản không bị sửa. Quan hệ nhắm vào một
+    thì là cả văn bản, trừ `amends`, `supplements` không có `partial`: chưa rõ chỗ sửa nên không áp vào chunk nào, không ghi `amended_by_ref`, chỉ nêu trong
+    IngestReport (chủ dự án duyệt 2026-12-28). Khoản đó là ranh giới bắt buộc (data-model §6), không nằm chung chunk với Khoản không bị sửa. Quan hệ nhắm vào một
     điểm thì cả Khoản nhận ngày, không cắt Khoản ra theo điểm; Khoản dài bị chia thì mọi mảnh nhận cùng ngày.
   - **VBHN đã gộp quan hệ** (`consolidates` là văn bản đích, `consolidated_through` có văn bản nguồn): `valid_from = effective_from`.
   - **Văn bản đích, và VBHN chưa gộp quan hệ**. "Kho có VBHN đã gộp" nghĩa là VBHN đó **đã ra chunk** trong lần chạy này; VBHN mới có trong manifest
@@ -220,8 +221,8 @@ Chuyển sang spec 012 research R13.
   |---|---|
   | `repeals`/`replaces` nhắm vào cả văn bản, `effective_from` ≤ mốc | `het_hieu_luc_toan_bo`, `valid_to = effective_from − 1 ngày` |
   | `valid_from` của chính văn bản > mốc | `chua_co_hieu_luc` |
-  | `repeals`/`replaces`/`amends` nhắm vào Điều/Khoản cụ thể, `effective_from` ≤ mốc | `het_hieu_luc_mot_phan` |
-  | Trang nguồn đã lưu ghi tình trạng hiệu lực | Theo trang; hết hiệu lực toàn bộ thì lấy cả ngày hết làm `valid_to`, trang không ghi ngày thì B4 báo `missing_required` |
+  | `repeals`/`replaces`/`amends` nhắm vào Điều/Khoản cụ thể, hoặc `amends` không nêu vị trí và không có `partial` (chủ dự án duyệt 2026-12-28), `effective_from` ≤ mốc | `het_hieu_luc_mot_phan` |
+  | Trang nguồn đã lưu ghi tình trạng hiệu lực | Theo trang; ghi "Ngưng hiệu lực" (cả "một phần") thì không kết luận, mã `suspension` (chủ dự án duyệt 2026-12-28); hết hiệu lực toàn bộ thì lấy cả ngày hết làm `valid_to`, trang không ghi ngày thì B4 báo `missing_required` |
   | Danh mục ghi `chua_co_hieu_luc` nhưng `valid_from` ≤ mốc | `con_hieu_luc` |
   | Không có căn cứ nào ở trên | Không kết luận, giữ danh mục |
 
