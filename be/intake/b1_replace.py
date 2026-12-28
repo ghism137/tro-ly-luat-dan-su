@@ -59,6 +59,16 @@ class Approved:
                 return False
         return True
 
+    def stranded(self) -> str:
+        """What to tell when the inbox has nothing to read and `out` still holds another attempt than the approved."""
+        if any(f.kind in _TEXT_KINDS for f in self.mine.files):
+            return ""
+        previous = read_json(self.out / "intake.json")
+        if not previous or not differs(previous, self.stored):
+            return ""
+        return (f"nhap/ không còn file văn bản nào của mã này, xu_ly/ đang giữ lượt nhận lại khác bản đã duyệt; không "
+                f"ghi gì. Muốn về bản cũ thì đặt lại file đã duyệt vào nhap/ rồi chạy b1 {self.mine.row['id']}")
+
     def nothing_new(self) -> bool:
         """No file to read, or the inbox is as it was when `out` got the approved files."""
         if not any(f.kind in _TEXT_KINDS for f in self.mine.files):

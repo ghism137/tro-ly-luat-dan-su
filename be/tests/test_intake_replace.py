@@ -161,6 +161,22 @@ class ReceiveAgainTests(ReplaceCase):
         self.assertNotIn(f"{e.PDF} |", self.cli("status")[1])
         self.assertEqual(self.kept(), kept)
 
+    def test_emptied_inbox_with_another_attempt_in_xu_ly_says_so(self):
+        self.approve()
+        approved, pdf = self.work(e.PDF, "intake.json")["file_sha256"], self.inbox(f"{e.PDF}.pdf").read_bytes()
+        self.inbox(f"{e.PDF}.pdf").unlink()
+        self.put(f"{e.PDF}.docx", same_text_docx())
+        self.cli("b1", e.PDF)
+        self.inbox(f"{e.PDF}.docx").unlink()
+        before = self.stamps()
+        out = self.cli("b1", e.PDF)[1]
+        self.assertEqual(self.stamps(), before)
+        self.assertNotIn("không có file mới", out)
+        self.assertIn(f"đặt lại file đã duyệt vào nhap/ rồi chạy b1 {e.PDF}", out)
+        self.put(f"{e.PDF}.pdf", pdf)
+        self.cli("b1", e.PDF)
+        self.assertEqual(self.work(e.PDF, "intake.json")["file_sha256"], approved)
+
     def test_new_file_that_stops_at_b1_leaves_the_approved_one(self):
         self.approve()
         kept = self.kept()

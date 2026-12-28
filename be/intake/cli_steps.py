@@ -58,7 +58,7 @@ def _print_b1(runs: list[Run]) -> int:
         for result in run.results:
             stop = None if result.unchanged else result.item["stopped"]
             if result.unchanged:
-                say(f"{result.id}: B1 không có file mới so với bản đã duyệt, không ghi gì")
+                say(f"{result.id}: B1 {result.stranded or 'không có file mới so với bản đã duyệt, không ghi gì'}")
             elif stop:
                 code = BLOCKED
                 say(f"{result.id}: B1 DỪNG {stop['code']}: {stop['detail']}")

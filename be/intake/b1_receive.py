@@ -39,6 +39,7 @@ class Result:
     item: dict
     notices: list[str] = field(default_factory=list)  # for the person running B1, not stored
     unchanged: bool = False  # an approved document without a new file: nothing written
+    stranded: str = ""  # nothing written, yet `xu_ly/` does not hold the approved files
 
 
 @dataclass
@@ -177,7 +178,7 @@ def _again(root: Path, mine: Row, checks: dict, out: Path, convert: Convert) -> 
     """An approved row asked for by id (data-model §12). No other row competes with it for a file."""
     approved = b1_replace.Approved(root, mine, out)
     if approved.nothing_new():
-        return Result(mine.row["id"], {}, unchanged=True)
+        return Result(mine.row["id"], {}, unchanged=True, stranded=approved.stranded())
     result, owned = _build(mine, [], checks, out, approved.converter(convert))
     changed = differs(result.item, approved.stored)
     if changed is False and approved.holds():
