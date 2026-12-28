@@ -31,6 +31,8 @@ biểu mẫu); mọi thay đổi mới đi theo spec trong `specs/`. Dữ liệu
 
 - **Không sửa `main`.** `main` được bảo vệ: chỉ nhận PR, CI `backend-tests` phải xanh.
 - **Không merge PR, không tự duyệt spec.** Chỉ chủ dự án tự chạy, kể cả khi đã đồng ý trong chat (`branching.md` mục 4, R-owner).
+- **Không gọi model hay agent khác khi chưa được duyệt.** Luôn thông báo model, số lượng, effort rồi chờ chủ dự án duyệt, kể cả
+  khi đã có quyền phân phối model (`model-routing.md` mục 0, R-duyệt-model).
 - **Chỉ làm trong worktree được giao** (đường dẫn tuyệt đối trong lời giao việc), không tự tạo worktree. Người điều
   phối tạo bằng `python .Agent/scripts/wt.py`.
 - **Commit trên nhánh `ide/*` có hai dòng liền nhau ở đoạn cuối message:** `Job: T004` (hoặc `chore`) và
