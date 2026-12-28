@@ -70,7 +70,7 @@ class WholeTests(unittest.TestCase):
         self.assertEqual(missing(WHOLE), ["d1", "d2", "d3"])
         self.assertEqual(missing(WHOLE, ["d1", "d3"]), ["d2"])
         self.assertEqual(missing(WHOLE, ["d1", "d2", "d3"]), [])
-        self.assertEqual(missing(WHOLE, [None]), [])
+        self.assertEqual(missing(WHOLE, [None]), ["d1", "d2", "d3"])  # FR-017: the place is unknown, not "all"
         _, relations = check(WHOLE, ["d1"])
         self.assertNotIn("partial", relations[0])
 

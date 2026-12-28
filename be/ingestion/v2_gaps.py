@@ -1,7 +1,8 @@
 """Where the store lacks support (spec 002 FR-035, research R14). Pure functions; nothing here blocks a document.
 
     find_gaps(result, catalog, as_of) -> {"amender_not_ingested": [...], "current_text_missing": [...],
-                                          "possible_replacement": [...], "amending_rows_without_target": [...]}
+                                          "possible_replacement": [...], "amending_rows_without_target": [...],
+                                          "amendment_position_unknown": [...]}
 
 `result` is a `v2_build.BuildResult`; `catalog` the rows of `catalog.csv`, or `None` when it cannot be read (then only
 `relations.jsonl` is looked at). Rows marked `bo_qua` do not count (FR-028). `as_of` is the day of the run.
@@ -16,7 +17,7 @@ from datetime import date
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
 from intake.ids import doc_id_from_number, doc_type_from_number
-from intake.locators import depth, overlaps
+from intake.locators import depth, overlaps, position_unknown
 
 from .v2_validity import CHANGES, target_of
 
@@ -30,7 +31,15 @@ def find_gaps(result, catalog: list[dict] | None, as_of: date) -> dict[str, list
     rows = [row for row in catalog or [] if row["download_status"] != "bo_qua"]
     missing, replaced, unnamed = _amenders(result, metas, catalog, rows)
     return {"amender_not_ingested": missing, "current_text_missing": _current_text(result, metas, as_of),
-            "possible_replacement": replaced, "amending_rows_without_target": unnamed}
+            "possible_replacement": replaced, "amending_rows_without_target": unnamed,
+            "amendment_position_unknown": _unplaced(result)}
+
+
+def _unplaced(result) -> list[dict]:
+    """Approved changes whose place is unknown: they dated no chunk (FR-016)."""
+    out = [{"doc_id": r["target_doc_id"], "relation_id": r["relation_id"], "effective_from": r["effective_from"]}
+           for r in result.manifest.relations if position_unknown(r)]
+    return sorted(out, key=lambda r: (r["doc_id"], r["relation_id"]))
 
 
 def _consolidations(result, metas: dict, target: str) -> list[dict]:
@@ -149,7 +158,10 @@ def _current_text(result, metas: dict, as_of: date) -> list[dict]:
         if relation["type"] not in ("amends", "replaces") or relation["effective_from"] <= day:
             continue
         target, position = target_of(relation)
-        family = {target, *(meta["doc_id"] for meta in _consolidations(result, metas, target))}
+        # A change at an unknown place re-dates nothing, so a text that folded it in still looks in force.
+        family = {target, *(meta["doc_id"] for meta in _consolidations(result, metas, target)
+                            if not (position_unknown(relation)
+                                    and relation["source_doc_id"] in meta["consolidated_through"]))}
         in_force = (chunk for chunk in result.dated if chunk["doc_id"] in family and chunk["valid_from"] <= day
                     and (chunk["valid_to"] is None or day <= chunk["valid_to"]))
         if any(_meets(position, chunk) for chunk in in_force):

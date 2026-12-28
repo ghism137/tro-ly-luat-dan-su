@@ -15,7 +15,7 @@ from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from intake.locators import clause_of, depth, is_range
+from intake.locators import clause_of, depth, is_range, position_unknown
 
 from .v2_leads import lead_spans
 from .v2_positions import Positions
@@ -44,7 +44,9 @@ def target_of(relation: dict) -> tuple[str, str | None]:
 def relations_on(meta: dict, relations: Iterable[dict]) -> list[dict]:
     """Relations that change dates of the document `meta` or of the text it consolidates."""
     family = {meta["doc_id"], meta.get("consolidates")}
-    return [r for r in relations if r["type"] in CHANGES and target_of(r)[0] in family]
+    # A change at an unknown place dates no chunk; the IngestReport names it (research R12).
+    return [r for r in relations
+            if r["type"] in CHANGES and target_of(r)[0] in family and not position_unknown(r)]
 
 
 def boundaries(nodes: list[dict], exceptions: Collection[str], amended: Collection[str]) -> frozenset[str]:
@@ -231,8 +233,6 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
         if not reached:
             continue
         detail = {"detail": relation["relation_id"], "doc_id": target}
-        if relation["type"] == "amends" and target_of(relation)[1] is None and not relation.get("partial"):
-            warnings.append({"code": "amends_whole_document", **detail})
         if relation["type"] != "supplements" and relation["relation_id"] not in seen:
             warnings.append({"code": "relation_target_not_found", **detail})
     targets = {r["relation_id"]: target_of(r)[0] for r in relations}

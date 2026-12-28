@@ -110,11 +110,9 @@ class TargetTests(Case):
         self.assertEqual(self.dates(result), {"d1": (_BASE, _BEFORE, [_R1]), "d2": (_BASE, _BEFORE, [_R1])})
         self.assertEqual(self.codes(result), [])
 
-    def test_amends_without_a_position_is_flagged(self):
+    def test_amends_without_a_position_changes_no_date(self):
         result = self.build(self.base(), relations=[relation(None)])
-        self.assertEqual({v[1] for v in self.dates(result).values()}, {_BEFORE})
-        self.assertEqual([(w["code"], w["detail"]) for w in result.warnings if w["code"] != "chunk_below_min"],
-                         [("amends_whole_document", _R1)])
+        self.assertEqual((self.dates(result), self.codes(result)), ({"d1": _PLAIN, "d2": _PLAIN}, []))
         partial = self.build(self.base(), relations=[relation(None, partial=True)])
         self.assertEqual(({v[1] for v in self.dates(partial).values()}, self.codes(partial)), ({None}, []))
 

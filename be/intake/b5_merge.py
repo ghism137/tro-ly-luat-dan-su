@@ -26,6 +26,7 @@ from intake.legal_sources import has_link_flag
 from intake.status_rules import EXPIRED
 
 _WHERE = "proposed.relations.jsonl dòng "
+_UNPLACED = "amendment_without_position"
 _STATUS_CODES = ("status_conflict", "status_unconfirmed")
 _FROM_META = "Meta ghép không đạt schema"
 
@@ -183,7 +184,11 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     ours = replace(inputs, approved_relations=tuple(
         r for r in inputs.approved_relations if r["provenance"]["evidence_file"] not in own_files))
     checked, relations = check_relations(ours, new_lines, merged_meta=meta, manifest=manifest, by_person=written)
-    still_open += [e for e in checked if e["severity"] == BLOCK]
+    # "Changed, place unknown" is the one relation entry `accept` settles; the second check finds it again.
+    unplaced = {e["key"] for e in items if e["code"] == _UNPLACED
+                and review.decisions.get(e["key"], {}).get("action") == "accept"}
+    still_open += [e for e in checked if e["severity"] == BLOCK
+                   and not (e["code"] == _UNPLACED and e["key"] in unplaced)]
     _refuse(still_open)
 
     errors = {structure_key(e): e for e in inputs.structure["errors"]}

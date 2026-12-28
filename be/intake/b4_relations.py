@@ -24,6 +24,7 @@ from intake.evidence import contains_number, contains_quote, normalize
 from intake.html_text import read_snapshot
 from intake.ids import relation_id
 from intake.legal_sources import has_link_flag, site_of
+from intake.locators import position_unknown
 from intake.schemas import validate
 from intake.status_rules import PARTLY
 
@@ -208,9 +209,12 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
         key = line_key(row)
         items.append(item("agent_value", key, "Quan hệ do agent trích, người duyệt cần xem", severity=WARN,
                           kind="relation"))
-        if row["type"] == "amends" and row["target_locator"] is None:
-            items.append(item("checklist", key, "amends không nêu vị trí: tác động cả văn bản đích (research R12)",
-                              severity=WARN, kind="relation"))
+        if position_unknown(row):
+            items.append(item("amendment_without_position", key, f"{row['type']} không nêu vị trí: biết có sửa, "
+                              "chưa rõ chỗ (FR-016)", kind="relation"))
+        elif row["type"] in ("amends", "supplements") and row["target_locator"] is None and row.get("partial"):
+            items.append(item("checklist", key, f"{row['type']} không nêu vị trí, chỉ đổi một phần chữ (cụm từ) "
+                              "trong văn bản đích: cần kiểm", severity=WARN, kind="relation"))
         if row["target_doc_id"] not in context.catalog:
             items.append(item("unknown_target", key, "Văn bản đích không có trong danh mục", severity=WARN,
                               kind="relation"))

@@ -22,6 +22,7 @@ from .v2_gaps import find_gaps
 from .v2_split import Options
 
 REPORT_NAME = "ingestion_v2_report.json"
+GAP_WARNINGS = ("amender_not_ingested", "current_text_missing", "possible_replacement", "amendment_position_unknown")
 _MAX_TEXT = 300
 _LEVELS = re.compile(r"d[0-9]+(?:dd|[a-z])?(?P<khoan>k[0-9]+(?:dd|[a-z])?(?:-k[0-9]+(?:dd|[a-z])?)?)?"
                      r"(?P<diem>p[a-z]{1,2}(?:-p[a-z]{1,2})?)?")
@@ -35,8 +36,7 @@ def build_report(result, *, catalog: list[dict] | None, as_of: date, chunks_sha2
                          "detail": "không đọc được catalog.csv: FR-035 chỉ xét relations.jsonl"})
     gaps = find_gaps(result, catalog, as_of)
     counts = Counter(warning["code"] for warning in warnings)
-    counts.update({code: len(gaps[code]) for code in
-                   ("amender_not_ingested", "current_text_missing", "possible_replacement") if gaps[code]})
+    counts.update({code: len(gaps[code]) for code in GAP_WARNINGS if gaps[code]})
     return _cut({
         "as_of": as_of.isoformat(),
         "chunks_sha256": chunks_sha256,

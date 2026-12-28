@@ -31,7 +31,7 @@ from .v2_dedupe import Dropped, dedupe, duplicate_files
 from .v2_manifest import BlockedLine, Manifest, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
-from .v2_validity import CHANGES, Entry, apply, relations_on, target_of
+from .v2_validity import Entry, apply, relations_on, target_of
 
 _OTHER_TASKS = ("an_le", "ban_an", "giai_dap", "bieu_mau")  # judicial documents and forms have their own chunkers
 _APPENDIX_NUMBER = re.compile(r"__pl([0-9]{2})$")
@@ -178,7 +178,7 @@ def _entry(chunker: partial, meta: dict, doc, known: dict[str, dict], relations:
         raise Blocked(f"sai chunk.schema.json, {len(found)} lỗi, đầu tiên ở {found[0][0]}: {found[0][1]}")
     warnings = [dict(zip(("code", "detail"), text.split(":", 1))) for text in doc.warnings] + result.warnings
     if meta["is_consolidated"]:
-        dated = {r["source_doc_id"] for r in relations if r["type"] in CHANGES and target_of(r)[0] == meta["consolidates"]}
+        dated = {r["source_doc_id"] for r in relations_on({"doc_id": meta["consolidates"]}, relations)}
         if missing := sorted(set(meta["consolidated_through"]) - dated):
             warnings.append({"code": "consolidated_dates_not_applied",
                              "detail": "không có quan hệ sửa đổi nào từ " + ", ".join(missing)

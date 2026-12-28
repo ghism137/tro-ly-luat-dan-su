@@ -19,6 +19,7 @@ from intake.check_catalog import MILESTONE, STATUS
 from intake.evidence import read_date
 from intake.html_text import SourcePage
 from intake.jsonio import write_bytes_atomic
+from intake.locators import position_unknown
 
 IN_FORCE = "con_hieu_luc"
 PARTLY = "het_hieu_luc_mot_phan"
@@ -122,7 +123,7 @@ def conclude_status(
     future = valid_from is not None and _day(valid_from) > mark
     changed = [
         r for r in relations
-        if r.get("target_locator") and _day(r["effective_from"]) <= mark
+        if (r.get("target_locator") or position_unknown(r)) and _day(r["effective_from"]) <= mark
         and r["source_doc_id"] not in consolidated_through
     ]
     own = valid_from_provenance or {}
