@@ -18,7 +18,7 @@ from intake.report_codes import CODES, UNKNOWN_CODE, advice
 from intake.schemas import validate
 
 VALUE_LIMIT = 300
-EVIDENCE_LIMIT = 500  # the longest quote the data contract allows
+EVIDENCE_LIMIT = 2000  # the longest quote the data contract allows (that of `consolidated_through`)
 
 _LINK_CODES = {"source_mismatch", "missing_required", "status_conflict", "status_unconfirmed", "suspension"}
 _OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)

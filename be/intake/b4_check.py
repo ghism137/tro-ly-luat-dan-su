@@ -15,7 +15,7 @@ from intake.b4_appendix import appendix_items
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
 from intake.b4_suspension import page_items, text_items
-from intake.b4_values import Files, has_outer_space
+from intake.b4_values import Files, has_outer_space, unlisted_numbers
 from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
 from intake.html_text import SourcePage, read_snapshot
@@ -247,6 +247,7 @@ def check_fields(inputs: Inputs) -> FieldCheck:
     intake, structure, doc_type = inputs.intake, inputs.structure, inputs.intake["doc_type"]
     status, pending = apply_status(out, inputs, pages)
     out.meta["provenance"] = out.provenance
+    out.items += unlisted_numbers(out.meta, out.provenance)
     out.items += schema_items(out.meta, status_pending=pending, source_url=inputs.catalog_row.get("source_url") or None)
     if "signers" not in out.meta and doc_type not in _NO_SIGNERS:
         out.items.append(item("signer_missing", "signers", "Không đọc được người ký", severity=WARN))
