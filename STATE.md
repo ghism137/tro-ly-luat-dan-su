@@ -27,18 +27,18 @@
 <!-- phien:crawl:begin -->
 ### Phiên `crawl`
 
-**Cập nhật:** 2026-12-25 · **Nhánh:** `ide/chore-handoff-1225` · **Handoff:** [2026-12-25-03](docs/handoffs/2026-12-25-03-crawl-issues-official-sources.md)
+**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/chore-handoff-1228` · **Handoff:** [2026-12-28-02](docs/handoffs/2026-12-28-02-crawl-legacy-data-move.md)
 
-- **Đang dở:** kiểm chéo CH, án lệ, bản án, giải đáp. Sonnet xong; Gemini còn 156 dòng, chờ hạn mức làm mới 28/12 và lệnh của chủ dự án.
-- **Tiếp theo:** #101 trước lượt Gemini; ghi quyết định của chủ dự án về 42 mục xung đột; chủ dự án tải tay LD-02, 27, 33, 36, 38, 44, 118 và GD-01-2018.
+- **Đang dở:** kiểm chéo CH, án lệ, bản án, giải đáp. Sonnet xong; Gemini còn 156 dòng, chờ lệnh của chủ dự án.
+- **Tiếp theo:** kiểm dạng 37 PDF mới bằng model; #101 trước lượt Gemini; chủ dự án tải tay LD-02, 07, 27, 33, 36, 38, 44, 118 và GD-01-2018.
 - **Chờ người khác:** người phụ trách HN, DD kiểm danh mục mảng mình rồi tải theo file 4; số hiệu HN, DD chưa kiểm xong.
 
 Nhật ký:
+- 28/12: chuyển 87 file toàn văn và 34 biểu mẫu từ kho cũ sang `Data/`, xóa `Data_Raw_n_Processing/`; 121 dòng LD đã tải đều có file (#10).
 - 25/12: ngoại lệ link `http` cho GD-01-2018 (spec 001 FR-003); PR #99, #100 đã vào `main`, đóng #94.
 - 25/12: làm #92, #94 (PR #99): danh sách nguồn dùng chung, siết nhãn `dung`, đổi link chuyển hướng ra địa chỉ thật.
 - 25/12: thêm LD-30b, LD-73b (#85); đóng #3, #4, #6, #7, #8, #18, #30, #85, #86; mở #97 (xử lý thời gian), #98 (sửa spec truy xuất).
 - 25/12: chia `STATE.md` theo phiên.
-- 24/12: tải 39 trong 46 văn bản lao động vào `Data/nhap/`; file 4 lên bản 2.5; PR #89, #90, #91 đã vào `main`.
 <!-- phien:crawl:end -->
 
 <!-- phien:parser:begin -->
@@ -91,7 +91,8 @@ Nhật ký:
 |---|---|---|
 | `crawl` | — | Quyết 42 mục trong `Data/xu_ly/danh_sach_xung_dot.html` |
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
-| `crawl` | #10, T044 | Kiểm mẫu rồi cho phép chép 167 file `dung` sang `nhap/quy_pham/` |
+| `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
+| `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
 | `parser` | — | Văn bản đã duyệt có file mới: cho `b1 <id>` gọi đích danh nhận lại, B4 bắt xác nhận ghi đè? (phải sửa spec 002) |
 | `parser` | T064 | Phụ lục ở file riêng: duyệt chung với văn bản mẹ, phụ lục hỏng thì chặn duyệt trừ khi người duyệt chấp nhận kèm giải thích. Đồng ý không? |
 | `parser` | T024 | Trước khi chạy thật: ai duyệt (khác người tải), B3 dùng Gemini hay Claude, ai điền chỗ trống trong danh mục và đổi tên hai file LD-24 |
@@ -108,59 +109,63 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-28 10:43, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-28 11:08, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 2 PR mở · 4 worktree trên máy này
+**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 1 PR mở · 5 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −17 | — | — | — |
-| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −1 | — | — | — |
-| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +1 / −0 | [#109](https://github.com/ghism137/tro-ly-luat-dan-su/pull/109) | xanh | — |
-| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 5/67 | +183 / −2 | [#108](https://github.com/ghism137/tro-ly-luat-dan-su/pull/108) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/002-ingestion-v2/tasks.md), [012-retrieval-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/012-retrieval-v2/tasks.md) |
+| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −202 | — | — | — |
+| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −186 | — | — | — |
+| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +1 / −185 | [#109](https://github.com/ghism137/tro-ly-luat-dan-su/pull/109) | xanh | — |
+| `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai | sonnet (T068) | 5/55 | +1 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-b1-nhan-lai/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −1 | — | — | — |
 
 ### Agent đang giữ việc
 
 | Agent | Loại | Job | Trạng thái | Nhánh |
 |---|---|---|---|---|
-| gemini | search | T044 | review | `ide/fix-spec-parser-ld` |
-| opus | code | T010 | review | `ide/fix-spec-parser-ld` |
-| opus | code | T012 | review | `ide/fix-spec-parser-ld` |
-| opus | test | T059 | chạy | `ide/fix-spec-parser-ld` |
-| opus | think | T058 | chạy | `ide/fix-spec-parser-ld` |
-| sonnet | code | T001 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T004 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T006 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T007 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T011 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T013 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T014 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T016 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T017 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T018 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T019 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T020 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T021 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T022 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T023 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T025 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T032 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T033 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T034 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T038 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T041 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T057 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T060 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T064 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T065 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T066 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T067 | review | `ide/fix-spec-parser-ld` |
+| gemini | search | T044 | review | `ide/fix-b1-nhan-lai` |
+| opus | code | T010 | review | `ide/fix-b1-nhan-lai` |
+| opus | code | T012 | review | `ide/fix-b1-nhan-lai` |
+| opus | test | T059 | chạy | `ide/fix-b1-nhan-lai` |
+| opus | think | T058 | chạy | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T001 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T004 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T006 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T007 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T011 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T013 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T014 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T016 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T017 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T018 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T019 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T020 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T021 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T022 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T023 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T025 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T032 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T033 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T034 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T038 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T041 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T057 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T060 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T064 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T065 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T066 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T067 | review | `ide/fix-b1-nhan-lai` |
+| sonnet | code | T068 | giao | `ide/fix-b1-nhan-lai` |
 
 ### Cảnh báo
 
-Không có.
+- `ide/chore-handoff-1224` lệch main 202 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1225` lệch main 186 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1228` lệch main 185 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
 <!-- status:end -->
 
 ## Đi sâu
@@ -180,7 +185,7 @@ Không có.
 
 | Thành phần | Trạng thái |
 |---|---|
-| Feature spec-kit đang chọn | `specs/002-ingestion-v2` (đã merge; T045 xong, T044 còn bước chuyển file, thẻ ở `.handoff/002-ingestion-v2/cards/` của bản checkout chính) |
+| Feature spec-kit đang chọn | `specs/002-ingestion-v2` (đã merge; T044, T045 xong, thẻ ở `.handoff/002-ingestion-v2/cards/` của bản checkout chính) |
 | Lịch sử git | `main` gộp thành commit gốc `fbdb887` (22/12); clone cũ: `git fetch && git reset --hard origin/main`. Bảo vệ: ruleset `main-guard` + branch protection; chỉ chủ dự án merge (tự tích ô bypass hoặc tự chạy `--admin`), agent không merge |
 | Nhánh `ais/*` chờ thu hoạch | Không |
 | Python | 3.14 mặc định, có 3.12; chưa có venv dự án (#25). Test offline: như CI, `uv run --with-requirements` |
@@ -188,6 +193,6 @@ Không có.
 | Docker / Qdrant | Docker cài, daemon tắt; `docker-compose.yml` ghim Qdrant v1.19.1 (chưa chạy thật); chưa có index trên máy |
 | `be/.env` | Chưa tạo |
 | GPU | Máy dev không có; dùng VM GPU trên GCP (#35) |
-| Dữ liệu | **Ngoài repo**, thư mục `Data/` cạnh repo (#17, `be/data_paths.py`, biến `DATA_ROOT`). `danh_muc/`: `catalog.csv` 273 dòng, `an_le.csv` 65, `giai_dap.csv` 15, `ban_an.csv` 24, `members.csv`, `LOG.md`. `nhap/` chia `quy_pham/` (`LD/`, `HN/`, `DD/`, `CH/`), `an_le/`, `giai_dap/`, `ban_an/`, tên file `{id}.*`; đã có 43 file LD tải đợt mới, HN-44 và AL-04-2016. Còn `xu_ly/` (bộ thử parser và chunk ở `xu_ly/thu_nghiem/`), `van_ban/` (trống), `bieu_mau/`. File lao động đợt trước vẫn ở `Data_Raw_n_Processing/` (T044). Chuẩn crawl (file 4, bản 2.5) và danh mục chia sẻ qua Drive; sửa trên máy rồi chạy `Data/dong_bo.py` |
+| Dữ liệu | **Ngoài repo**, thư mục `Data/` cạnh repo (#17, `be/data_paths.py`, biến `DATA_ROOT`). `danh_muc/`: `catalog.csv` 273 dòng, `an_le.csv` 65, `giai_dap.csv` 15, `ban_an.csv` 24, `members.csv`, `LOG.md`. `nhap/` chia `quy_pham/` (`LD/`, `HN/`, `DD/`, `CH/`), `an_le/`, `giai_dap/`, `ban_an/`, tên file `{id}.*`; đã có file của 122 mã LD (LD-02 còn cần docx, LD-07 mới có HTML), HN-30, HN-44, CH-41 và AL-04-2016. Còn `xu_ly/` (bộ thử parser và chunk ở `xu_ly/thu_nghiem/`), `van_ban/` (trống), `bieu_mau/`. Kho cũ `Data_Raw_n_Processing/` đã chuyển và xóa ngày 28/12. Chuẩn crawl (file 4, bản 2.5) và danh mục chia sẻ qua Drive; sửa trên máy rồi chạy `Data/dong_bo.py` |
 | Antigravity CLI | `agy` (`~/.gemini/bin/agy.exe`), giao việc qua `.Agent/scripts/dispatch.py`; chỉ model Gemini; `agy usage` xem quota |
 | Công cụ agent | spec-kit 1.5.2.dev0, gh đã đăng nhập; `.claude`/`.agents` là junction → `.Agent`; hook: `core.hooksPath=.Agent/hooks` (`commit-msg` trailer, `pre-commit` chặn commit trên main) |
