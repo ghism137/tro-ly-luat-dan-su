@@ -26,7 +26,7 @@ CONTRACT_DIRS = (
 )
 _MAX_NAME = 40  # a longer unknown key may be a quote pasted in the wrong place
 # Queue codes of spec 002 data-model §4 that `report.schema.json` does not list yet; drop this once it does.
-_UNLISTED_CODES = ("amendment_without_position",)
+_UNLISTED_CODES = ("amendment_without_position", "suspension")
 # Parts of a pattern that matter when translating it: an escape, a character class, the end anchor.
 _PATTERN_TOKEN = re.compile(r"\\.|\[(?:\\.|[^\]\\])*\]|\$")
 

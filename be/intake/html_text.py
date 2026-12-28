@@ -17,7 +17,7 @@ _LABELS = {"status": "Tình trạng hiệu lực", "valid_from": "Ngày có hi�
 SITE_LABELS = {site: _LABELS for site in ("vbpl", "phapluat", "vanban_chinhphu", "congbao")}
 _STATUS_PHRASES = {
     "còn hiệu lực", "chưa có hiệu lực", "hết hiệu lực", "hết hiệu lực một phần", "hết hiệu lực toàn bộ",
-    "ngưng hiệu lực", "ngưng hiệu lực một phần",
+    "ngưng hiệu lực", "ngưng hiệu lực một phần", "ngưng hiệu lực toàn bộ",
 }
 _DATE_ONLY = re.compile(r"(?:ngày \d{1,2} tháng \d{1,2} năm \d{4}|\d{1,2}/\d{1,2}/\d{4})", re.IGNORECASE)
 _HIDDEN = {"script", "style", "template", "noscript", "title"}

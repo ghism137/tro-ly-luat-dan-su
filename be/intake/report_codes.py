@@ -16,6 +16,9 @@ CODES: dict[str, tuple[str, str]] = {
     "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
     "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
     "missing_required": ("Thiếu trường bắt buộc", "Mở link, tìm giá trị và điền vào, kèm địa chỉ trang đã xem."),
+    "suspension": ("Ngưng hiệu lực", "Chưa có cách lưu tình trạng ngưng nên chưa duyệt được: không `accept`, "
+                   "`override` được. Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì "
+                   "`drop` kèm `note` nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
     "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "

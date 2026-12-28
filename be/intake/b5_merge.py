@@ -18,6 +18,7 @@ from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, 
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
 from intake.b4_relations import check_relations, line_key
+from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS
 from intake.b4_values import Files
 from intake.b5_fields import apply_field, blank_fields, check_override
 from intake.b5_review import ApproveError, Review, check_human
@@ -48,6 +49,8 @@ def _noted(decision: Mapping) -> bool:
 def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
     """Whether the decision can settle a `block` entry. Entries the second check finds again need no rule here."""
     code, action = entry["code"], decision["action"]
+    if code == SUSPENSION:  # nothing stores it yet: only a B3 entry that is not about a suspension can go
+        return action == "drop" and entry["key"] == SUSPENDS and _noted(decision)
     if code == "structure_error":
         return action == "accept" and _noted(decision)
     if entry["kind"] == "relation" or code in ("catalog_mismatch", "missing_required", "amendment_without_relation"):
@@ -159,6 +162,8 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
                                "review này; nếu sai thì drop quan hệ, hoặc duyệt lại chính văn bản đó")
         if decision["action"] == "accept" or key == "status" or any(e["kind"] == "relation" for e in entries):
             continue
+        if codes == {SUSPENSION}:  # a noted `drop` (`_settled`): there is no field to change
+            continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
         apply_field(meta, provenance, decision, entries, files, nodes, today=today,
@@ -169,12 +174,16 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     if (decision := review.decisions.get("valid_to")) and decision["action"] == "override":
         apply_field(meta, provenance, decision, by_key["valid_to"], files, nodes, today=today)
     meta["provenance"] = provenance
+    # Held against today's entries too, whatever the report said.
+    suspended = [e for e in out.items if e["code"] == SUSPENSION
+                 and not _settled(e, review.decisions.get(e["key"], {"action": None}), meta)]
 
     check = Merge(meta=meta, provenance=provenance)
     catalog_checks(check, inputs)
     # Replacing the approved files stays an entry of the merged values; `accept` is the confirmation it asks for.
     still_open += [e for e in check.items if e["severity"] == BLOCK and not (
         e["code"] == "duplicate_document" and review.decisions.get(e["key"], {}).get("action") == "accept")]
+    still_open += suspended
     still_open += schema_items(meta, status_pending=False)
     if meta.get("status") == EXPIRED and meta.get("valid_to") is None:
         still_open.append({"key": "valid_to", "code": "missing_required"})

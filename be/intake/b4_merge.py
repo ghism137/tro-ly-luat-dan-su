@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 from intake.b4_items import WARN, item, proof_extra
+from intake.b4_suspension import is_suspension
 from intake.b4_values import Files, check_value, has_outer_space
 from intake.evidence import contains_quote, read_effective_date
 from intake.schemas import validate
@@ -77,6 +78,8 @@ def merge_b3(out: Merge, proposed: Mapping, files: Files, nodes: list[dict], doc
                 out.meta[name], out.provenance[name] = value, dict(proof)
                 _agent_value(out, name, value, proof)
     for conflict in proposed["conflicts"]:
+        if is_suspension(conflict):
+            continue  # it blocks, and is queued even when the proposal is unusable (`b4_suspension`)
         out.items.append(item("agent_conflict", conflict["field"], conflict["detail"], severity=WARN))
 
 

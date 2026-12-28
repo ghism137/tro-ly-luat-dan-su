@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from intake.b4_appendix import appendix_items
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
+from intake.b4_suspension import page_items, text_items
 from intake.b4_values import Files, has_outer_space
 from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
@@ -145,7 +146,9 @@ def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
     out.meta["status"] = result.effective_status
     out.meta["status_checked_at"] = inputs.intake["retrieved_at"][:10]
     pending = result.status is None and result.effective_status != UNKNOWN
-    if result.conflict:
+    if suspended := page_items(pages, url):
+        out.items += suspended  # instead of `status_conflict`: such a page always leaves the status open
+    elif result.conflict:
         proof = result.basis[0] if result.basis else None
         out.items.append(item(
             "status_conflict", "status", f"Căn cứ trái nhau, không kết luận: {result.reason} ({mark})",
@@ -233,6 +236,8 @@ def merge_fields(inputs: Inputs) -> tuple[Merge, dict[str, SourcePage]]:
         out.meta.setdefault("parent_doc_id", None)
     catalog_checks(out, inputs)
     _page_checks(out, inputs, pages)
+    said = None if "proposed.meta.json" in stale else inputs.proposed
+    out.items += text_items(said, (inputs.text, *notes, *(a.text for a in inputs.appendices)))
     return out, pages
 
 

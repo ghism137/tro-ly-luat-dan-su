@@ -26,7 +26,7 @@ PARTLY = "het_hieu_luc_mot_phan"
 EXPIRED = "het_hieu_luc_toan_bo"
 NOT_YET = "chua_co_hieu_luc"
 UNKNOWN = "chua_xac_dinh"
-# Phrases of `html_text`. "Ngưng hiệu lực" has no value in spec 001 FR-029, so it is left to a person.
+# Phrases of `html_text`. "Ngưng hiệu lực" has no value in spec 001 FR-029: B4 blocks it (`b4_suspension`).
 _PAGE_STATUS = {
     "còn hiệu lực": IN_FORCE,
     "chưa có hiệu lực": NOT_YET,
