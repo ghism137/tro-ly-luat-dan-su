@@ -44,16 +44,17 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2026-12-25 · **Nhánh:** `ide/fix-spec-parser-ld`, chưa mở PR · **Handoff:** [2026-12-25-02](docs/handoffs/2026-12-25-02-embedding-compare.md)
+**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/fix-spec-parser-ld`, PR #108 · **Handoff:** [2026-12-28-01](docs/handoffs/2026-12-28-01-intake-b1-b5-trial.md)
 
-- **Đang dở:** T012, T033, T058, T059; đo SC-007 chờ có cả kho.
-- **Tiếp theo:** làm nốt T012, T033, rồi #96. Chờ chủ dự án đổi `Status` spec 001, 002 và quyết mở PR.
+- **Đang dở:** 30 task của spec 002 viết xong, chờ review; T058, T059 và đo SC-007 chờ có cả kho. B3 chưa chạy bằng model thật.
+- **Tiếp theo:** chờ ba câu trả lời ở mục "Cần chủ dự án quyết", rồi T024 (lô 5 văn bản thật), hỏi trước khi chạy.
 
 Nhật ký:
-- 25/12: so BGE-M3 với Vietnamese_Embedding: model sau tìm tốt hơn ở câu đủ ý, câu ngắn chưa kết luận được; chưa đổi model, so lại khi đo SC-007.
-- 25/12: thử 16 câu hỏi ngắn: cách C không hơn A, B về tìm kiếm; giữ C vì ranh giới sạch và chunk ngắn hơn. Mở #95, #96.
-- 25/12: chọn chia chunk theo cấu trúc (cách C), ngưỡng 2000; sửa FR-006. Đo trên 51 câu hỏi.
-- 25/12: bộ đọc docx, PDF, tách cấu trúc và chia chunk chạy được trên 8 văn bản lao động; 293 test qua, bỏ qua 2.
+- 28/12: thử lại 12 văn bản sau khi sửa theo 13 điểm: 10 văn bản có lớp chữ đều duyệt được (trước là 5), 1036 chunk; 1077 test qua.
+- 27/12: viết xong B1, B2, B4, B5, dòng lệnh, hiệu lực cấp chunk, viện dẫn, khử trùng; ghi 13 điểm rút ra khi thử vào spec 001, 002.
+- 25/12: làm T007, T011, T012, T033; ghi vào spec cách áp hiệu lực theo từng Khoản.
+- 25/12: so BGE-M3 với Vietnamese_Embedding: model sau tìm tốt hơn ở câu đủ ý; chưa đổi model, so lại khi đo SC-007.
+- 25/12: chọn chia chunk theo cấu trúc (cách C), ngưỡng 2000; sửa FR-006. Mở #95, #96.
 <!-- phien:parser:end -->
 
 <!-- phien:kien-truc:begin -->
@@ -90,7 +91,9 @@ Nhật ký:
 |---|---|---|
 | `crawl` | — | Quyết 42 mục trong `Data/xu_ly/danh_sach_xung_dot.html` |
 | `crawl` | #10, T044 | Kiểm mẫu rồi cho phép chép 167 file `dung` sang `nhap/quy_pham/` |
-| `parser` | — | Mở PR cho nhánh `ide/fix-spec-parser-ld` không? |
+| `parser` | — | Văn bản đã duyệt có file mới: cho `b1 <id>` gọi đích danh nhận lại, B4 bắt xác nhận ghi đè? (phải sửa spec 002) |
+| `parser` | T064 | Phụ lục ở file riêng: duyệt chung với văn bản mẹ, phụ lục hỏng thì chặn duyệt trừ khi người duyệt chấp nhận kèm giải thích. Đồng ý không? |
+| `parser` | T024 | Trước khi chạy thật: ai duyệt (khác người tải), B3 dùng Gemini hay Claude, ai điền chỗ trống trong danh mục và đổi tên hai file LD-24 |
 | `kien-truc` | — | Xem và merge PR của `ide/fix-spec-parser-ld` (chỉ chủ dự án merge) |
 | `kien-truc` | Spec 001, 002, 011, 012 | Đọc và đổi dòng `Status` nếu duyệt; 001, 002 có sửa thêm sau lần nói duyệt 25/12. Có thêm luật "spec chưa Approved thì agent không viết code" không? |
 | `kien-truc` | #105–#107 | Sửa code biểu mẫu ngay, hay để tới khi bật `FORMS_ENABLED` hoặc bắt đầu spec 011? |
@@ -104,9 +107,9 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-26 23:45, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-28 07:16, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 1 PR mở · 8 worktree trên máy này
+**Sức khỏe:** CI main xanh · 39 issue mở · P0 mở 9 · chờ quyết 16 · quá hạn 0 · 2 PR mở · 8 worktree trên máy này
 
 ### Mục đang mở
 
@@ -119,7 +122,7 @@ Nhật ký:
 | `ide/chore-tra-so-hieu` | chore-tra-so-hieu | — | 0/0 | +0 / −18 | — | — | — |
 | `ide/fix-hieu-luc-sap-toi` | fix-hieu-luc-sap-toi | — | 0/0 | +0 / −15 | — | — | — |
 | `ide/fix-nguon-kiem-cheo` | fix-nguon-kiem-cheo | — | 0/0 | +0 / −4 | — | — | — |
-| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 1/63 | +79 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/002-ingestion-v2/tasks.md), [012-retrieval-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/012-retrieval-v2/tasks.md) |
+| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 5/67 | +182 / −0 | [#108](https://github.com/ghism137/tro-ly-luat-dan-su/pull/108) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/002-ingestion-v2/tasks.md), [012-retrieval-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-parser-ld/specs/012-retrieval-v2/tasks.md) |
 
 ### Agent đang giữ việc
 
@@ -134,10 +137,29 @@ Nhật ký:
 | sonnet | code | T004 | review | `ide/fix-spec-parser-ld` |
 | sonnet | code | T006 | review | `ide/fix-spec-parser-ld` |
 | sonnet | code | T007 | review | `ide/fix-spec-parser-ld` |
-| sonnet | code | T009 | review | `ide/fix-spec-parser-ld` |
 | sonnet | code | T011 | review | `ide/fix-spec-parser-ld` |
 | sonnet | code | T013 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T014 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T016 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T017 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T018 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T019 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T020 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T021 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T022 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T023 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T025 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T032 | review | `ide/fix-spec-parser-ld` |
 | sonnet | code | T033 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T034 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T038 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T041 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T057 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T060 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T064 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T065 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T066 | review | `ide/fix-spec-parser-ld` |
+| sonnet | code | T067 | review | `ide/fix-spec-parser-ld` |
 
 ### Cảnh báo
 
