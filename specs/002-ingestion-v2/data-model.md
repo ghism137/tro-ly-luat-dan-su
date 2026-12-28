@@ -117,7 +117,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 `approve` ghép meta = giá trị B1 + B2 + B3 đã qua B4 + sửa của người trong `review.json`, rồi:
 1. chạy lại B4 trên kết quả ghép; còn mục `block` thì dừng, không ghi gì;
 2. chép file văn bản (mọi phần trong `file_parts`, phụ lục riêng, trang nguồn, nếu có) đã đặt tên từ `xu_ly/{id}/` vào `van_ban/{domain}/{doc_type}/`, ghi
-   `{file_name}.meta.json` cạnh đó (đạt `document-meta.schema.json`), `verified_by = --by`; mỗi mục `structure_error` được `accept` (FR-008, FR-033, FR-034)
+   `{file_name}.meta.json` cạnh đó (đạt `document-meta.schema.json`), `verified_by = --by`, thêm `self_approved = true` khi tự duyệt (FR-017, ghi cả ở phụ lục riêng và `manifest.jsonl`; người khác duyệt lại thì trường này mất) (chủ dự án duyệt 2026-12-28); mỗi mục `structure_error` được `accept` (FR-008, FR-033, FR-034)
    thành một mục của `accepted_issues`: `code`, `detail` như trong `structure.json`, `reason` là nguyên văn `note`;
 3. thay dòng của `doc_id` và của các phụ lục riêng trong `manifest.jsonl`; thay các dòng quan hệ **có câu trích nằm trong file của văn bản này** (`provenance.evidence_file`) trong
    `relations.jsonl`, không theo `source_doc_id`: quan hệ lấy từ chú thích VBHN có source là luật sửa đổi, duyệt lại luật đó không được xóa chúng. Văn bản khác đã ghi cùng quan hệ thì giữ dòng đang có; hai bên khác
