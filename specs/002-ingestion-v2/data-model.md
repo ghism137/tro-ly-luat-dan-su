@@ -295,11 +295,15 @@ không dùng được ghi trong `intake.json` (`received[].role = ignored`, kèm
 
 **Nhận lại văn bản đã duyệt** (chủ dự án duyệt 2026-12-28). Người tải thêm file vào `nhap/`, rồi chạy `b1 <id>` hoặc `run <id>`:
 - "Cùng file" là trùng `sha256` của mọi file B1 chọn (file chính hoặc các phần, và phụ lục riêng) với `manifest.jsonl`. Cùng file và `xu_ly/{id}/` đang giữ
-  đúng các file đó thì B1 báo không có file mới và không ghi gì; `run` dừng ở đó cho văn bản này.
+  đúng các file đó thì B1 báo không có file mới và không ghi gì; `run` dừng ở đó cho văn bản này. Trong `nhap/` có thêm file ngang hạng khác nội dung, hoặc phụ lục riêng
+  không dùng được, mà lần duyệt trước chưa xét thì vẫn là có file mới: B1 ghi lại, `status` hiện, B4 chặn như văn bản mới.
+- `nhap/` không còn file nào của mã này: `xu_ly/{id}/` đang giữ bản đã duyệt thì không ghi gì; đang giữ lượt khác thì B1 dừng `missing_file`, `run` không chạy tiếp.
 - Khác file thì B1 ghi `xu_ly/{id}/` như văn bản mới, `download_status` vẫn là `da_duyet`. `van_ban/`, `manifest.jsonl`, `relations.jsonl` và danh mục không đổi cho
   tới khi `approve` lại. Muốn thôi thì bỏ file mới khỏi `nhap/` rồi chạy lại `b1 <id>`: B1 nhận lại file cũ.
 - Một lần duyệt đang ghi dở thì B1 không chạy cho văn bản đó, để `approve` còn đủ dữ liệu chạy tiếp.
-- Dòng đã duyệt không bị dòng khác cùng `doc_id` giành file, và không làm đổi kết quả B1 của các dòng `da_tai`.
+- Dòng đã duyệt không bị dòng khác cùng `doc_id` giành file, và không làm đổi kết quả B1 của các dòng `da_tai`: khi tìm file trùng, dòng đã duyệt chỉ tính các file
+  có trong `manifest.jsonl`. Dòng khác mã, cùng `doc_id` với văn bản đã duyệt thì B4 chặn bằng `duplicate_document`, kể cả khi trùng `sha256`.
+- `manifest.jsonl` thiếu văn bản mà danh mục ghi `da_duyet` thì `status` luôn hiện dòng đó.
 
 File nộp vào mã của văn bản khác (VBHN đặt tên bằng mã của văn bản gốc) có số hiệu lệch danh mục: B4 gắn `catalog_mismatch`,
 người điều phối thêm dòng danh mục cho VBHN rồi đổi tên file.
