@@ -70,17 +70,18 @@ def step_review(env: Env, catalog_id: str) -> int:
     return BLOCKED if blocking else DONE
 
 
-def step_approve(env: Env, catalog_id: str, by: str) -> int:
+def step_approve(env: Env, catalog_id: str, by: str, self_approve: bool = False) -> int:
     if not by.strip():
         raise UsageError("--by trống")
     check_ids([catalog_id], env.rows())
     env.require("xu_ly")
-    again = f'python -m intake approve {catalog_id} --by "{by}"'
+    again = f'python -m intake approve {catalog_id} --by "{by}"' + (" --tu-duyet" if self_approve else "")
+    mark = " (tự duyệt)" if self_approve else ""
     if not env.folder(catalog_id).is_dir():
         log(f"{catalog_id}: không duyệt: chưa có xu_ly/{catalog_id}/, chạy B1 trước")
         return BLOCKED
     try:
-        done = approve(catalog_id, by, root=env.root, today=env.today)
+        done = approve(catalog_id, by, root=env.root, today=env.today, self_approve=self_approve)
     except ApproveError as error:
         log(f"{catalog_id}: không duyệt, chưa ghi gì: {error}")
         return BLOCKED
@@ -90,9 +91,9 @@ def step_approve(env: Env, catalog_id: str, by: str) -> int:
             log(f"Lần ghi còn dở: chạy lại đúng lệnh cũ: {again}")
         return BLOCKED
     if not done.changed:
-        say(f"{catalog_id}: đã duyệt trước đó, không ghi gì")
+        say(f"{catalog_id}: đã duyệt trước đó{mark}, không ghi gì")
         return DONE
-    say(f"{catalog_id}: đã duyệt {done.doc_id}")
+    say(f"{catalog_id}: đã duyệt {done.doc_id}{mark}")
     for title, values in (("Đã ghi", done.written), ("Đổi status trong danh mục", done.status_changed),
                           ("CẦN LÀM TAY, chưa kết luận được status", done.unconcluded),
                           ("CẦN LÀM TAY, quan hệ cùng nguồn do văn bản khác ghi, giữ nguyên", done.kept_foreign),
