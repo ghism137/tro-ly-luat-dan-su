@@ -1,7 +1,7 @@
 # CLI contract: `python -m intake` và ingestion v2
 
 Chạy trong `be/`. Đường gốc dữ liệu: `be/data_paths.py` `data_root()` (mặc định `Data/` cạnh repo, biến `DATA_ROOT`; thư mục con qua `catalog_dir()`, `inbox_dir()`, `work_dir()`, `docs_dir()`; không có thì mã thoát 2). Mọi lệnh B1, B2, B4 chạy offline,
-xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn bản dừng hoặc còn mục `block`, `2` lỗi dùng lệnh.
+xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn bản dừng, còn mục `block` hoặc `approve` bị từ chối (chủ dự án duyệt 2026-12-27), `2` lỗi dùng lệnh.
 
 | Lệnh | Việc | Ghi |
 |---|---|---|
@@ -17,16 +17,14 @@ xác định, chạy lại an toàn (FR-018). Mã thoát: `0` xong, `1` có văn
 B3 không có lệnh: agent chạy skill `intake-b3 <id>` (spec 002 FR-015).
 
 Lỗi `approve` (không ghi gì): `--by` trùng `assignee`, `review.json` thiếu quyết định
-cho mục `block`, `report_sha256` không khớp `report.json` hiện tại, kiểm lại vẫn còn mục `block`.
+cho mục `block`, mục `structure_error` thiếu `note` hoặc không phải `accept`, `report_sha256` không khớp `report.json` hiện tại, kiểm lại vẫn còn mục `block`, một lần duyệt khác đang ghi dở.
+
+`approve` hiện chỉ dùng cho văn bản quy phạm (`catalog.csv`). Án lệ, bản án, giải đáp chưa duyệt được: B1, B2 của các loại này thuộc T046–T055 (chủ dự án duyệt 2026-12-27).
 
 ## Ingestion v2
 
 | Lệnh | Việc |
 |---|---|
 | `python -m ingestion.v2_chunker [--out ingestion_v2_output.json]` | Đọc `manifest.jsonl`, `relations.jsonl`, `contract_requirements.json`; sinh chunk đạt `chunk.schema.json`; ghi IngestReport |
-| `python -m ingestion.indexer ingestion_v2_output.json --collection legal_chunks_v2` | Embed + upsert (dùng lại `indexer.py`; tham số `--collection` đã có, thêm payload v2) |
 
-## Truy xuất
-
-`Retriever.search(..., as_of: date | None)`: khi `AS_OF_FILTER=1` và `as_of` có giá trị, thêm bộ lọc hiệu lực
-(research R13) và trả thêm nhóm `sap_hieu_luc` đến `UPCOMING_UNTIL`; mỗi kết quả có `hieu_luc`, `valid_from`. `as_of = None` khi bật công tắc nghĩa là hôm nay. CLI `python -m retrieval.retriever --as-of YYYY-MM-DD`.
+Lập chỉ mục và truy xuất: `specs/012-retrieval-v2/contracts/cli.md`.

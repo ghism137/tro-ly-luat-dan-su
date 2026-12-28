@@ -1,0 +1,75 @@
+"""B4: flag the other documents whose `status` approving this one would change (spec 002 FR-026, FR-027).
+
+The entries are `status_conflict`, `warn`, key `status|{doc_id}`; they need no decision.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+from intake.b4_check import Inputs
+from intake.b4_items import WARN, item
+from intake.status_affected import (Outcome, judge, listed_rows, own_file_names, reached, read_catalogs,
+                                    saved_pages)
+from intake.status_rules import EXPIRED, status_as_of
+
+KEY_PREFIX = "status|"
+
+
+def _entry(doc_id: str, row: Mapping | None, listed: list, found: Outcome) -> dict:
+    record = row or listed[0][1]
+    number = record.get("official_number") or doc_id
+    ids = ", ".join(c["id"] for _, c in listed)
+    where = f"{number} ({'mã ' + ids if ids else 'chưa có trong danh mục'})"
+    url = record.get("source_url") or (listed[0][1].get("source_url") if listed else None) or None
+    key = KEY_PREFIX + doc_id
+    # Both places are named, so a change to either after B4 makes the report differ and B5 asks for B4 again.
+    now = [f"kho đang ghi {row['status']}"] if row else []
+    now += [f"danh mục đang ghi {c['status'] or '(trống)'}" for _, c in listed]
+    state = "; ".join(now)
+    if found.result is None:
+        return item("status_conflict", key, f"Văn bản {where}: {found.reason}. status của văn bản này giữ nguyên, "
+                    f"cần người xem ({state})", severity=WARN, kind="document", catalog_value=found.current,
+                    source_url=url)
+    result = found.result
+    old = found.catalog[0][1]["status"] if found.catalog else found.current
+    end = f", valid_to = {result.valid_to}" if result.status == EXPIRED and result.valid_to else ""
+    proof = result.basis[0]
+    return item("status_conflict", key, f"Duyệt văn bản này sẽ đổi status của {where}: {old or '(trống)'} → "
+                f"{result.status}{end} ({state})", severity=WARN, kind="document", value=result.status, catalog_value=old,
+                method=proof.method, evidence=proof.quote, evidence_file=proof.evidence_file, source_url=url)
+
+
+def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Iterable[Mapping], store: Path,
+                   catalog_folder: Path, *, undo: Mapping | None = None) -> list[dict]:
+    """`relations`: those of this document that passed; `store`: `van_ban/`; `manifest`: its rows.
+
+    `undo` (B5 only): the catalog cells an unfinished approval changed.
+    """
+    doc_id = inputs.intake["doc_id"]
+    rows = {row["doc_id"]: row for row in manifest}
+    own = own_file_names((inputs.intake, rows.get(doc_id)))
+    stored = inputs.approved_relations
+    mine = [r for r in stored if r["provenance"]["evidence_file"] in own]
+    after = {r["relation_id"]: r for r in relations}
+    # A row another document owns stays as it is stored, also when this one states the same relation.
+    after.update({r["relation_id"]: r for r in stored if r["provenance"]["evidence_file"] not in own})
+    affected = reached(rows, [*mine, *relations]) - {doc_id}
+    if not affected:
+        return []
+    catalogs = read_catalogs(catalog_folder, undo or {})
+    mark = status_as_of(inputs.today, inputs.status_override)
+    out = []
+    for target in sorted(affected):
+        row, listed = rows.get(target), listed_rows(catalogs, target)
+        if row is None and not listed:
+            continue
+        found = judge(target, row, listed, after.values(), lambda: saved_pages(store.parent, row) if row else {},
+                      mark)
+        # No basis at all and nothing to write is not worth an entry; evidence that disagrees is.
+        if found.undecided and not found.conflict:
+            continue
+        if found.reason or found.row_differs or found.catalog:
+            out.append(_entry(target, row, listed, found))
+    return out

@@ -34,12 +34,14 @@ Chuẩn gốc: `specs/001-data-contract/contracts/` (schema), `specs/001-data-co
 |---|---|---|
 | Dòng `{id}` trong `Data/danh_muc/catalog.csv` | Người | `official_number`, `doc_id`, `domain`, `groups`, `role`, `notes` |
 | `xu_ly/{id}/intake.json` | B1 | Tên file văn bản đã đặt (`file_name`), đường dẫn, các bản lưu trang nguồn (nếu có) |
-| `xu_ly/{id}/text.md` | B2 | Toàn văn bản chữ của file văn bản. **Câu trích từ văn bản chép từ đây** |
-| `xu_ly/{id}/structure.json` | B2 | Cây Điều/Khoản/Điểm (để ghi vị trí), chú thích VBHN, các trường B2 đã trích |
+| `xu_ly/{id}/text.md` | B2 | Toàn văn bản chữ. **Không chứa chữ của chú thích**, chỉ có dấu `[^n]` |
+| `xu_ly/{id}/text__plNN.md`, `structure__plNN.json` | B2 | Phụ lục ở file riêng (nếu có). Không trích gì từ đây: B5 chép meta của phụ lục từ văn bản mẹ |
+| `xu_ly/{id}/structure.json` | B2 | `nodes`: cây Điều/Khoản/Điểm (`locator`, `children`). `footnotes[]`: `marker`, `text` (chữ chú thích), `anchor` (đơn vị nhỏ nhất chứa dấu). `fields`: trường B2 đã trích |
 | `{so_hieu_chuan}__…__nguon[-n].html` | Người tải, chỉ trường hợp đặc biệt | Trang chi tiết trên nguồn: tình trạng hiệu lực, ngày hiệu lực, lược đồ quan hệ |
 
-Thiếu `intake.json` hoặc `text.md`: **dừng văn bản đó**, ghi một dòng vào báo cáo cuối (mục 7) "chưa qua B1/B2". Không
-tự trích chữ từ docx. Không có bản lưu trang nguồn là bình thường: làm tiếp, chỉ dùng văn bản; không mở link trên mạng.
+Thiếu `intake.json`, `text.md`, `structure.json`, hoặc một trong hai file JSON có `stopped` khác `null`: **dừng văn bản
+đó**, ghi một dòng vào báo cáo cuối (mục 7) "chưa qua B1/B2" kèm `stopped.code`. Không tự trích chữ từ docx. Không có
+bản lưu trang nguồn là bình thường: làm tiếp, chỉ dùng văn bản; không mở link trên mạng.
 
 Đọc theo thứ tự: phần đầu văn bản (quốc hiệu → tên văn bản → căn cứ), điều cuối về hiệu lực thi hành và điều khoản
 chuyển tiếp, chú thích (VBHN), rồi trang nguồn nếu có.
@@ -50,8 +52,10 @@ chuyển tiếp, chú thích (VBHN), rồi trang nguồn nếu có.
 
 1. `evidence` là **một đoạn liền, chép nguyên văn**: giữ dấu, chữ hoa/thường, số, dấu câu. Không viết lại, không tóm tắt,
    không dùng "…" để nối hai đoạn, không thêm ngoặc. Dài 5–500 ký tự; đủ để thấy giá trị, không cần cả câu dài.
-2. `evidence_file` là **tên file** (không đường dẫn): tên file văn bản trong `intake.json` nếu trích từ `text.md`, hoặc tên
-   bản lưu `__nguon[-n].html` nếu trích từ trang nguồn. Với HTML, chép phần chữ hiển thị, không chép thẻ HTML.
+2. `evidence_file` là **tên file** (không đường dẫn): `file_name` trong `intake.json` nếu trích từ `text.md` **hoặc từ chú
+   thích** (không ghi `text.md`, `structure.json`; văn bản ở nhiều file vẫn ghi `file_name`), hoặc tên trong `source_snapshot` nếu trích từ trang nguồn. Với HTML,
+   chép phần chữ hiển thị, không chép thẻ HTML. Một câu trích nằm trọn trong `text.md` **hoặc** trọn trong một
+   `footnotes[].text`; không ghép hai nơi.
 3. Giá trị phải **đọc ra được từ chính câu trích**: ngày trong câu trích = giá trị ngày; số hiệu xuất hiện trong câu.
    Ngày không viết thành số ("kể từ ngày ký", "sau 45 ngày kể từ ngày công bố"): không tự tính, đưa trường đó vào
    `not_found` kèm câu đó trong `reason`.
@@ -65,17 +69,30 @@ Chỉ đề xuất các trường sau; các trường còn lại do code (B1/B2)
 | Trường | Lấy từ | Ghi chú |
 |---|---|---|
 | `doc_type` | Tên loại văn bản ở phần đầu ("LUẬT", "NGHỊ ĐỊNH", "THÔNG TƯ"…) | Enum trong `document-meta.schema.json`. VBHN → `vbhn`; Bộ luật → `bo_luat` |
-| `official_title` | Tên đầy đủ ở phần đầu | Chép đúng, gộp các dòng xuống hàng thành một dòng |
-| `short_name` | Tên gọi ngắn thường dùng | Ví dụ "Bộ luật Lao động 2019". Không cần câu trích nếu ghép từ `doc_type` + năm; ghi `evidence` là tên đầy đủ |
-| `valid_from` | Điều về hiệu lực thi hành; hoặc "Ngày có hiệu lực" trên trang nguồn đã lưu | Văn bản không ghi rõ ngày: đưa vào `not_found`, người duyệt điền theo link. Nhiều mốc (một số điều có hiệu lực khác): lấy mốc của câu chung "Luật này có hiệu lực…", các mốc khác ghi vào `notes` kèm câu trích |
-| `valid_to` | Trang nguồn đã lưu ("Ngày hết hiệu lực") hoặc văn bản thay thế nói rõ | Không có thì ghi `null`, **không** cần provenance |
-| `status` | **Chỉ** trang nguồn đã lưu ("Tình trạng hiệu lực") | Không có bản lưu: **không ghi** trường này, B4 tự kết luận từ quan hệ đã trích, không được thì lấy từ danh mục (spec 002 FR-026). Vì vậy phải trích **đủ** mọi câu bãi bỏ, thay thế, sửa đổi trong điều khoản thi hành. `con_hieu_luc` / `het_hieu_luc_mot_phan` / `het_hieu_luc_toan_bo` / `chua_co_hieu_luc`. Không suy từ nội dung văn bản |
-| `is_consolidated`, `consolidates`, `consolidated_through` | VBHN: phần đầu ("hợp nhất từ…") và chú thích | `consolidates` = `doc_id` văn bản gốc; `consolidated_through` = các văn bản sửa đổi đã hợp nhất |
+| `official_title` | Tên đầy đủ ở phần đầu | Chép đúng, gộp các dòng thành một dòng, tối thiểu 10 ký tự. Tên chỉ một, hai chữ ("LAO ĐỘNG") thì ghi cả dòng loại văn bản ("BỘ LUẬT LAO ĐỘNG") và trích cả hai dòng |
+| `short_name` | Tên gọi ngắn thường dùng | Ví dụ "Bộ luật Lao động 2019", tối thiểu 3 ký tự. `evidence` là tên đầy đủ |
+| `valid_from` | Điều về hiệu lực thi hành; VBHN: phần mở đầu; hoặc "Ngày có hiệu lực" trên trang nguồn đã lưu | Câu trích có đúng một ngày hiệu lực, đứng sau "hiệu lực …", "thi hành từ" hoặc "áp dụng từ". Văn bản không ghi rõ ngày: đưa vào `not_found`. Nhiều mốc: lấy mốc của câu chung "Luật này có hiệu lực…", các mốc khác ghi vào `effective_exceptions`. VBHN: xem dưới bảng |
+| `effective_exceptions` | Điều về hiệu lực thi hành: câu ghi một số Điều/Khoản/điểm có hiệu lực từ ngày khác | `value` là mảng `{"locators", "valid_from", "provenance"}`, mỗi mục tự mang câu trích (một ngày hiệu lực), không ghi `provenance` chung. Mọi `locators` phải có trong `structure.json`. Không có thì bỏ trường. Ngày không viết thành số: đưa vào `not_found` |
+| `signers` | **Chỉ khi** `structure.json` không có: khối chữ ký cuối văn bản | Mảng họ tên, không kèm chức vụ. Không đọc được thì bỏ trường, không đoán |
+| `valid_to` | Trang nguồn đã lưu ("Ngày hết hiệu lực") hoặc văn bản thay thế nói rõ | Là **ngày cuối còn hiệu lực**: câu "hết hiệu lực kể từ ngày X" thì ghi ngày trước X. Không có thì ghi `null`, **không** cần provenance |
+| `status` | **Chỉ** trang nguồn đã lưu ("Tình trạng hiệu lực") | Không có bản lưu: **không ghi** trường này, B4 tự kết luận từ quan hệ đã trích, không được thì lấy từ danh mục (spec 002 FR-026). Vì vậy phải trích **đủ** mọi câu bãi bỏ, thay thế, sửa đổi trong điều khoản thi hành. `con_hieu_luc` / `het_hieu_luc_mot_phan` / `het_hieu_luc_toan_bo` / `chua_co_hieu_luc`. Không suy từ nội dung văn bản. `evidence` chứa cụm tình trạng trên trang, `evidence_file` là bản lưu |
+| `is_consolidated`, `consolidates`, `consolidated_through` | VBHN: câu mở đầu "… được sửa đổi, bổ sung bởi: 1. …" | `is_consolidated` = `true` khi `doc_type` là `vbhn`. `consolidates` = `doc_id` văn bản gốc; `consolidated_through` = mảng `doc_id` mọi văn bản sửa đổi trong danh sách. Số hiệu của từng `doc_id` phải nằm trong câu trích của trường đó |
 | `parent_doc_id` | Phụ lục/biểu mẫu: văn bản ban hành kèm | Văn bản thường: `null` |
 | `source_doc_id` | Mã văn bản trên trang nguồn (ví dụ `ItemID` trong URL) | Không thấy thì bỏ qua |
 | `yeu_to_quyet_dinh` | **Chỉ án lệ** (`AL-…`): mục Khái quát và Nội dung án lệ trong `text.md` | `value` là mảng `{"yeu_to", "evidence"}`: mỗi phần tử một tình tiết Tòa coi là quyết định, `evidence` chép nguyên văn từ hai mục đó. Không ghi `provenance` |
 
 Không ghi `amends`, `amended_by`, `replaces`, `replaced_by`, `guides`: code sinh từ quan hệ (FR-017).
+
+**VBHN** (`doc_type = vbhn`):
+
+- `valid_from` là ngày hiệu lực của **văn bản gốc**, ghi ở phần mở đầu; không phải ngày ký VBHN, không phải ngày của văn
+  bản sửa đổi. Câu trích dừng trước "được sửa đổi, bổ sung bởi" để chỉ có một ngày hiệu lực.
+- **Bắt buộc có `consolidates`** khi văn bản ghi số hiệu gốc: thiếu nó thì B4 loại mọi quan hệ lấy từ chú thích.
+- `consolidated_through`: trích đoạn liền ngắn nhất chứa đủ các số hiệu. Dài quá 500 ký tự thì không ghi trường, nêu các
+  số hiệu trong `not_found`.
+
+**Một lỗi schema làm B4 bỏ cả file** `proposed.meta.json` (câu trích ngoài 5–500 ký tự, thiếu `agent`, khóa lạ…). `id` và
+`doc_id` chép từ `intake.json`. Giá trị chuỗi không có khoảng trắng, xuống dòng ở đầu, cuối.
 
 Nếu thấy giá trị B2 đã trích (`official_number`, `issued_date`, `issuer` trong `structure.json`) sai so với văn bản, không
 sửa, ghi vào `conflicts`.
@@ -115,7 +132,10 @@ dạng; giá trị và tên file thật lấy từ văn bản đang làm.
 ## 5. `proposed.relations.jsonl`
 
 Mỗi dòng một quan hệ, đúng `relation.schema.json` **trừ `relation_id`** (B4 tính). Hướng quan hệ: `source` là văn bản
-**gây ra** thay đổi, `target` là văn bản bị tác động.
+**gây ra** thay đổi, `target` là văn bản bị tác động. Mỗi dòng phải ghi đủ `type`, `source_doc_id`, `source_locator`,
+`target_doc_id`, `target_locator`, `effective_from`, `provenance` (giá trị có thể `null`); ngoài ra chỉ được thêm `partial`.
+Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `target` là `consolidates` của nó); quan hệ giữa hai văn bản khác
+bị loại.
 
 | Thấy gì | `type` | source → target |
 |---|---|---|
@@ -129,21 +149,65 @@ Mỗi dòng một quan hệ, đúng `relation.schema.json` **trừ `relation_id`
 
 - **Vị trí** (`source_locator`, `target_locator`): `d{Điều}[k{Khoản}][p{điểm}]`, Điều kèm chữ viết thường (`d10a`), điểm
   bỏ dấu (`đ` → `dd`); `mo-dau` = phần mở đầu; `plNN` = phụ lục; `null` = cả văn bản. Tra `structure.json` để chắc số.
+  `target_locator` trong văn bản đang làm (VBHN: cả khi đích là văn bản gốc) phải có trong `nodes`; mỗi đơn vị một dòng,
+  không ghi khoảng (`d5k1-k3`). Biết vị trí thì không để `null` (`null` = tác động cả văn bản).
 - **`doc_id` văn bản kia**: lấy cột `doc_id` trong `catalog.csv` theo số hiệu. Không có trong danh mục thì tự dựng từ số
   hiệu: bỏ dấu, `Đ` → `D`, `/` → `_`, chữ hoa (`12/2022/NĐ-CP` → `12_2022_ND-CP`, `01/VBHN-VPQH` → `01_VBHN-VPQH`); phải
   khớp mẫu `doc_id` trong `common.schema.json`. B4 sẽ gắn cờ văn bản ngoài danh mục, bạn không cần làm.
 - **`effective_from`** bắt buộc với `amends`, `supplements`, `repeals`, `replaces`: ngày thay đổi có hiệu lực, đọc từ câu
-  trích (thường là điều hiệu lực của văn bản source, hoặc ngày ghi trong chú thích VBHN). Không tìm được ngày viết rõ
+  trích (thường là điều hiệu lực của văn bản source, hoặc ngày ghi trong chú thích VBHN). Không có ngày theo luật dưới đây
   thì **không ghi quan hệ đó**, đưa vào `not_found` của `proposed.meta.json` (`"field": "relation"`, `reason` nêu câu trích).
   `guides`, `consolidates`: có thì ghi, không có thì `null`.
-- **Câu trích của quan hệ** phải chứa số hiệu văn bản kia (với chú thích VBHN: số hiệu luật sửa đổi). Câu trích có ngày
-  thì ngày đó phải là `effective_from`; không có thì `effective_from` phải bằng `valid_from` của văn bản source (đã có
-  câu trích riêng trong `proposed.meta.json` hoặc meta đã duyệt). Ngoài hai trường hợp đó: không ghi quan hệ.
+- **Câu trích của quan hệ** phải chứa số hiệu văn bản kia (với chú thích VBHN: số hiệu luật sửa đổi). Riêng khoản của
+  văn bản sửa đổi không nêu số hiệu nào: trích chính khoản đó và ghi đúng `source_locator`; B4 lấy số hiệu từ tên Điều
+  hoặc câu dẫn gần nhất chứa khoản (spec 002 FR-016). Tên Điều, câu dẫn cũng không nêu số hiệu văn bản kia thì ghi `not_found`.
+- **Ngày trong câu trích** phải đứng sau "hiệu lực …", "thi hành từ", "áp dụng từ" (ngày ký, ngày ban hành không tính), và
+  bằng `effective_from`. Câu trích không có ngày thì `effective_from` = `valid_from` của văn bản source: source là văn
+  bản đang làm thì lấy trong `proposed.meta.json` (vị trí source nằm trong `effective_exceptions` thì lấy ngày ở đó);
+  source là văn bản khác thì lấy trong `van_ban/manifest.jsonl`; chưa có ở đó mà câu trích là chú thích của VBHN thì lấy
+  ngày ở phần mở đầu của chính VBHN (mục Chú thích của VBHN). Ngoài các trường hợp đó: không ghi quan hệ. Câu kiểu
+  "Kể từ ngày X, bãi bỏ …" B4 không gán được ngày: chọn câu hiệu lực khác, không có thì ghi `not_found`.
 - Không ghi cùng một quan hệ (cùng `type`, source, target) hai lần.
+- **`"partial": true`** khi chỉ một phần chữ ở vị trí đích bị đổi: thay, bỏ, bổ sung cụm từ; hoặc chỉ sửa tên Điều, câu
+  dẫn. B4 tự nhận ra ca cụm từ, **không** nhận ra ca tên Điều, câu dẫn: bạn phải ghi. Đổi trọn đơn vị thì không ghi
+  `partial`.
 
 ```json
 {"type": "replaces", "source_doc_id": "145_2020_ND-CP", "source_locator": "d109k1", "target_doc_id": "05_2015_ND-CP", "target_locator": null, "effective_from": "2021-02-01", "provenance": {"method": "agent", "evidence": "Nghị định số 05/2015/NĐ-CP ngày 12 tháng 01 năm 2015", "evidence_file": "145_2020_ND-CP__dieu_kien_lao_dong.docx", "agent": "gemini"}}
 ```
+
+### Chú thích của VBHN
+
+Đọc **từng** mục `footnotes`. Mục nào ghi một sửa đổi ("được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ",
+"được bỏ") đều phải có quan hệ, thiếu thì B4 chặn duyệt (`amendment_without_relation`).
+
+- **Không ghi quan hệ** cho chú thích chỉ chép căn cứ hoặc điều khoản thi hành ("Luật … có căn cứ ban hành như sau: …",
+  "Điều … của Luật … quy định như sau: …"), dù trong phần ngoặc kép có chữ "được sửa đổi".
+- `type`: sửa đổi, hoặc đổi cụm từ → `amends`; thêm mới hẳn một đơn vị → `supplements`; bãi bỏ cả đơn vị → `repeals`.
+- `source_doc_id`, `source_locator`: văn bản sửa đổi và vị trí chú thích nêu ("khoản 1 Điều 2" → `d2k1`).
+  `target_doc_id` = `consolidates`.
+- `target_locator` = `anchor` (đơn vị nhỏ nhất chứa dấu), hoặc đơn vị cha khi chú thích nói về cả đơn vị cha ("Điều này").
+  Dấu `[^n]` xuất hiện nhiều chỗ thì mỗi chỗ cần một quan hệ phủ nó.
+- `anchor` là `null` vì dấu ở tên Chương, Mục: chỉ sửa tên thì ghi một dòng vào Điều đầu tiên dưới tên đó, kèm
+  `"partial": true`; sửa cả Chương, Mục thì mỗi Điều một dòng.
+- **Một chú thích ghi hai lần sửa → hai dòng**, mỗi dòng một văn bản sửa đổi và ngày của chính nó. Câu trích là đúng nửa
+  câu của lần sửa đó, chép nguyên văn. Được trích cả chú thích khi không quá 500 ký tự và hai lần sửa cùng loại (cùng
+  đổi cụm từ, hoặc cùng đổi trọn đơn vị).
+- Chú thích **không ghi ngày hiệu lực** và văn bản sửa đổi chưa có trong `manifest.jsonl`: lấy ngày ở phần mở đầu của
+  VBHN, dòng nêu số hiệu văn bản sửa đổi đó và "có hiệu lực kể từ ngày …"; câu trích vẫn là chú thích. Dòng đó không có,
+  hoặc ghi nhiều ngày hiệu lực: không ghi quan hệ, đưa vào `not_found` kèm số hiệu văn bản sửa đổi và số chú thích. Không
+  đoán; B4 chặn là đúng.
+
+Ví dụ một chú thích ghi hai lần sửa (số hiệu giả; `[^7]` có `anchor` là `d5k2`):
+
+> Khoản này được sửa đổi, bổ sung theo quy định tại khoản 1 Điều 2 của Luật số 30/2095/QH21, có hiệu lực kể từ ngày 01 tháng 01 năm 2096; được sửa đổi, bổ sung theo quy định tại khoản 3 Điều 4 của Luật số 31/2096/QH21, có hiệu lực kể từ ngày 01 tháng 7 năm 2097.
+
+```jsonl
+{"type": "amends", "source_doc_id": "30_2095_QH21", "source_locator": "d2k1", "target_doc_id": "12_2090_QH20", "target_locator": "d5k2", "effective_from": "2096-01-01", "provenance": {"method": "agent", "evidence": "Khoản này được sửa đổi, bổ sung theo quy định tại khoản 1 Điều 2 của Luật số 30/2095/QH21, có hiệu lực kể từ ngày 01 tháng 01 năm 2096", "evidence_file": "01_VBHN-VPQH__van_ban_thu.docx", "agent": "gemini"}}
+{"type": "amends", "source_doc_id": "31_2096_QH21", "source_locator": "d4k3", "target_doc_id": "12_2090_QH20", "target_locator": "d5k2", "effective_from": "2097-07-01", "provenance": {"method": "agent", "evidence": "được sửa đổi, bổ sung theo quy định tại khoản 3 Điều 4 của Luật số 31/2096/QH21, có hiệu lực kể từ ngày 01 tháng 7 năm 2097.", "evidence_file": "01_VBHN-VPQH__van_ban_thu.docx", "agent": "gemini"}}
+```
+
+### Ví dụ quan hệ thường
 
 Ở ví dụ, câu trích không có ngày nên `effective_from` lấy `valid_from` của văn bản source. Số Điều/Khoản và câu chữ
 trong mọi ví dụ của skill này là minh họa, không chép vào kết quả.
@@ -152,11 +216,13 @@ Văn bản không có quan hệ nào: vẫn tạo file rỗng, để B4 biết B
 
 ## 6. Tự kiểm trước khi ghi
 
-- [ ] Mỗi `evidence` tìm thấy **nguyên văn** trong file đã nêu (tìm lại bằng công cụ tìm chữ, không dựa trí nhớ).
+- [ ] Mỗi `evidence` tìm thấy **nguyên văn** trong `text.md`, một `footnotes[].text` hoặc bản lưu trang nguồn (tìm lại
+      bằng công cụ, không dựa trí nhớ).
+- [ ] VBHN: mỗi lần sửa ghi trong chú thích có một dòng quan hệ, hoặc một mục `not_found`.
 - [ ] Mỗi giá trị đọc ra được từ câu trích của nó; ngày dạng `YYYY-MM-DD`.
 - [ ] `status` chỉ ghi khi có trang nguồn đã lưu; `het_hieu_luc_mot_phan` thì có ít nhất một quan hệ `repeals`/`replaces`/`amends` nhắm vào vị
       trí cụ thể (FR-018), không có thì ghi `conflicts`.
-- [ ] Không ghi trường ngoài bảng mục 4; không có tên người, email.
+- [ ] Không ghi trường ngoài bảng mục 4; không có email; không có tên người, trừ `signers`.
 - [ ] JSON hợp lệ; `proposed.relations.jsonl` mỗi dòng một đối tượng JSON.
 
 ## 7. Báo cáo cuối lượt
