@@ -3,6 +3,26 @@
 Gói đang dùng: **Claude Pro** (Claude Code) và **Antigravity Pro**. Hạn mức của Claude Pro hẹp, nên Opus chỉ dùng để
 điều phối và quyết định; phần viết code khối lượng lớn giao cho agent con rẻ hơn hoặc cho Antigravity.
 
+## 0. Duyệt kế hoạch dùng model (R-duyệt-model, bắt buộc)
+
+Chủ dự án chốt 2026-12-28. **Trước mỗi lần gọi model khác làm việc, luôn thông báo kế hoạch dùng model và chờ chủ dự án duyệt.**
+Luật này vẫn áp dụng khi phiên đã được trao quyền gọi và phân phối model: quyền đó không thay cho lần duyệt.
+
+Áp dụng cho mọi phiên và mọi cách gọi, kể cả khi chỉ gọi một agent: agent con Claude Code, `dispatch.py`/`agy`, nhiều agent chạy
+song song (multitask, swarm), lượt chạy hẹn giờ. Lời gọi LLM bên trong sản phẩm và eval theo `AGENTS.md` mục 7.
+
+Kế hoạch phải có đủ:
+
+| Việc | Model (tên đầy đủ) | Effort | Số lượng agent | Chạy cùng lúc | Model dự phòng |
+|---|---|---|---|---|---|
+| Kiểm thử T068 | `gemini-4-carbon-high` | high | 1 | 1 | `gemini-4-hydrogen-high` |
+
+- Chưa có câu trả lời duyệt thì không gọi. Im lặng, hoặc lời duyệt cho kế hoạch khác, không tính là duyệt.
+- Một lần duyệt chỉ dùng cho đúng kế hoạch đó. Đổi model, tăng effort, thêm agent, thêm việc, chạy lại sau khi hỏng hoặc hết hạn mức:
+  thông báo lại và chờ duyệt. Chuyển sang model dự phòng đã ghi trong kế hoạch thì không cần hỏi lại.
+- Agent con không tự gọi thêm agent hay model khác.
+- Xong việc, báo model, effort, số lượng đã dùng thật và chỗ khác với kế hoạch.
+
 ## 1. Điều phối viên (phiên chính Claude Code)
 
 | Model | Effort | Khi nào |
