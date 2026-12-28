@@ -18,7 +18,7 @@ Hướng dẫn chạy để chứng minh tính năng, không phải code. Lệnh
 | `tests/test_intake_text.py` | docx → `text.md`: thứ tự đoạn, bảng Markdown, chú thích Word và chú thích dạng chữ |
 | `tests/test_intake_structure.py` | locator, số Điều không tăng bị chặn tới khi có `accepted_issues` khớp đúng lỗi, ảnh trong Điều bị chặn, Điều `10a`, điểm `đ` → `dd` |
 | `tests/test_intake_b4.py` | Câu trích không có trong file, giá trị không khớp, lệch danh mục, lệch trang nguồn (khi có), `status_unconfirmed`, `status_conflict`, quan hệ thiếu ngày, `relation_id` xác định |
-| `tests/test_intake_b5.py` | Người duyệt = người tải bị từ chối, `review.json` cũ bị từ chối, `structure_error` thiếu `note` bị từ chối, ghi manifest/relations/catalog đúng, chạy lại không nhân đôi |
+| `tests/test_intake_b5.py` | Người duyệt = người tải bị từ chối khi không có `--tu-duyet`, `review.json` cũ bị từ chối, `structure_error` thiếu `note` bị từ chối, ghi manifest/relations/catalog đúng, chạy lại không nhân đôi |
 | `tests/test_ingestion_v2.py` | Chunk đạt schema, gộp tiêu đề, tách Điểm, bảng chỉ bị cắt giữa hai hàng, hiệu lực cấp chunk theo quan hệ, khử trùng |
 
 File docx mẫu cho test được sinh trong code test (zip WordprocessingML nhỏ), không commit văn bản luật thật.
@@ -39,7 +39,7 @@ trong `.Agent/skills/intake-b3/SKILL.md` đạt `proposed-meta.schema.json` và 
 3. Trong Antigravity: `intake-b3 all`. Mong đợi: mỗi văn bản có `proposed.meta.json` và `proposed.relations.jsonl`.
 4. Cài sẵn lỗi để kiểm B4: sửa một chữ trong một câu trích của `proposed.meta.json`; sửa `official_number` của một dòng
    danh mục. `python -m intake b4 --all`. Mong đợi: `evidence_not_found` và `catalog_mismatch` ở đúng văn bản.
-5. Người duyệt (khác người tải): `python -m intake review <id>`, mở `source_url` xác nhận tình trạng hiệu lực, điền `review.json`, `python -m intake approve <id> --by m3`.
+5. Người duyệt (khác người tải; cùng người thì thêm `--tu-duyet`): `python -m intake review <id>`, mở `source_url` xác nhận tình trạng hiệu lực, điền `review.json`, `python -m intake approve <id> --by m3`.
    Mong đợi: `.meta.json` đạt `document-meta.schema.json`, `manifest.jsonl` có một dòng, `catalog.csv` đổi `da_duyet`.
 6. Chạy lại bước 2 và 5: không file, dòng nào bị nhân đôi; `git diff` các file đã commit không đổi.
 
