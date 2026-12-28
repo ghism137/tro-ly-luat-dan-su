@@ -18,8 +18,8 @@ referencing==0.37.0
 httpx==0.28.1
 typing_extensions==4.16.0
 # LangGraph and its direct deps, each >= 2 weeks old when pinned (D22)
-langgraph==1.2.14
-langchain-core==1.6.6
-langgraph-checkpoint==4.2.0
-langgraph-prebuilt==1.1.0
-langgraph-sdk==0.4.6
+langgraph==1.3.6
+langchain-core==1.9.6
+langgraph-checkpoint==4.4.2
+langgraph-prebuilt==1.2.0
+langgraph-sdk==0.4.17
