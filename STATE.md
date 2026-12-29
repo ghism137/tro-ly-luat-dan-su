@@ -45,13 +45,14 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/fix-sua-doi-ngung-trich`, chưa push · **Handoff:** [2026-12-28-05](docs/handoffs/2026-12-28-05-amend-suspend-long-quote.md)
+**Cập nhật:** 2026-12-29 · **Nhánh:** `ide/fix-sua-doi-ngung-trich` · **Handoff:** [2026-12-29-01](docs/handoffs/2026-12-29-01-check-unplaced-suspend-quote.md)
 
-- **Đang dở:** 35 task của spec 002 viết xong, chờ review (T070 đến T072 chưa có kiểm thử độc lập); T058, T059 và đo SC-007 chờ có cả kho. B3 chưa chạy bằng model thật.
-- **Tiếp theo:** kiểm thử T070 đến T072 rồi push, mở PR (chờ chủ dự án duyệt); đọc kết quả phiên review output, rồi T024 (lô 5 văn bản thật): báo kế hoạch dùng model và chờ duyệt.
+- **Đang dở:** 35 task của spec 002 viết xong, chờ review; T058, T059 và đo SC-007 chờ có cả kho. B3 chưa chạy bằng model thật.
+- **Tiếp theo:** đọc lượt Gemini thứ hai cho T070 đến T072; viết code ba điểm từ review spec khi phiên `kien-truc` ghi xong spec; rồi T024 (lô 5 văn bản thật): báo kế hoạch dùng model và chờ duyệt.
 - **Chờ người khác:** phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục); thiếu thì B1 dừng.
 
 Nhật ký:
+- 29/12: Gemini kiểm T070 đến T072, 24 ca, tìm 1 lỗi, đã sửa; 1191 test qua; push và mở PR. Chủ dự án đồng ý sửa ba điểm từ review spec 001, 002.
 - 28/12: xong T070 đến T072 theo điểm 1 và 5 của #117: sửa đổi không rõ vị trí, ngưng hiệu lực, câu trích dài; 1167 test qua. PR #116 đã vào `main`.
 - 28/12: chủ dự án giữ bốn cách xử lý ca biên của T068, T069; B3 của T024 dùng Gemini Hydrogen high; mở #117 cho chín chỗ spec còn hở.
 - 28/12: xong T068 (thay file của văn bản đã duyệt), T069 (tự duyệt có đánh dấu); Gemini tìm 8 lỗi, đã sửa; 1127 test qua.
@@ -108,8 +109,9 @@ Nhật ký:
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
-| `parser` | T070–T072 | Duyệt 1 lượt Gemini Hydrogen high kiểm thử, rồi push `ide/fix-sua-doi-ngung-trich` và mở PR? |
-| `parser` | #117 | Chốt bảy điểm còn lại (2, 3, 4, 6, 7, 8, 9) |
+| `parser` | T070–T072 | Merge PR của `ide/fix-sua-doi-ngung-trich` (chỉ chủ dự án merge) |
+| `parser` | Spec 012 FR-004 | Văn bản đã hết hiệu lực: giữ trong kho vector và lọc theo ngày, hay bỏ hẳn? |
+| `parser` | #117 | Chốt năm điểm còn lại (4, 6, 7, 8, 9) |
 | `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | — | Xem và merge PR của `ide/fix-spec-parser-ld` (chỉ chủ dự án merge) |
 | `kien-truc` | Spec 001, 002, 011, 012 | Đọc và đổi dòng `Status` nếu duyệt; 001, 002 có sửa thêm sau lần nói duyệt 25/12. Có thêm luật "spec chưa Approved thì agent không viết code" không? |
@@ -124,9 +126,9 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-28 17:58, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-29 11:10, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 41 issue mở · P0 mở 9 · chờ quyết 17 · quá hạn 0 · 3 PR mở · 8 worktree trên máy này
+**Sức khỏe:** CI main xanh · 41 issue mở · P0 mở 9 · chờ quyết 17 · quá hạn 0 · 3 PR mở · 10 worktree trên máy này
 
 ### Mục đang mở
 
@@ -137,9 +139,11 @@ Nhật ký:
 | `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −215 | — | — | — |
 | `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +0 / −27 | — | — | — |
 | `ide/chore-handoff-1228b` | chore-handoff-1228b | — | 0/0 | +0 / −23 | — | — | — |
+| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −0 | — | — | — |
+| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −0 | — | — | — |
 | `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai | — | 0/0 | +0 / −1 | — | — | — |
 | `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −30 | — | — | — |
-| `ide/fix-sua-doi-ngung-trich` | fix-sua-doi-ngung-trich | — | 5/59 | +7 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-sua-doi-ngung-trich/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-sua-doi-ngung-trich` | fix-sua-doi-ngung-trich | opus (T072) | 5/59 | +11 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-sua-doi-ngung-trich/specs/002-ingestion-v2/tasks.md) |
 
 ### Agent đang giữ việc
 
@@ -185,7 +189,7 @@ Nhật ký:
 
 ### Cảnh báo
 
-- `ide/chore-handoff-1224` lệch main 231 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-1224` lệch main 231 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
 - `ide/chore-handoff-1225` lệch main 215 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
 <!-- status:end -->
 
