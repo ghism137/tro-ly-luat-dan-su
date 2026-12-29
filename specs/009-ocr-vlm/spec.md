@@ -145,7 +145,9 @@ Chủ dự án có bảng số đo của từng công cụ và từng cặp côn
 
 ## Assumptions
 
-- Mức ưu tiên P1 trong file 3; làm ở bước 4, sau tra soát và rà soát.
+- Lịch chia hai phần (chủ dự án duyệt 2026-12-29, `docs/plan.md` mục 7):
+  - Văn bản luật (User Story 4, 5; FR-008 đến FR-014): bước 1, cùng ingestion. Phụ thuộc spec 002, không phụ thuộc spec 005. Chưa có VM GPU thì vẫn thử được bằng OCR truyền thống và OpenAI vision.
+  - Tài liệu người dùng (User Story 1 đến 3): bước 4, sau tra soát và rà soát, vì cần che PII (spec 005) và model tự host.
 - Cơ chế che PII có thể tách thành hệ thống riêng dùng chung cho mọi luồng; spec này chỉ gọi, không thiết kế.
 - Tập ảnh hợp đồng để đánh giá (SC-001) do nhóm tự chụp từ hợp đồng tự soạn. Bộ trang thử văn bản luật (FR-011) là tập khác.
 - Bộ trang thử, đáp án và kết quả chạy để ở `Data/xu_ly/thu_nghiem/`, ngoài repo. Repo chỉ có code chấm điểm, test bằng dữ liệu tự tạo và bảng số đo.
