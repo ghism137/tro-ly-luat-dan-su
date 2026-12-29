@@ -119,7 +119,6 @@ class NumberAndReportTests(Case):
         self.b4(ITEM)
         self.assertIn(("evidence_not_found", "block"), self.entries(KEY))
 
-    @unittest.expectedFailure  # R7: số hiệu chỉ khác Đ/D (11/2099/ND-CP) chưa được _quoted_doc_ids nhận ra
     def test_d_without_stroke_matches_listed_doc_id(self):
         meta = {"doc_id": "10_2099_VBHN-BXX", "official_number": VBHN, "consolidates": DOC,
                 KEY: [NEW_DOC, "11_2099_ND-CP"]}

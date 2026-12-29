@@ -105,8 +105,8 @@ class UnplacedFlowTests(b5.DataCase):
         built = build(Options.from_env(), self.root / "van_ban")
         by_cid = {c["chunk_id"]: c for c in built.chunks if c["doc_id"] == DOC}
         self.assertEqual(by_cid[f"{DOC}#d1"]["valid_to"], "2099-05-14")
-        self.assertEqual(by_cid[f"{DOC}#d1"]["amended_by_ref"], [report["relations"][0]["relation_id"]
-                         if report["relations"][0]["target_locator"] == "d1" else report["relations"][1]["relation_id"]])
+        [placed_id] = [r["relation_id"] for r in report["relations"] if r["target_locator"] == "d1"]
+        self.assertEqual(by_cid[f"{DOC}#d1"]["amended_by_ref"], [placed_id])
         self.assertIsNone(by_cid[f"{DOC}#d2"]["valid_to"])
         self.assertNotIn("amended_by_ref", by_cid[f"{DOC}#d2"])
         ingest = build_report(built, catalog=[], as_of=b5.TODAY, chunks_sha256="0" * 64, options=Options.from_env())
