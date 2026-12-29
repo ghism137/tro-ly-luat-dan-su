@@ -147,6 +147,10 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
     - kho chưa có, quan hệ `repeals`, `replaces`, `amends` nhắm trọn Khoản, Điều hoặc văn bản, không có `partial`: `valid_to = effective_from − 1 ngày`;
     - kho chưa có, quan hệ `supplements`, quan hệ có `partial = true`, hoặc quan hệ chỉ nhắm vào một điểm: không đặt `valid_to`, vì phần còn lại của Khoản vẫn áp dụng.
       Truy xuất trả kèm chunk của quy định sửa đổi (spec 012 FR-004). Khi nhập VBHN đã gộp thì tính lại theo dòng đầu.
+  - **Khoản chỉ sửa luật khác** (FR-037) (chủ dự án duyệt 2026-12-29): lấy các quan hệ đã duyệt có source là văn bản này (với VBHN: là `consolidates`) và `source_locator` nằm trong Khoản.
+    Mỗi văn bản đích phải có quan hệ đã duyệt `repeals` hoặc `replaces` nhắm vào cả văn bản; ngày cuối của nó là `effective_from − 1 ngày`. `valid_to` của Khoản là
+    ngày cuối **muộn nhất** trong các văn bản đích, tính cả khi ngày đó còn ở tương lai. "Chỉ sửa luật khác" do code xét: ngoài phần trích “…”, Khoản và mọi điểm của nó chỉ có câu sửa đổi, bổ sung,
+    thay thế hoặc bãi bỏ; không chắc thì không kết luận. `valid_to` sẵn có mà sớm hơn thì giữ.
   - Vị trí được bổ sung mới (ví dụ Khoản 2a) không có trong văn bản đích: không đổi chunk nào của văn bản đích.
   - Nhiều quan hệ cùng Khoản: lấy ngày muộn nhất cho `valid_from`, sớm nhất cho `valid_to`; `valid_from > valid_to`
     thì chặn văn bản và báo.
@@ -323,3 +327,19 @@ Chuyển sang spec 012 research R13.
 ## R22. Lọc lĩnh vực mềm
 
 Chuyển sang spec 012 research R22.
+
+## R24. Quan hệ bị bỏ sót, khử trùng và khoản sửa luật đã bị thay
+
+- **Quyết định** (chủ dự án duyệt 2026-12-29): FR-007, FR-016 ý 7, FR-037, SC-011.
+- **Căn cứ**, đo ngày 2026-12-29 trên 10 văn bản lao động đã qua B1–B5 (B3 và người duyệt giả lập, code `de07be2`):
+  - 9 trên 10 văn bản có câu làm văn bản khác hết hiệu lực kèm số hiệu; không câu nào có quan hệ, B4 vẫn cho duyệt cả 9. 5 trong 9 là VBHN, nên luật phải xét cả VBHN.
+  - Một câu bãi bỏ nằm ở Điều "Sửa đổi, bổ sung một số luật có liên quan", Điều này không mang nhãn `hieu_luc`. Vì vậy phải xét mọi Điều.
+  - Một câu viết "Luật số 58/2014/QH13 đã được sửa đổi, bổ sung … theo … Bộ luật số 45/2019/QH14 … hết hiệu lực". Đòi quan hệ cho mọi số hiệu trong câu thì
+    người duyệt có thể ghi nhầm Bộ luật Lao động là hết hiệu lực. Vì vậy loại số hiệu chỉ nêu lịch sử sửa đổi.
+  - Một câu chỉ bãi bỏ một số Điều của luật khác. Quan hệ không ghi vị trí sẽ làm cả luật đó hết hiệu lực.
+  - Khử trùng bỏ 421 chunk, cả 421 đều giữa văn bản gốc và VBHN của nó. Giới hạn trong cùng họ nên không làm đổi kết quả trên bộ mẫu.
+  - Khoản 1 Điều 219 Bộ luật Lao động (sửa Luật Bảo hiểm xã hội 2014) ra các chunk không có `valid_to`, dù luật bị sửa đã hết hiệu lực từ 2025-07-01. Khi thử tìm kiếm, đoạn này
+    chen lên trên đáp án đúng ở một câu hỏi.
+- **Đã xét**: chỉ cảnh báo khi thiếu quan hệ (dễ bị bỏ qua vì báo cáo đã có nhiều cảnh báo); để LLM tự kiểm lại (cùng nguồn lỗi với B3); khử trùng theo chữ giữa mọi văn bản
+  (mất căn cứ của văn bản bị bỏ chunk); bỏ hẳn Khoản sửa luật khác khỏi kho (mất câu trả lời cho thời điểm trước ngày hết hiệu lực).
+- **Giới hạn**: bộ mẫu nhỏ, chưa có ca hai văn bản không cùng họ trùng chữ. Mẫu câu chốt lại sau lô T024.

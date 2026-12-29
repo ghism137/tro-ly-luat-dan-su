@@ -106,6 +106,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `status_unconfirmed` | `status` lấy từ danh mục, bộ đọc không kết luận được, giá trị khác `chua_xac_dinh`; hết khi `review.json` có quyết định, B5 ghi `method = human`, `source_url`, `checked_at` và `status_checked_at` = ngày duyệt | block |
 | `partial_repeal_without_relation` | `het_hieu_luc_mot_phan` không có quan hệ nhắm vào vị trí cụ thể (spec 001 FR-018) | warn |
 | `amendment_without_relation` | VBHN có chú thích ghi một vị trí hoặc cụm từ "được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ", "được bỏ" mà chưa có quan hệ nhắm vào vị trí đó (`target_doc_id` là `consolidates` của VBHN; vị trí là đơn vị nhỏ nhất chứa dấu `[^n]`, hoặc đơn vị cha của nó; dấu ở tên Chương, Mục: Điều đầu tiên dưới tên đó, hoặc mọi Điều khi chú thích nói về cả Chương, Mục). Chú thích chỉ chép lại căn cứ hoặc điều khoản thi hành thì không tính (FR-016) | block |
+| `repeal_without_relation` | Văn bản có câu làm văn bản khác, hoặc một phần của nó, hết hiệu lực, kèm số hiệu, mà chưa có quan hệ `repeals`, `replaces` tương ứng (FR-016 ý 7). `kind = document`; `key` là `locator\|doc_id` của văn bản bị bãi bỏ; `detail` nêu câu và số hiệu; mỗi số hiệu một mục. Hết khi `review.json` thêm quan hệ (`add_relations`), hoặc `drop` kèm `note` không rỗng; `accept`, `override` không dùng được. Câu chỉ nêu tên, không có số hiệu: `checklist` | block; `checklist`: warn (chủ dự án duyệt 2026-12-29) |
 | `unknown_target` | Quan hệ nhắm vào `doc_id` không có trong danh mục | warn |
 | `amendment_without_position` | `amends`, `supplements` có `target_locator = null`, không có `partial` (FR-016); `kind = relation`. Hết khi người duyệt `override` điền vị trí, `drop`, hoặc `accept` (biết có sửa, chưa rõ chỗ). Có `partial` (thay cụm từ trong toàn văn bản): `checklist` | block; `checklist`: warn (chủ dự án duyệt 2026-12-28) |
 | `suspension` | B3 ghi câu ngưng hiệu lực vào `conflicts` với `field = suspends` (`key` là `suspends`), hoặc trang nguồn đã lưu ghi "Ngưng hiệu lực", "Ngưng hiệu lực một phần" (`key` là `status`). Không `accept`, `override` được. `drop` kèm `note` không rỗng chỉ dùng cho mục của B3, khi câu đó không nói về ngưng hiệu lực. Văn bản có cụm "ngưng hiệu lực", "ngưng thi hành" hoặc "ngưng áp dụng" mà B3 không ghi: `checklist` | block; `checklist`: warn (chủ dự án duyệt 2026-12-28) |
@@ -201,7 +202,8 @@ Luật tách (FR-006, chủ dự án chốt 2026-12-25; số đo ở research R2
 - Văn bản dựng cho embedding và cho LLM = `{short_name} ({official_number})` + dòng `Chương …`, `Mục …` nếu có +
   `Điều N. {article_title}` + nội dung (FR-005; User Story 2). Phần này dựng lúc index (spec 012 T030, T031), không lưu vào `content`. `content` đã mở đầu bằng dòng
   `Điều N. {article_title}` (chunk cả Điều, chunk đầu của Điều dài) thì không ghép dòng đó lần nữa.
-- Trùng `content_hash` giữa hai chunk khác `doc_id`: chỉ bỏ một chunk khi thời gian hiệu lực của nó nằm trọn trong thời gian hiệu lực của chunk kia; khác thời gian thì giữ cả hai (§12). Chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Hai chunk cùng `doc_id` (kể cả ở file phụ lục riêng) trùng nhau thì giữ cả hai. Ghi số chunk bị bỏ và số chunk lặp trong cùng văn bản vào IngestReport (FR-007).
+- Trùng `content_hash` giữa hai chunk khác `doc_id`: chỉ xét khi hai văn bản cùng họ (FR-007), và chỉ bỏ một chunk khi thời gian hiệu lực của nó nằm trọn trong thời gian hiệu lực của chunk kia; khác thời gian thì giữ cả hai (§12). Chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Hai chunk cùng `doc_id` (kể cả ở file phụ lục riêng) trùng nhau thì giữ cả hai. Ghi số chunk bị bỏ, số chunk lặp trong cùng văn bản và số nhóm trùng chữ giữa hai văn bản không cùng họ vào IngestReport (FR-007).
+- Khoản chỉ sửa luật khác mà có `valid_to` theo FR-037 cũng là ranh giới bắt buộc: không nằm chung chunk với Khoản khác ngày (research R12) (chủ dự án duyệt 2026-12-29).
 
 ## 7. Payload Qdrant
 
@@ -224,9 +226,9 @@ Thẻ `contract_types` trên chunk chỉ dùng để tìm; `loai` và `muc_do` �
 ## 9. IngestReport
 
 `be/ingestion_v2_report.json` sau mỗi lần ingest: số văn bản đọc/bị chặn (kèm lý do), số chunk theo cấp
-(Điều/Khoản/Điểm/phụ lục), số chunk gộp tiêu đề, số trùng bị bỏ, số chunk lặp trong cùng văn bản, số chunk có bảng, số chunk thiếu `article_title`, cảnh báo
+(Điều/Khoản/Điểm/phụ lục), số chunk gộp tiêu đề, số trùng bị bỏ, số chunk lặp trong cùng văn bản, số nhóm trùng chữ giữa hai văn bản không cùng họ, số chunk có bảng, số chunk thiếu `article_title`, cảnh báo
 `chunk_below_min`, `chunk_above_max`, `table_header_unknown`, `image_not_read`, `appendix_preface`, `appendix_blocked`, `accepted_issue_unused` (mục của
-`accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested`, `current_text_missing`, `amendment_position_unknown` (quan hệ sửa đổi đã duyệt mà chưa rõ vị trí: văn bản đích, `relation_id`, ngày; FR-016) và `possible_replacement` (chỗ kho thiếu căn cứ, FR-035), danh
+`accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested`, `current_text_missing`, `amendment_position_unknown` (quan hệ sửa đổi đã duyệt mà chưa rõ vị trí: văn bản đích, `relation_id`, ngày; FR-016) và `possible_replacement` (chỗ kho thiếu căn cứ, FR-035), `amending_clause_expired`, `amending_clause_unresolved` (FR-037), `status_outdated` (FR-026), danh
 sách dòng danh mục `Sửa đổi` không ghi văn bản bị sửa, sha256 của file chunk. Dùng để đo SC-001, SC-002.
 
 ## 10. Án lệ và bản án (User Story 5, FR-019, FR-020, FR-022, FR-024)
@@ -293,7 +295,8 @@ không dùng được ghi trong `intake.json` (`received[].role = ignored`, kèm
 | Văn bản sửa đổi và VBHN đã gộp nó | `consolidated_through` của VBHN có văn bản sửa đổi | Không phải trùng: giữ cả hai. Chọn khi truy xuất: spec 012 data-model §12 |
 | Nhiều VBHN của cùng văn bản gốc | Cùng `consolidates` | Giữ tất cả, vì chữ đang áp dụng của Khoản bị sửa có thể chỉ còn ở VBHN trước (R12). Chọn khi truy xuất: spec 012 data-model §12 |
 | Cùng đoạn chữ trong một văn bản | Cùng `content_hash`, cùng `doc_id` | Giữ tất cả: mỗi chỗ là một phần của Điều hoặc mẫu biểu chứa nó (chủ dự án duyệt 2026-12-27) |
-| Cùng đoạn chữ ở hai văn bản | Cùng `content_hash`, khác `doc_id` | Thời gian hiệu lực của chunk này nằm trọn trong của chunk kia: bỏ chunk nằm trong (bằng nhau thì bỏ chunk của văn bản có `issued_date` cũ hơn); chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Khác thời gian: giữ cả hai, vì bỏ bản cũ thì câu hỏi về thời điểm trước đó mất căn cứ; bộ lọc `as_of` chọn đúng bản |
+| Cùng đoạn chữ ở hai văn bản cùng họ | Cùng `content_hash`, khác `doc_id`; một bên là `consolidates` của bên kia, hoặc hai VBHN có cùng `consolidates` | Thời gian hiệu lực của chunk này nằm trọn trong của chunk kia: bỏ chunk nằm trong (bằng nhau thì bỏ chunk của văn bản có `issued_date` cũ hơn); chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Khác thời gian: giữ cả hai, vì bỏ bản cũ thì câu hỏi về thời điểm trước đó mất căn cứ; bộ lọc `as_of` chọn đúng bản |
+| Cùng đoạn chữ ở hai văn bản không cùng họ | Cùng `content_hash`, khác `doc_id`, không thuộc dòng trên | Giữ cả hai: mỗi đoạn là căn cứ của một văn bản khác; chỉ đếm trong IngestReport (chủ dự án duyệt 2026-12-29) |
 
 **Nhận lại văn bản đã duyệt** (chủ dự án duyệt 2026-12-28). Người tải thêm file vào `nhap/`, rồi chạy `b1 <id>` hoặc `run <id>`:
 - "Cùng file" là trùng `sha256` của mọi file B1 chọn (file chính hoặc các phần, và phụ lục riêng) với `manifest.jsonl`. Cùng file và `xu_ly/{id}/` đang giữ

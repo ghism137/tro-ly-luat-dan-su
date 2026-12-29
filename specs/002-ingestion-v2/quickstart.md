@@ -38,8 +38,8 @@ trong `.Agent/skills/intake-b3/SKILL.md` đạt `proposed-meta.schema.json` và 
    VBHN có chú thích trong `structure.json` và không còn trong nội dung đơn vị.
 3. Trong Antigravity: `intake-b3 all`. Mong đợi: mỗi văn bản có `proposed.meta.json` và `proposed.relations.jsonl`.
 4. Cài sẵn lỗi để kiểm B4: sửa một chữ trong một câu trích của `proposed.meta.json`; sửa `official_number` của một dòng
-   danh mục. `python -m intake b4 --all`. Mong đợi: `evidence_not_found` và `catalog_mismatch` ở đúng văn bản.
-5. Người duyệt (khác người tải; cùng người thì thêm `--tu-duyet`): `python -m intake review <id>`, mở `source_url` xác nhận tình trạng hiệu lực, điền `review.json`, `python -m intake approve <id> --by m3`.
+   danh mục; xóa một dòng `repeals` hoặc `replaces` trong `proposed.relations.jsonl`. `python -m intake b4 --all`. Mong đợi: `evidence_not_found`, `catalog_mismatch` và `repeal_without_relation` ở đúng văn bản.
+5. Người duyệt (khác người tải; cùng người thì thêm `--tu-duyet`, và văn bản P0 phải có trang nguồn `{id}.html` trong `nhap/` từ bước 1): `python -m intake review <id>`, mở `source_url` xác nhận tình trạng hiệu lực, điền `review.json`, `python -m intake approve <id> --by m3`.
    Mong đợi: `.meta.json` đạt `document-meta.schema.json`, `manifest.jsonl` có một dòng, `catalog.csv` đổi `da_duyet`.
 6. Chạy lại bước 2 và 5: không file, dòng nào bị nhân đôi; `git diff` các file đã commit không đổi.
 
