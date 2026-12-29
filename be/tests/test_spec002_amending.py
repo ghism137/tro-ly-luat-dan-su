@@ -55,17 +55,14 @@ class BaseCase(BuildCase):
 class FalsePositiveWordingTests(BaseCase):
     """Critical: clauses that contain any separate rule must NEVER receive valid_to."""
 
-    @unittest.expectedFailure  # v2_amending._judge: sau dấu phẩy không có từ khóa _OTHER vẫn trả "act"
     def test_comma_with_separate_rule_without_keyword(self):
         clause = f"1. Bãi bỏ Điều 5 của Nghị định số {_NA}, mức phụ cấp mới bằng 15% lương tối thiểu."
         self.assert_not_expired(self.run_doc(_LEAD, clause, *_TAIL, relations=[link(), end()]))
 
-    @unittest.expectedFailure  # v2_amending._judge: sau chữ "và" không có từ khóa _OTHER vẫn trả "act"
     def test_va_with_separate_rule_without_keyword(self):
         clause = f"1. Sửa đổi Điều 5 của Nghị định số {_NA} và thời hạn nộp hồ sơ là 15 ngày."
         self.assert_not_expired(self.run_doc(_LEAD, clause, *_TAIL, relations=[link(), end()]))
 
-    @unittest.expectedFailure  # v2_amending._TITLE: nuốt quy định riêng có từ khóa _OTHER sau dấu phẩy
     def test_title_does_not_swallow_separate_rule_after_comma(self):
         clause = (f"1. Bãi bỏ Điều 5 của Nghị định số {_NA} quy định về tiền lương, "
                   "giao Chính phủ quy định chi tiết.")
@@ -77,7 +74,6 @@ class FalsePositiveWordingTests(BaseCase):
                  "b) Thời hạn báo cáo định kỳ là 10 ngày.")
         self.assert_not_expired(self.run_doc(_LEAD, *plain, *_TAIL, relations=[link(), end()]))
 
-    @unittest.expectedFailure  # v2_amending._ITEM: phần ".*" sau tên văn bản nuốt "giữ nguyên mức đóng cũ"
     def test_last_point_starting_with_article_and_rule(self):
         kept_item = (f"1. Bãi bỏ các quy định sau đây của Nghị định số {_NA}:",
                      "a) Điều 5;",
@@ -88,7 +84,6 @@ class FalsePositiveWordingTests(BaseCase):
         plain = (f"1. Bãi bỏ Điều 5 của Nghị định số {_NA}.", "Mức hỗ trợ hằng tháng là 500.000 đồng.")
         self.assert_not_expired(self.run_doc(_LEAD, *plain, *_TAIL, relations=[link(), end()]))
 
-    @unittest.expectedFailure  # v2_amending._ITEM: "Nghị định số ..." khớp đầu dòng nên coi đoạn là "item"
     def test_unnumbered_paragraph_starting_with_law_number_and_rule(self):
         kept = (f"1. Bãi bỏ Điều 5 của Nghị định số {_NA}.", f"Nghị định số {_NA} giữ nguyên mức đóng cũ.")
         self.assert_not_expired(self.run_doc(_LEAD, *kept, *_TAIL, relations=[link(), end()]))
@@ -106,13 +101,11 @@ class FalsePositiveWordingTests(BaseCase):
         res_in = self.build(self.add(_DOC, fx.make_docx(body_in)), relations=[link(), end()])
         self.assertEqual(self.ends(res_in), {"d1k1": "2099-06-30", "d1k2": None, "d2": None})
 
-    @unittest.expectedFailure  # b4_repeal._mask/quote_spans: ngoặc lệch ghép cặp ngoài cùng, nuốt câu quy định
     def test_mismatched_nested_quotes_swallowing_separate_rule(self):
         nested = (f"1. Sửa đổi Điều 5 của Nghị định số {_NA} như sau: "
                   "“Điều 5. Nội dung “mẫu.” Người thử phải nộp hồ sơ.”")
         self.assert_not_expired(self.run_doc(_LEAD, nested, *_TAIL, relations=[link(), end()]))
 
-    @unittest.expectedFailure  # b4_repeal._mask/quote_spans: ngoặc mở ở Khoản 1 ghép ngoặc đóng dư ở Khoản 2
     def test_unclosed_quote_paired_with_stray_quote_in_next_clause(self):
         cross_k1 = f"1. Sửa đổi Điều 5 của Nghị định số {_NA} như sau: “Điều 5. Nội dung mẫu."
         cross_rule = "Người thử phải nộp hồ sơ."
@@ -185,17 +178,15 @@ class TruePositiveAndReportTests(BaseCase):
         self.assertEqual(res_pts.amending_unresolved, [])
         self.assertEqual(self.ends(res_pts), {"d1": "2099-06-30", "d2": None})
 
-    @unittest.expectedFailure  # v2_amending._ITEM: mục cuối kết thúc bằng dấu "." không lặp tên luật bị coi là "other"
     def test_list_item_ending_with_period_without_repeating_law_name(self):
         lines = (_LEAD, f"1. Bãi bỏ một số điều của Nghị định số {_NA}:", "a) Điều 5;", "b) Điều 6.", *_TAIL)
         res = self.run_doc(*lines, relations=[link(), end()])
-        self.assertEqual(self.ends(res), {"d1k1": "2099-06-30", "d2": None})
+        self.assertEqual(self.ends(res), {"d1": "2099-06-30", "d2": None})  # one clause: the chunk is the article
 
-    @unittest.expectedFailure  # v2_amending._IMPERATIVE: không khớp "quy định của" nên bỏ sót Khoản/Điều sửa
     def test_mot_so_quy_dinh_cua_is_recognized(self):
         lines = (_LEAD, f"1. Bãi bỏ một số quy định của Nghị định số {_NA}:", "a) Điều 5;", "b) Điều 6.", *_TAIL)
         res = self.run_doc(*lines, relations=[link(), end()])
-        self.assertEqual(self.ends(res), {"d1k1": "2099-06-30", "d2": None})
+        self.assertEqual(self.ends(res), {"d1": "2099-06-30", "d2": None})  # one clause: the chunk is the article
 
     def test_multiple_points_in_one_clause_amending_same_ended_law(self):
         clause = (f"1. Sửa đổi, bổ sung một số điều của Nghị định số {_NA}:",
