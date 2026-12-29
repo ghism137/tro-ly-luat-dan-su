@@ -18,6 +18,7 @@ from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, 
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
 from intake.b4_relations import check_relations, line_key
+from intake.b4_repeal import CODE as REPEAL
 from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS
 from intake.b4_values import Files
 from intake.b5_fields import apply_field, blank_fields, check_override
@@ -51,6 +52,8 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
     code, action = entry["code"], decision["action"]
     if code == SUSPENSION:  # nothing stores it yet: only a B3 entry that is not about a suspension can go
         return action == "drop" and entry["key"] == SUSPENDS and _noted(decision)
+    if code == REPEAL:  # "this sentence does not end that text"; a relation is added by `add_relations`
+        return action == "drop" and _noted(decision)
     if code == "structure_error":
         return action == "accept" and _noted(decision)
     if entry["kind"] == "relation" or code in ("catalog_mismatch", "missing_required", "amendment_without_relation"):
@@ -148,8 +151,9 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     by_key: dict[str, list[dict]] = {}
     for entry in items:
         by_key.setdefault(entry["key"], []).append(entry)
-    open_ = [e for e in items
-             if e["severity"] == BLOCK and not _settled(e, review.decisions[e["key"]], meta)]
+    open_ = [e for e in items if e["severity"] == BLOCK
+             and not (e["code"] == REPEAL and e["key"] not in review.decisions)  # the second check decides
+             and not _settled(e, review.decisions[e["key"]], meta)]
     _refuse(open_)
     notes = tuple(f["text"] for f in inputs.structure["footnotes"])
     files = Files(inputs.intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row), notes)
@@ -162,7 +166,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
                                "review này; nếu sai thì drop quan hệ, hoặc duyệt lại chính văn bản đó")
         if decision["action"] == "accept" or key == "status" or any(e["kind"] == "relation" for e in entries):
             continue
-        if codes == {SUSPENSION}:  # a noted `drop` (`_settled`): there is no field to change
+        if codes in ({SUSPENSION}, {REPEAL}):  # a noted `drop` (`_settled`): there is no field to change
             continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
@@ -196,8 +200,10 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     # "Changed, place unknown" is the one relation entry `accept` settles; the second check finds it again.
     unplaced = {e["key"] for e in items if e["code"] == _UNPLACED
                 and review.decisions.get(e["key"], {}).get("action") == "accept"}
+    dropped = {e["key"] for e in items if e["code"] == REPEAL and e["key"] in review.decisions}  # noted `drop`
     still_open += [e for e in checked if e["severity"] == BLOCK
-                   and not (e["code"] == _UNPLACED and e["key"] in unplaced)]
+                   and not (e["code"] == _UNPLACED and e["key"] in unplaced)
+                   and not (e["code"] == REPEAL and e["key"] in dropped)]
     _refuse(still_open)
 
     errors = {structure_key(e): e for e in inputs.structure["errors"]}

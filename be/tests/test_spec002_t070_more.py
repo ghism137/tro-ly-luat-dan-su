@@ -142,12 +142,18 @@ class SeparateAppendixTests(AppendixCase):
         self.put(f"{e.A}_pl01.docx", appendix_docx())
         self.prepare(e.A)
         self.assertEqual(self.decide(e.A)[0], 0)
+        # The decree amends instead of repealing: a repealing sentence would ask for a `repeals` line (FR-016 item 7).
+        amends = f"Sửa đổi Nghị định số {e.NUMBERS[e.A]} kể từ ngày Nghị định này có hiệu lực."
+        data = e.pdf_bytes([*e.head(e.NUMBERS[e.PDF], "12 tháng 4 năm 2021"), "Điều 1. Phạm vi",
+                            "Nội dung bản PDF thử.", "Điều 2. Hiệu lực thi hành", e.PDF_EFFECT, amends, *e.SIGNATURE])
+        self.put(f"{e.PDF}.pdf", data)
+        self.check(data, "chu")
         self.cli("run", e.PDF)
         e.propose(self.root, e.PDF)
         name = self.work(e.PDF, "intake.json")["file_name"]
         rel = {"type": "amends", "source_doc_id": "903_2021_ND-CP", "source_locator": "d2",
                "target_doc_id": target_doc_id, "target_locator": None, "effective_from": "2021-06-01",
-               "provenance": {"method": "agent", "evidence": e.REPEAL, "evidence_file": name, "agent": "sonnet"}}
+               "provenance": {"method": "agent", "evidence": amends, "evidence_file": name, "agent": "sonnet"}}
         (self.root / "xu_ly" / e.PDF / "proposed.relations.jsonl").write_text(
             json.dumps(rel, ensure_ascii=False) + "\n", encoding="utf-8")
         self.cli("b4", e.PDF)
