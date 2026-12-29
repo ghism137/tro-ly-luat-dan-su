@@ -2,8 +2,13 @@
 
     find_gaps(result, catalog, as_of) -> {"amender_not_ingested": [...], "current_text_missing": [...],
                                           "possible_replacement": [...], "amending_rows_without_target": [...],
-                                          "amendment_position_unknown": [...]}
+                                          "amendment_position_unknown": [...],
+                                          "amending_clause_expired": [...], "amending_clause_unresolved": [...]}
 
+    amending_clause_expired      {"doc_id", "locator", "valid_to", "targets": [doc_id], "relation_ids"}
+    amending_clause_unresolved   {"doc_id", "locator", "reason"}
+
+The last two are the clauses that only change other laws (FR-037), found by `v2_amending` while the chunks were dated.
 `result` is a `v2_build.BuildResult`; `catalog` the rows of `catalog.csv`, or `None` when it cannot be read (then only
 `relations.jsonl` is looked at). Rows marked `bo_qua` do not count (FR-028). `as_of` is the day of the run.
 """
@@ -32,7 +37,9 @@ def find_gaps(result, catalog: list[dict] | None, as_of: date) -> dict[str, list
     missing, replaced, unnamed = _amenders(result, metas, catalog, rows)
     return {"amender_not_ingested": missing, "current_text_missing": _current_text(result, metas, as_of),
             "possible_replacement": replaced, "amending_rows_without_target": unnamed,
-            "amendment_position_unknown": _unplaced(result)}
+            "amendment_position_unknown": _unplaced(result),
+            "amending_clause_expired": result.amending_expired,
+            "amending_clause_unresolved": result.amending_unresolved}
 
 
 def _unplaced(result) -> list[dict]:
