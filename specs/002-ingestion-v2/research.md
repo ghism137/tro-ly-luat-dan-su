@@ -66,6 +66,21 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
 - **Bảng trong PDF** (chủ dự án chốt 2026-12-25): chữ trích ra mất cột, mất ô trống, có khi mất quan hệ với hàng tiêu đề, nên một con số có thể bị đọc
   sang cột khác. Không dựng lại bảng bằng suy đoán. Văn bản có bảng mang cảnh báo `pdf_table_raw`; B4 đưa vào hàng đợi duyệt để người duyệt so với bản PDF.
 - **Đã xét**: PyMuPDF (giấy phép AGPL, không hợp với repo public dùng làm CV); `pdfminer.six` (chậm hơn, API rườm rà).
+- **Đã xét MarkItDown** (Microsoft, bản 0.1.10; chủ dự án đồng ý ghi 2026-12-29): không dùng thay `pypdf`. Đo trên 5 PDF lao động mẫu, chữ của hai bên đưa qua cùng bộ tách cấu trúc:
+
+  | | Code hiện có | MarkItDown |
+  |---|---|---|
+  | LD-24b (VBHN): Khoản và điểm nhận được | 535, 0 lỗi cấu trúc | 511, 13 lỗi |
+  | LD-15b (VBHN): Khoản và điểm nhận được | 231, 0 lỗi | 230, 1 lỗi |
+  | LD-31, LD-43, LD-111: Điều, Khoản, điểm | Đủ | Bằng code hiện có |
+  | Số chú thích, chữ của chú thích | Tách riêng, để lại dấu `[^n]` | Dính vào số Khoản ("8.7" là Khoản 8, chú thích 7); chữ chú thích lẫn vào giữa Điều |
+  | Số trang | Bỏ, ghi vào `removed_lines` | Lẫn vào thân |
+  | Tiêu đề Markdown | Không có | Không có |
+
+  Lý do không dùng: VBHN mất Khoản và lẫn chữ của văn bản khác vào Điều; vẫn phải tự viết phần bỏ số trang, tách chú thích, nối dòng; không có bước kiểm đủ chữ như trên.
+  Giới hạn: chỉ thử cấu hình mặc định, không thử plugin hay dịch vụ đọc tài liệu trên cloud.
+- **Bảng, hướng thử tiếp** (chưa quyết, #96): MarkItDown dựng đúng bảng đơn giản của LD-31 ở phần đã xem, nhưng làm vỡ ô nhiều dòng ở LD-43. Thư viện nó dùng cho bảng là `pdfplumber` (giấy phép MIT); gọi thẳng
+  thư viện này thì đọc được cột của bảng có kẻ, nhưng cũng nhận nhầm đoạn chữ thường thành bảng. Nếu dùng thì chỉ để dựng bảng Markdown **đề xuất** cho người duyệt so với PDF; luật "không dựng lại bảng bằng suy đoán" ở trên vẫn giữ.
 
 ## R6. Trang nguồn đã lưu: chữ hiển thị bằng `html.parser`
 
