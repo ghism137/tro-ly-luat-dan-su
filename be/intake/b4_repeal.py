@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from intake.b4_items import WARN, item
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
-from intake.b4_repeal_text import (EXCEPT, listed_units, names_without_number, own_units, read, triggers)
+from intake.b4_repeal_text import (EXCEPT, lead_units, listed_units, names_without_number, own_units, read, triggers)
 from intake.catalog import row_doc_id
 from intake.ids import doc_id_from_number
 from intake.locators import contains
@@ -29,7 +29,12 @@ _LEVELS = ((0, re.compile(r"Điều\s+\d")), (1, re.compile(r"\d+[a-zđ]?\.")), 
 _LABEL = re.compile(r"(?:Điều\s+\d+\s?[a-zđ]?\s*[.:]|\d+[a-zđ]?\.|[a-zđ]{1,2}\)|\d+\)|[-+–•|])\s*")
 _NOTHING = re.compile(r"[§\s.;,:/”\"-]*")
 _AMENDING = re.compile(r"sửa\s+đổi|bổ\s+sung|bãi\s+bỏ|thay\s+thế", re.I)
-_IN_FORCE = re.compile(r"(?<!hết )có\s+hiệu\s+lực")
+_IN_FORCE = re.compile(r"(?<!hết )có\s+hiệu\s+lực(?:\s+thi\s+hành)?\s*(?:(?:kể\s+)?từ(?!\w)|sau(?!\w)|[.,]|$)")
+_ENDED = re.compile(r"hết\s+hiệu\s+lực", re.I)
+_TITLE = _LEVELS[0][1]
+# A line that ends so goes on in the next one, also when that opens with a capital.
+_UNFINISHED = re.compile(r"(?:,|(?<!\w)(?i:của|và|hoặc|tại|theo|bởi|bằng|số|các|toàn\s+bộ|bãi\s+bỏ|thay\s+thế"
+                         r"|sửa\s+đổi|bổ\s+sung))$")
 _SHOWN = 300
 
 
@@ -52,6 +57,7 @@ class _Lead:
     amending: bool
     docs: dict  # doc_id -> number
     partial: bool
+    units: set  # places it names for each text listed below
     deferred: list = field(default_factory=list)  # claims of "some articles of X" that no item has placed
     used: bool = False
 
@@ -74,7 +80,11 @@ def _lines(masked: str, start: int, end: int) -> list[list]:
         if body and not _NOTHING.fullmatch(body):
             first = at + raw.index(body)
             open_ = out and not re.search(r"[.;:!?][§\s”\"]*$", masked[out[-1][0]:out[-1][1]])
-            if open_ and body[0].islower() and not _LEVELS[2][1].match(body):
+            goes_on = body[0].islower() and not _LEVELS[2][1].match(body)
+            if open_ and not goes_on and not any(pattern.match(body) for _, pattern in _LEVELS):
+                line = masked[out[-1][0]:out[-1][1]]
+                goes_on = bool(_UNFINISHED.search(line)) and not _TITLE.match(line)
+            if open_ and goes_on:
                 out[-1][1] = first + len(body)
             else:
                 out.append([first, first + len(body)])
@@ -125,7 +135,8 @@ class _Reader:
                 self.claims[made:] = [c for c in mine if c.parts != {"?"}]
                 lead = _Lead(level, bool(triggers(text)), bool(EXCEPT.search(text)), bool(_AMENDING.search(text)),
                              {doc: number for doc, (number, _) in docs.items()},
-                             any("?" in parts for _, parts in docs.values()), open_)
+                             any("?" in parts for _, parts in docs.values()),
+                             set() if docs else lead_units(text), open_)
                 stack.append(lead)
                 leads.append(lead)
         self.claims += [claim for lead in leads if not lead.used for claim in lead.deferred]
@@ -143,7 +154,8 @@ class _Reader:
                      and m.role == "target"]
             docs.update({doc: (m.number, m.parts) for doc, m in found})
             verb = bool(triggers(segment))
-            if excepted or not (own_verb or above) or phrase_only(segment) or (not verb and _IN_FORCE.search(segment)):
+            if excepted or not (own_verb or above) or (phrase_only(segment) and not _ENDED.search(segment)) or (
+                    not verb and _IN_FORCE.search(segment)):
                 continue
             if carried and found and not verb:
                 found[0][1].parts |= carried
@@ -151,7 +163,8 @@ class _Reader:
             names = names_without_number(segment)
             self.names += [(start, name) for name in names]
             for doc, mention in found:
-                parts = mention.parts or own_units(segment, passive=False) or {None}
+                parts = mention.parts or own_units(segment, passive=False) or (
+                    above.units if above is not None and not verb else None) or {None}
                 self.claims.append(_Claim(doc, mention.number, set(parts), start, end))
                 if above is not None and doc in above.docs:
                     above.used = True

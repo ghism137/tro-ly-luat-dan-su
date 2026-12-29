@@ -42,6 +42,12 @@ _IF = re.compile(r"\b(?:[Kk]hi|[Nn]ếu|[Tt]rường\s+hợp)\b[^;.]*?\bthì\b")
 _ENDED = re.compile(r"hết\s+hiệu\s+lực|(?:được|bị)\s+(?:bãi\s+bỏ|thay\s+thế)")
 # Between A and B in "A … thay thế số B".
 _ACTS = re.compile(r"(?:(?!\b(?:được|bị)\b)[^,;])*?\s+(?:đã\s+)?(?:thay\s+thế|bãi\s+bỏ)\s+(?:(?!\bsố\b)[^,;])*?\bsố\b")
+# What ends here is a paper, not the text it was issued under.
+_PAPER = re.compile(r"\s*(?:(?i:các|những)\s+)?(?i:giấy\s+(?:phép|chứng\s+nhận|xác\s+nhận)|chứng\s+chỉ|văn\s+bằng|thẻ"
+                    r"|hợp\s+đồng|thỏa\s+ước)(?!\w)")
+# "Bãi bỏ một số điều của các văn bản sau đây": a part of each text listed below, not placed.
+_SOME_OF = re.compile(r"(?i:một\s+phần|một\s+số\s+(?:điều|khoản|điểm|quy\s+định|nội\s+dung)[^:]*?"
+                      r"\b(?:của|tại|trong|thuộc))(?!\w)")
 KEPT = re.compile(r"tiếp\s+tục|vẫn\s+còn|(?<!hết )còn\s+hiệu\s+lực")
 EXCEPT = re.compile(r"(?<!khấu )(?<!giảm )(?<!loại )(?<!bù )(?<!\w)trừ(?!\w)")
 # A new member of a list: "…, Luật số", "và khoản 2 …", "và số".
@@ -161,6 +167,12 @@ def own_units(segment: str, *, passive: bool) -> set:
     return out
 
 
+def lead_units(segment: str) -> set:
+    """Places a lead-in names for every text listed under it: "Bãi bỏ Điều 5 của các văn bản sau đây:"."""
+    placed = own_units(segment, passive=True) - {"?"}
+    return placed or ({"?"} if _SOME_OF.search(segment) else set())
+
+
 def listed_units(segment: str) -> set:
     """Places of an item of a list that names no verb: what stands before any history or reference."""
     cues = [m.start() for p in (_HISTORY, _REF, _AGENT) if (m := p.search(segment))]
@@ -183,6 +195,10 @@ def _title_of_unnamed(fresh: str) -> bool:
     return bool(_DESC.search(fresh, kinds[0].end(), kinds[1].start()))
 
 
+def _open(text: str) -> int:
+    return text.count("(") - text.count(")")
+
+
 def read(segment: str) -> list[Mention]:
     """One `Mention` per official number of `segment`, in order."""
     verbs = [m.end() for m in triggers(segment)]
@@ -192,6 +208,8 @@ def read(segment: str) -> list[Mention]:
     mode: str | None = None
     head: _Head | None = None
     kind, pending, excepted, plural, prev = None, "", False, False, 0
+    inside = 0  # brackets open where the history began: it ends with them
+    paper = verbs[0] if verbs and _PAPER.match(segment) and segment[:verbs[0]].endswith("lực") else 0
     for at, found in enumerate(numbers):
         number = found[0].rstrip("-/")
         gap, prev = segment[prev:found.start()], found.end()
@@ -207,6 +225,7 @@ def read(segment: str) -> list[Mention]:
         history = _HISTORY.search(fresh)
         if history and _BY.search(fresh, history.end()):
             mode, pending = "history", pending + fresh[:history.start()]
+            inside = _open(segment[:found.start() - len(fresh) + history.start()])
         elif _AGENT.search(fresh):
             mode = "agent"
         elif reference := _REF.search(fresh):
@@ -214,7 +233,8 @@ def read(segment: str) -> list[Mention]:
         elif mode == "history":
             own = _HISTORY.search(after)  # "… và Luật Y số 3 đã được sửa đổi": Y is one more subject
             own = own and not re.match(r"\s*(?:,|và\b)", after)
-            if not (_JOINED.search(fresh) and (head is None or _can_amend(head, here)) and not own):
+            closed = inside and _open(segment[:found.start()]) < inside
+            if closed or own or not _JOINED.search(fresh) or not (head is None or _can_amend(head, here)):
                 mode = None
         elif mode in ("agent", "ref") and not (re.search(r"\bvà\b", fresh) and _JOINED.search(fresh)):
             mode = None
@@ -234,6 +254,8 @@ def read(segment: str) -> list[Mention]:
             later = at + 1 < len(numbers)
             if any(a <= found.start() < b for a, b in dated):
                 role = "date"
+            elif found.start() < paper or _PHRASE.search(fresh):
+                role = "ref"
             elif excepted or (EXCEPT.search(fresh) and any(m.role == "target" for m in out)):
                 role, excepted = "except", True
             elif KEPT.search(segment[found.end():min(next_verb, numbers[at + 1].start() if later else next_verb)]):
