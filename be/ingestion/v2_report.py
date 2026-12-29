@@ -1,4 +1,4 @@
-"""IngestReport of one run of `v2_chunker` (spec 002 T032; FR-007, FR-035, data-model §9).
+"""IngestReport of one run of `v2_chunker` (spec 002 T032, T077; FR-007, FR-035, data-model §9).
 
     report = build_report(result, catalog=rows_or_None, as_of=day, chunks_sha256=digest, options=opts)
     write_report(path, report)
@@ -50,7 +50,8 @@ def build_report(result, *, catalog: list[dict] | None, as_of: date, chunks_sha2
         "chunks": _chunks(result),
         "duplicates": {"dropped_count": len(result.dropped), "dropped": [asdict(item) for item in result.dropped],
                        "repeated_in_document_count": sum(map(len, result.repeated)),
-                       "repeated_in_document": result.repeated},
+                       "repeated_in_document": result.repeated,
+                       "cross_family_group_count": result.cross_family_groups},
         "warning_counts": dict(counts),
         "warnings": warnings,
         **gaps,

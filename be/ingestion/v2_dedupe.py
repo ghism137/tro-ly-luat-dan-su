@@ -1,4 +1,4 @@
-"""Remove text that two documents repeat (spec 002 T034; FR-007, SC-001, data-model §6, §12). Pure functions.
+"""Remove text repeated within one document family (spec 002 T034, T077; FR-007, SC-001, data-model §6, §12). Pure.
 
     dedupe(chunks, metas)     -> DedupeResult
     duplicate_files(metas)    -> {doc_id: reason} of documents whose file another document already brought
@@ -6,9 +6,11 @@
 `metas` are the manifest records in manifest order. Chunks of an appendix file carry the `doc_id` of the parent, so
 they belong to the parent document.
 
-Only chunks of two different documents with the same `content_hash` are compared. A chunk goes when a chunk that
-stays, of another document, is valid during its whole period; with equal periods the older `issued_date` goes, then
-the later manifest line. Periods that only partly overlap keep both. Repeats inside one document all stay.
+Only chunks of two different documents in the same family with the same `content_hash` are compared: one document is
+`consolidates` of the other, or both share a non-empty `consolidates`. A chunk goes when a chunk that stays, of another
+document in the same family, is valid during its whole period; with equal periods the older `issued_date` goes, then the
+later manifest line. Periods that only partly overlap keep both. Repeats inside one document and across unrelated
+families all stay; cross-family groups are counted in `cross_family_groups`.
 """
 
 from __future__ import annotations
@@ -30,11 +32,12 @@ class DedupeResult:
     chunks: list[dict] = field(default_factory=list)  # input order; a chunk that gains tags is a copy
     dropped: list[Dropped] = field(default_factory=list)  # by chunk_id
     repeated: list[list[str]] = field(default_factory=list)  # chunk_ids of equal text in one document, all kept
+    cross_family_groups: int = 0  # content_hash groups shared across unrelated document families, all kept
 
 
 def dedupe(chunks: list[dict], metas: Iterable[dict]) -> DedupeResult:
     """Raises `ValueError` on a repeated `chunk_id`, a repeated manifest `doc_id` or a chunk without a manifest line."""
-    ranks = _ranks(metas)
+    ranks, families = _ranks_and_families(metas)
     groups: dict[str, list[dict]] = {}
     seen: set[str] = set()
     for chunk in chunks:
@@ -51,7 +54,10 @@ def dedupe(chunks: list[dict], metas: Iterable[dict]) -> DedupeResult:
     for group in groups.values():
         kept: list[dict] = []
         for chunk in _covering_first(group, ranks):
-            covers = [other for other in kept if other["doc_id"] != chunk["doc_id"] and _within(chunk, other)]
+            family = families[chunk["doc_id"]]
+            covers = [other for other in kept
+                      if other["doc_id"] != chunk["doc_id"] and families[other["doc_id"]] == family
+                      and _within(chunk, other)]
             if not covers:
                 kept.append(chunk)
                 continue
@@ -64,6 +70,8 @@ def dedupe(chunks: list[dict], metas: Iterable[dict]) -> DedupeResult:
         for chunk in kept:
             same_doc.setdefault(chunk["doc_id"], []).append(chunk["chunk_id"])
         out.repeated += [sorted(ids) for ids in same_doc.values() if len(ids) > 1]
+        if len({families[chunk["doc_id"]] for chunk in kept}) > 1:
+            out.cross_family_groups += 1
 
     out.dropped.sort(key=lambda item: item.chunk_id)
     out.repeated.sort()
@@ -89,14 +97,17 @@ def duplicate_files(metas: Iterable[dict]) -> dict[str, str]:
     return out
 
 
-def _ranks(metas: Iterable[dict]) -> dict[str, tuple[str, int]]:
-    """doc_id -> preference, larger wins: newer `issued_date`, then earlier manifest line."""
+def _ranks_and_families(metas: Iterable[dict]) -> tuple[dict[str, tuple[str, int]], dict[str, str]]:
+    """doc_id -> preference (newer `issued_date`, then earlier manifest line), and doc_id -> family root."""
     ranks: dict[str, tuple[str, int]] = {}
+    families: dict[str, str] = {}
     for line, meta in enumerate(metas):
-        if meta["doc_id"] in ranks:
-            raise ValueError(f"manifest có hai dòng cùng doc_id {meta['doc_id']}")
-        ranks[meta["doc_id"]] = (meta["issued_date"], -line)
-    return ranks
+        doc_id = meta["doc_id"]
+        if doc_id in ranks:
+            raise ValueError(f"manifest có hai dòng cùng doc_id {doc_id}")
+        ranks[doc_id] = (meta["issued_date"], -line)
+        families[doc_id] = meta.get("consolidates") or doc_id
+    return ranks, families
 
 
 def _end(chunk: dict) -> str:

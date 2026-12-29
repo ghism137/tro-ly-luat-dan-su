@@ -139,7 +139,7 @@ def chunk(doc, n=1, start="2099-01-01", end=None, text="h", **more):
 
 
 METAS = [{"doc_id": "a", "issued_date": "2098-01-01", "file_sha256": "1"},
-         {"doc_id": "b", "issued_date": "2099-01-01", "file_sha256": "2"}]
+         {"doc_id": "b", "issued_date": "2099-01-01", "file_sha256": "2", "consolidates": "a"}]
 
 
 class DedupeTests(unittest.TestCase):
@@ -165,6 +165,13 @@ class DedupeTests(unittest.TestCase):
     def test_tags_follow_the_kept_chunk(self):
         result = dedupe([chunk("a", contract_types=["x"]), chunk("b", contract_types=["y"])], METAS)
         self.assertEqual(sorted(result.chunks[0]["contract_types"]), ["x", "y"])
+
+    def test_unrelated_documents_stay_and_are_counted(self):
+        metas = [{"doc_id": "a", "issued_date": "2098-01-01", "file_sha256": "1"},
+                 {"doc_id": "b", "issued_date": "2099-01-01", "file_sha256": "2"}]
+        result = dedupe([chunk("a"), chunk("b")], metas)
+        self.assertEqual(([c["chunk_id"] for c in result.chunks], result.dropped, result.cross_family_groups),
+                         (["a#d1", "b#d1"], [], 1))
 
     def test_same_file_twice(self):
         metas = [METAS[0], METAS[1] | {"file_sha256": "1"}]
