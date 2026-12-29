@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from intake.b4_items import BLOCK
+from intake.b4_repeal import CODE as REPEAL
 from intake.legal_sources import is_allowed_source
 from intake.schemas import validate
 
@@ -54,7 +55,10 @@ def read_record(path: Path, schema: str) -> tuple[dict, str]:
 
 
 def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str) -> Review:
-    """The decisions by key: one per key, every key in the report, every `block` entry decided."""
+    """The decisions by key: one per key, every key in the report, every `block` entry decided.
+
+    A `repeal_without_relation` entry needs none when `add_relations` settles it: B5 checks it again.
+    """
     if review["id"] != catalog_id or report["id"] != catalog_id:
         raise ApproveError(f"id trong review.json hoặc report.json khác {catalog_id}")
     if review["report_sha256"] != report_sha:
@@ -69,7 +73,7 @@ def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: 
             raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
         decisions[key] = decision
     open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]
-                    if e["severity"] == BLOCK and e["key"] not in decisions})
+                    if e["severity"] == BLOCK and e["code"] != REPEAL and e["key"] not in decisions})
     if open_:
         raise ApproveError("mục block chưa có quyết định: " + "; ".join(open_))
     return Review(decisions, list(review.get("add_relations", ())))

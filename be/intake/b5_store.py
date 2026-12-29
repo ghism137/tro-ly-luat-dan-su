@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingestion.v2_manifest import _date_errors
+from intake.b4_repeal import ENDING
 from intake.b5_review import ApproveError
 from intake.jsonio import encode_line
 from intake.schemas import validate
@@ -70,6 +71,10 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Ro
     out = {k: v for k, v in old.items() if v[0]["provenance"]["evidence_file"] not in own_files}
     for row in new:
         kept = out.get(row["relation_id"])
+        if kept is None and (other := _other_date(out, row)):
+            raise ApproveError(
+                f"văn bản khác đã ghi {row['type']} cùng đích với ngày khác. Đang lưu: "
+                f"{other['provenance']['evidence']!r}. Mới: {row['provenance']['evidence']!r}")
         if kept is None:
             before = old.get(row["relation_id"])
             out[row["relation_id"]] = before if before and before[0] == row else (row, None)
@@ -79,6 +84,16 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Ro
                 f"quan hệ {row['relation_id']} đã có từ văn bản khác với ngày hoặc partial khác. Đang lưu: "
                 f"{kept[0]['provenance']['evidence']!r}. Mới: {row['provenance']['evidence']!r}")
     return out, mine
+
+
+def _other_date(rows: Rows, new: Mapping) -> Mapping | None:
+    """A stored row that ends the same place of the same text from the same source on another day: the original and
+    its consolidated text state one repeal from different sentences."""
+    if new["type"] not in ENDING:
+        return None
+    same = ("source_doc_id", "target_doc_id", "target_locator")
+    return next((r for r, _ in rows.values() if r["type"] in ENDING and r["effective_from"] != new["effective_from"]
+                 and all(r[name] == new[name] for name in same)), None)
 
 
 def with_generated(row: Mapping, relations: list[Mapping]) -> dict:

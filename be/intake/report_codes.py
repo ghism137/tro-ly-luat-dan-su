@@ -23,6 +23,10 @@ CODES: dict[str, tuple[str, str]] = {
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "
                                    "được nêu."),
+    "repeal_without_relation": ("Câu bãi bỏ, thay thế chưa có quan hệ", "Văn bản được nêu vẫn bị coi là còn hiệu "
+                                "lực. Thêm quan hệ repeals, replaces (add_relations), đúng phần câu nêu; hoặc `drop` "
+                                "kèm `note` khi câu không làm văn bản đó hết hiệu lực. Không `accept`, `override` "
+                                "được."),
     "amendment_without_position": ("Sửa đổi không nêu vị trí", "Tìm chỗ bị sửa: biết thì `override` quan hệ với "
                                    "`target_locator`; quan hệ sai thì `drop`; không tìm được thì `accept` (biết có "
                                    "sửa, chưa rõ chỗ: không đổi ngày của phần nào)."),

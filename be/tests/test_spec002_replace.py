@@ -27,9 +27,9 @@ def _docx(lines: list[str]) -> bytes:
     return fx.make_docx("".join(fx.paragraph(line) for line in lines))
 
 
-def _pdf_docx(extra: str = "Nội dung bản chữ mới đủ dài cho bộ kiểm.") -> bytes:
+def _pdf_docx(extra: str = "Nội dung bản chữ mới đủ dài cho bộ kiểm.", closing: str = e.REPEAL) -> bytes:
     head = e.head(e.NUMBERS[e.PDF], "12 tháng 4 năm 2021")
-    return _docx([*head, "Điều 1. Phạm vi", extra, "Điều 2. Hiệu lực", e.PDF_EFFECT, e.REPEAL, *e.SIGNATURE])
+    return _docx([*head, "Điều 1. Phạm vi", extra, "Điều 2. Hiệu lực", e.PDF_EFFECT, closing, *e.SIGNATURE])
 
 
 class Spec002ReplaceTests(AppendixCase):
@@ -220,7 +220,8 @@ class Spec002ReplaceTests(AppendixCase):
         self.prepare(e.DECREE)
         self.write_review(e.DECREE, [{"key": i["key"], "action": "accept"}
                                      for i in self.work(e.DECREE, "report.json")["items"] if i["severity"] == "block"])
-        self.put(f"{e.PDF}.docx", _pdf_docx("Bản mới dừng sau khi ghi manifest."))
+        # The new version no longer repeals anything, so B3 writes no relation for it.
+        self.put(f"{e.PDF}.docx", _pdf_docx("Bản mới dừng sau khi ghi manifest.", closing="Điều khoản thử."))
         self.cli("run", e.PDF)
         e.propose(self.root, e.PDF)
         (self.root / "xu_ly" / e.PDF / "proposed.relations.jsonl").write_bytes(b"")
