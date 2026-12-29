@@ -34,7 +34,9 @@ NUMBER_FORMS = [
     r"\d{2}/\d{4}/NQ-HĐTP", rf"\d{{2,3}}/\d{{4}}/TT-{AGENCY}", rf"\d{{2,3}}/\d{{4}}/TTLT(?:-{AGENCY}){{2,}}",
     rf"\d{{1,4}}/VBHN-(?:VPQH|{AGENCY})", rf"\d{{1,3}}/\d{{4}}/VBHN-(?:LQ|NQ|PL|NĐ|TT|QĐ)-(?:VPQH|{AGENCY})",
 ]
-NUMBER = re.compile(r"\d+/(?:\d{4}/)?(?:VBHN(?:-[A-ZĐ]+)+|(?:UBTV)?QH\d+|NĐ-CP|QĐ-(?:TTg|[A-ZĐ]+)|NQ-HĐTP|TT(?:LT)?(?:-[A-ZĐ]+)+)")
+# `Đ` may be typed `D` in the text (research R7).
+NUMBER = re.compile(r"\d+/(?:\d{4}/)?(?:VBHN(?:-[A-ZĐ]+)+|(?:UBTV)?QH\d+|N[ĐD]-CP|Q[ĐD]-(?:TTg|[A-ZĐ]+)|NQ-H[ĐD]TP"
+                    r"|TT(?:LT)?(?:-[A-ZĐ]+)+)")
 TERMS = {11: (2002, 2007), 12: (2007, 2011), 13: (2011, 2016), 14: (2016, 2021), 15: (2021, 2026), 16: (2026, 2031)}
 TWO_LOOKUPS = {"P0", "P1"}  # rows of these priorities need two independent lookups before `dung`
 MILESTONE = "2027-01-01"  # launch day; law that starts later in 2027 is still used, but labelled as upcoming

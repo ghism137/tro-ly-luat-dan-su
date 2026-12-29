@@ -95,6 +95,68 @@
         ]
       }
     },
+    "provenance_long": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method"
+      ],
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/provenance/properties/method"
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000,
+          "description": "Câu trích nguyên văn; phải có trong evidence_file sau chuẩn hóa NFC và gộp khoảng trắng (FR-015)"
+        },
+        "evidence_file": {
+          "$ref": "#/$defs/provenance/properties/evidence_file"
+        },
+        "source_url": {
+          "$ref": "#/$defs/provenance/properties/source_url"
+        },
+        "checked_at": {
+          "$ref": "#/$defs/provenance/properties/checked_at"
+        },
+        "agent": {
+          "$ref": "#/$defs/provenance/properties/agent"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "evidence",
+            "evidence_file"
+          ]
+        },
+        {
+          "properties": {
+            "method": {
+              "const": "human"
+            }
+          },
+          "required": [
+            "source_url",
+            "checked_at"
+          ]
+        }
+      ],
+      "if": {
+        "properties": {
+          "method": {
+            "const": "agent"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "agent"
+        ]
+      },
+      "description": "Như provenance, câu trích dài tới 2000 ký tự. Chỉ dùng cho consolidated_through (FR-014)"
+    },
     "catalog_id": {
       "type": "string",
       "pattern": "^((LD|HN|DD|CH)-[0-9]{2,3}[a-z]?|AL-[0-9]{2,3}-[0-9]{4}|GD-[0-9]{1,4}-[0-9]{4}|BA-(LD[0-9]{1,2}|HN[0-9]|DD[0-9]|CH)-[0-9]{2,3})$",

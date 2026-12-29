@@ -23,6 +23,16 @@ _GUIDANCE = re.compile(r"gd-(?:(dau)|p([0-9]+)(?:-c([0-9]+))?)")
 _PIECE = re.compile(r"~[1-9][0-9]*\Z")
 
 
+def position_unknown(relation) -> bool:
+    """`amends`, `supplements` that say a text was changed but not where (spec 001 FR-017): not the whole text.
+
+    Not so when only words are replaced all through (`partial`), nor for an appendix filed on its own, which is
+    itself the position in its parent.
+    """
+    return (relation["type"] in ("amends", "supplements") and not relation.get("target_locator")
+            and not relation.get("partial") and "__pl" not in relation["target_doc_id"])
+
+
 class _Level(NamedTuple):
     kind: str
     first: tuple

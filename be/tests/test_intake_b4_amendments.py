@@ -41,9 +41,9 @@ class RelationNeededTests(unittest.TestCase):
         ready = vbhn_inputs(vbhn_text("", "", "[^1]"), {"1": NOTE_A})
         [entry] = missing(ready)
         self.assertEqual((entry["severity"], entry["key"]), ("block", f"amends|{LAW_A}#|{ORIGIN}#d1k1"))
-        for locator in ("d1k1", "d1", None):
+        for locator in ("d1k1", "d1"):
             self.assertEqual(missing(ready, line(locator=locator)), [], locator)
-        for locator in ("d1k2", "d2"):
+        for locator in ("d1k2", "d2", None):  # FR-017: `amends` without a position is not the whole text
             self.assertEqual(len(missing(ready, line(locator=locator))), 1, locator)
 
     def test_approved_relation_of_the_store_counts(self):

@@ -68,6 +68,8 @@
               "amendment_without_relation",
               "structure_error",
               "unknown_target",
+              "amendment_without_position",
+              "suspension",
               "duplicate_document",
               "checklist",
               "stale_input",

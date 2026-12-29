@@ -12,7 +12,7 @@ from intake.b4_items import item
 from intake.b4_merge import walk
 from intake.b4_phrases import amendments
 from intake.ids import doc_id_from_number
-from intake.locators import contains
+from intake.locators import contains, position_unknown
 
 _MARK = re.compile(r"\[\^([^\]\s]+)\]")
 _CHANGES = ("amends", "supplements", "repeals", "replaces")
@@ -38,8 +38,8 @@ def _places(at: int, text: str, structure: Mapping, note: str) -> list[tuple[str
 
 def _covered(source: str, unit: str | None, article: str, relations: list[Mapping]) -> bool:
     for relation in relations:
-        if relation["source_doc_id"] != source:
-            continue
+        if relation["source_doc_id"] != source or position_unknown(relation):
+            continue  # a change at an unknown place does not account for the one a footnote places
         target = relation["target_locator"]
         if target is None:
             return True

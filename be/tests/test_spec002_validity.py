@@ -72,7 +72,8 @@ def oracle(row, relations, merged, mine, exceptions=()):
     froms = []
     for relation in relations:
         kind, locator = relation["type"], relation["target_locator"]
-        if kind in ("guides", "consolidates") or not applies(locator, row):
+        unplaced = locator is None and kind in ("amends", "supplements") and not relation.get("partial")
+        if kind in ("guides", "consolidates") or unplaced or not applies(locator, row):
             continue
         ids.append(relation["relation_id"])
         source, when = relation["source_doc_id"], relation["effective_from"]

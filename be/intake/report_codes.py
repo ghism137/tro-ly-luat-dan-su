@@ -16,10 +16,16 @@ CODES: dict[str, tuple[str, str]] = {
     "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
     "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
     "missing_required": ("Thiếu trường bắt buộc", "Mở link, tìm giá trị và điền vào, kèm địa chỉ trang đã xem."),
+    "suspension": ("Ngưng hiệu lực", "Chưa có cách lưu tình trạng ngưng nên chưa duyệt được: không `accept`, "
+                   "`override` được. Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì "
+                   "`drop` kèm `note` nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
     "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "
                                    "được nêu."),
+    "amendment_without_position": ("Sửa đổi không nêu vị trí", "Tìm chỗ bị sửa: biết thì `override` quan hệ với "
+                                   "`target_locator`; quan hệ sai thì `drop`; không tìm được thì `accept` (biết có "
+                                   "sửa, chưa rõ chỗ: không đổi ngày của phần nào)."),
     "partial_repeal_without_relation": ("Hết hiệu lực một phần nhưng chưa rõ phần nào", "Nếu biết phần đã hết, thêm "
                                         "quan hệ nhắm vào đúng vị trí đó."),
     "unknown_target": ("Quan hệ trỏ tới văn bản ngoài danh mục", "Kiểm số hiệu văn bản đích."),

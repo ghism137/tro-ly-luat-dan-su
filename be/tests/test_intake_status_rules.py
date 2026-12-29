@@ -56,12 +56,12 @@ class TableTests(unittest.TestCase):
         for kind in ("repeals", "replaces", "amends"):
             out = run("con_hieu_luc", [relation(kind, target="d5k1")])
             self.assertEqual((out.status, out.valid_to), ("het_hieu_luc_mot_phan", None), kind)
+        self.assertEqual(run("con_hieu_luc", [relation("amends")]).status, "het_hieu_luc_mot_phan")  # FR-016, R19
 
     def test_relations_that_do_not_count(self):
         cases = {
             "supplements": relation("supplements", target="d5"),
             "guides": relation("guides", effective=None),
-            "amends cả văn bản": relation("amends"),
             "partial cả văn bản": relation(partial=True),
         }
         for name, item in cases.items():

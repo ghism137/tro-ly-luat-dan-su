@@ -12,8 +12,9 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from intake.b4_items import WARN, item
 from intake.check_catalog import NUMBER
-from intake.evidence import contains_number, contains_quote, normalize, read_date, read_effective_date
+from intake.evidence import _ANY_NUMBER, contains_number, contains_quote, normalize, read_date, read_effective_date
 from intake.html_text import SourcePage
 from intake.ids import doc_id_from_number
 from intake.legal_sources import is_allowed_source
@@ -100,6 +101,24 @@ def _matches(name: str, value: object, quote: str, proof_file: str, files: Files
         return (page is not None and page.status is not None and _fold(page.status) in _fold(quote)
                 and _PAGE_STATUS.get(page.status.casefold()) == value)
     return True  # short_name, doc_type, is_consolidated: compared elsewhere, the quote only has to exist
+
+
+def unlisted_numbers(meta: Mapping, provenance: Mapping) -> list[dict]:
+    """A warning when the quote of `consolidated_through` names a text the list leaves out (FR-016); `consolidates`
+    and the text itself are not expected in it."""
+    listed, proof = meta.get("consolidated_through"), provenance.get("consolidated_through") or {}
+    if not listed or not proof.get("evidence"):
+        return []
+    known = {*listed, meta.get("consolidates"), meta.get("doc_id"),
+             *_quoted_doc_ids(meta.get("official_number") or "")}
+    # Every `n/…` that looks like a number, also of a form `NUMBER` does not know.
+    missing = [n for n in dict.fromkeys(_ANY_NUMBER.findall(normalize(proof["evidence"])))
+               if not (ids := _quoted_doc_ids(n)) or not ids <= known]
+    if not missing:
+        return []
+    return [item("checklist", "consolidated_through|quote", "Câu trích của consolidated_through nêu số hiệu mà giá trị "
+                 f"không có: {', '.join(missing)}. Nếu là văn bản đã gộp thì sửa consolidated_through",
+                 severity=WARN, evidence=proof["evidence"], evidence_file=proof.get("evidence_file"))]
 
 
 def check_value(name: str, value: object, provenance: Mapping | None, files: Files, *, method: str) -> Failure:

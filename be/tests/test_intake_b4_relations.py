@@ -144,7 +144,7 @@ class TargetTests(unittest.TestCase):
 
     def test_amends_of_the_whole_text_and_unknown_target(self):
         quote = f"Sửa đổi Luật số {ORIGIN_NUMBER} và Nghị định số 77/2090/NĐ-CP."
-        self.assertIn(("checklist", WARN), found(check(quote, type_="amends")[0]))
+        self.assertIn(("amendment_without_position", BLOCK), found(check(quote, type_="amends")[0]))
         ready = normative(text=DOC_TEXT + "\n" + quote)
         items = run(ready, line("replaces", OWN, "77_2090_ND-CP", None, "2099-05-01", quote), meta=OWN_FROM)[0]
         self.assertIn(("unknown_target", WARN), found(items))

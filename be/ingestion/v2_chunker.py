@@ -34,7 +34,7 @@ from intake.structure import PARSER_VERSION, Parsed, parse_document
 
 from .v2_appendix import UNUSABLE
 from .v2_blocks import Piece
-from .v2_report import REPORT_NAME, build_report, write_report
+from .v2_report import GAP_WARNINGS, REPORT_NAME, build_report, write_report
 from .v2_split import Embed, Options, split_appendix, split_article, unit_spans
 from .v2_validity import boundaries
 
@@ -192,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Không chạy được: {error}", file=sys.stderr)
         return 2
     _report(result)
-    for code in ("catalog_unavailable", "amender_not_ingested", "current_text_missing", "possible_replacement"):
+    for code in ("catalog_unavailable", *GAP_WARNINGS):
         if code in report["warning_counts"]:
             print(f"CẢNH BÁO {code}: {report['warning_counts'][code]}", file=sys.stderr)
     return 1 if result.blocked or result.blocked_lines else 0
