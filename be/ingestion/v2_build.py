@@ -53,6 +53,7 @@ class BuildResult:
     warnings: list[dict] = field(default_factory=list)  # {"code", ...}
     dropped: list[Dropped] = field(default_factory=list)  # repeats of another document, not in `chunks` (FR-007)
     repeated: list[list[str]] = field(default_factory=list)  # chunk_ids of equal text in one document, all kept
+    cross_family_groups: int = 0  # content_hash groups shared across unrelated document families (FR-007)
     manifest: Manifest = field(default_factory=Manifest)  # for the report, as are the next two
     built: set[str] = field(default_factory=set)  # doc_id of the manifest lines that gave chunks
     dated: list[dict] = field(default_factory=list)  # `chunks` before deduplication
@@ -118,6 +119,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     out.dated = out.chunks
     unique = dedupe(out.chunks, manifest.documents)  # last: it reads the final dates and tags
     out.chunks, out.dropped, out.repeated = unique.chunks, unique.dropped, unique.repeated
+    out.cross_family_groups = unique.cross_family_groups
     return out
 
 
