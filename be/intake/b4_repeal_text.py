@@ -39,6 +39,7 @@ _DESC = re.compile(r"\b(?:quy\s+định|hướng\s+dẫn|sửa\s+đổi|bổ\s+s
 _DATED = re.compile(r"\b(?:[Tt]ừ|[Tt]rước|[Ss]au)\s+(?:ngày|khi|thời\s+điểm)\s+[^,;]*?(?<!hết )\bcó\s+hiệu\s+lực")
 # "Trường hợp Nghị định số … được thay thế thì …" ends nothing by itself.
 _IF = re.compile(r"\b(?:[Kk]hi|[Nn]ếu|[Tt]rường\s+hợp)\b[^;.]*?\bthì\b")
+DATED, HISTORY = _DATED, _HISTORY  # also read by ingestion (FR-037)
 _ENDED = re.compile(r"hết\s+hiệu\s+lực|(?:được|bị)\s+(?:bãi\s+bỏ|thay\s+thế)")
 # Between A and B in "A … thay thế số B".
 _ACTS = re.compile(r"(?:(?!\b(?:được|bị)\b)[^,;])*?\s+(?:đã\s+)?(?:thay\s+thế|bãi\s+bỏ)\s+(?:(?!\bsố\b)[^,;])*?\bsố\b")

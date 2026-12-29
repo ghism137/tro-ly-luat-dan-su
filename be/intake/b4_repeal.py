@@ -101,6 +101,10 @@ def _sentences(masked: str, start: int, end: int) -> list[tuple[int, int]]:
     return [(a, b) for a, b in zip(edges[::2], edges[1::2]) if a < b]
 
 
+# The same reading of lines and sentences serves the amending clauses of ingestion (FR-037).
+mask, paragraphs, sentence_spans = _mask, _lines, _sentences
+
+
 class _Reader:
     def __init__(self, masked: str, own: set[str], resolve: Callable[[str], str | None]):
         self.masked, self.own, self.resolve = masked, own, resolve

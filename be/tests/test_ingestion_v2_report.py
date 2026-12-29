@@ -226,6 +226,7 @@ class CountTests(unittest.TestCase):
             documents=1, built=set(), blocked=[v2_build.BlockedDocument(_LAW, "a" * 1000)], blocked_lines=[],
             skipped=[], warnings=[], chunks=chunks, dropped=[Dropped("a", "b")],
             repeated=[["a", "b"], ["c", "d", "e"]], cross_family_groups=3, dated=[],
+            amending_expired=[], amending_unresolved=[],
             manifest=SimpleNamespace(documents=[fm.document_meta()], relations=[], blocked=[]))
         report = v2_report.build_report(result, catalog=[], as_of=_TODAY, chunks_sha256="0",
                                         options=v2_report.Options())

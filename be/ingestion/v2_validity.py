@@ -1,9 +1,10 @@
-"""Effective dates of each chunk (spec 002 T025; FR-031, research R12, data-model §6).
+"""Effective dates of each chunk (spec 002 T025, T075; FR-031, FR-037, research R12, data-model §6).
 
     boundaries(nodes, exceptions, amended) -> units that must not share a chunk with their neighbours
     apply(entries, known, relations)       -> (blocked {manifest doc_id: reason}, warnings); sets the dates
 
-Order: dates of the meta, then `effective_exceptions` (the more specific position wins), then approved relations.
+Order: dates of the meta, then `effective_exceptions` (the more specific position wins), then approved relations,
+then the last day of a clause that only changes laws which are gone (`v2_amending`).
 A chunk takes the date of a unit when their character ranges meet, so the introduction of a long article does not
 take the date of one of its clauses. An introduction whose dates differ from those of what it introduces is cut apart
 before (`v2_leads`), which depends on the consolidated texts present, so `apply` asks for those chunks itself.
@@ -33,6 +34,7 @@ class Entry:
     warnings: list[dict] = field(default_factory=list)  # of building these chunks
     # The same document with a chunk ending at each of the given offsets.
     recut: Callable[[frozenset[int]], Entry] | None = None
+    amending: list = field(default_factory=list)  # `v2_amending.Finding` of its units
 
 
 def target_of(relation: dict) -> tuple[str, str | None]:
@@ -123,11 +125,16 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
             elif _closes(relation, position, in_kho):
                 closed[i].append(_day_before(day))
 
+    starts = [max([start, *merged]) for start, merged in zip(starts, merged_from)]  # never earlier than the text
+    for found in entry.amending:
+        hit = touched(places.named(found.locator)) if found.last_day else []
+        if all(starts[i] <= found.last_day for i in hit):  # else the unit would end before it starts (FR-037)
+            for i in hit:
+                closed[i].append(found.last_day)
     out = []
     for i in range(len(chunks)):
-        start = max([starts[i], *merged_from[i]])  # never earlier than the text itself
         end = min([d for d in (ends[i], *closed[i]) if d], default=None)
-        out.append((start, end, sorted(refs[i])))
+        out.append((starts[i], end, sorted(refs[i])))
     late = [loc for loc in missing if any(e == loc and day > own["valid_from"] for e, day in exceptions)]
     return out, missing, late
 
@@ -153,7 +160,8 @@ def _lead_cuts(entry: Entry, known: dict[str, dict], relations: list[dict], pres
     """Ends of the introductions that are not dated like what they introduce. All of them are dated in one call."""
     own = entry.meta
     home = known[own["parent_doc_id"]] if own["doc_type"] == "phu_luc" else own
-    if not (home.get("effective_exceptions") or relations_on(home, relations)):
+    if not (home.get("effective_exceptions") or relations_on(home, relations)
+            or any(found.last_day for found in entry.amending)):
         return frozenset()
     leads = lead_spans(entry.text, entry.nodes)
     dates = {key: own.get(key) for key in ("valid_from", "valid_to")}
