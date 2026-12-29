@@ -79,8 +79,12 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
 
   Lý do không dùng: VBHN mất Khoản và lẫn chữ của văn bản khác vào Điều; vẫn phải tự viết phần bỏ số trang, tách chú thích, nối dòng; không có bước kiểm đủ chữ như trên.
   Giới hạn: chỉ thử cấu hình mặc định, không thử plugin hay dịch vụ đọc tài liệu trên cloud.
-- **Bảng, hướng thử tiếp** (chưa quyết, #96): MarkItDown dựng đúng bảng đơn giản của LD-31 ở phần đã xem, nhưng làm vỡ ô nhiều dòng ở LD-43. Thư viện nó dùng cho bảng là `pdfplumber` (giấy phép MIT); gọi thẳng
-  thư viện này thì đọc được cột của bảng có kẻ, nhưng cũng nhận nhầm đoạn chữ thường thành bảng. Nếu dùng thì chỉ để dựng bảng Markdown **đề xuất** cho người duyệt so với PDF; luật "không dựng lại bảng bằng suy đoán" ở trên vẫn giữ.
+- **Bảng, hướng thử tiếp** (chủ dự án duyệt làm bản thử 2026-12-29, #96; chưa duyệt đưa vào quy trình nhập): MarkItDown dựng đúng bảng đơn giản của LD-31 ở phần đã xem, nhưng làm vỡ ô nhiều dòng ở LD-43. Thư viện nó dùng cho bảng là `pdfplumber` (giấy phép MIT); gọi thẳng
+  thư viện này thì đọc được cột của bảng có kẻ, nhưng cũng nhận nhầm đoạn chữ thường thành bảng. Bản thử chỉ dựng bảng Markdown **đề xuất** cho người duyệt so với PDF; luật "không dựng lại bảng bằng suy đoán" ở trên vẫn giữ.
+  - `pdfplumber` thêm vào `be/requirements.txt` cùng commit với code thử. Chữ vẫn do `pypdf` trích.
+  - Chỉ xét bảng có kẻ, từ hai cột trở lên. Code kiểm mọi con số trong bảng đề xuất có trong chữ `pypdf` của trang đó; lệch thì báo.
+  - Đo trước khi quyết dùng tiếp: so từng ô trên bảng của LD-31 và LD-43, và đếm đoạn chữ thường bị nhận nhầm thành bảng.
+  - Không áp dụng cho trang scan: `pdfplumber` chỉ đọc chữ có sẵn trong PDF (trang scan: spec 009 FR-009).
 
 ## R6. Trang nguồn đã lưu: chữ hiển thị bằng `html.parser`
 
