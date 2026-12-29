@@ -330,7 +330,7 @@ Chuyển sang spec 012 research R22.
 
 ## R24. Quan hệ bị bỏ sót, khử trùng và khoản sửa luật đã bị thay
 
-- **Quyết định** (chủ dự án duyệt 2026-12-29): FR-007, FR-016 ý 7, FR-037, SC-011.
+- **Quyết định** (chủ dự án duyệt 2026-12-29): FR-007, FR-016 ý 7, 9, 11, 12, FR-037, SC-011.
 - **Căn cứ**, đo ngày 2026-12-29 trên 10 văn bản lao động đã qua B1–B5 (B3 và người duyệt giả lập, code `de07be2`):
   - 9 trên 10 văn bản có câu làm văn bản khác hết hiệu lực kèm số hiệu; không câu nào có quan hệ, B4 vẫn cho duyệt cả 9. 5 trong 9 là VBHN, nên luật phải xét cả VBHN.
   - Một câu bãi bỏ nằm ở Điều "Sửa đổi, bổ sung một số luật có liên quan", Điều này không mang nhãn `hieu_luc`. Vì vậy phải xét mọi Điều.
@@ -342,4 +342,7 @@ Chuyển sang spec 012 research R22.
     chen lên trên đáp án đúng ở một câu hỏi.
 - **Đã xét**: chỉ cảnh báo khi thiếu quan hệ (dễ bị bỏ qua vì báo cáo đã có nhiều cảnh báo); để LLM tự kiểm lại (cùng nguồn lỗi với B3); khử trùng theo chữ giữa mọi văn bản
   (mất căn cứ của văn bản bị bỏ chunk); bỏ hẳn Khoản sửa luật khác khỏi kho (mất câu trả lời cho thời điểm trước ngày hết hiệu lực).
+- **Ngoại lệ, tự hết hiệu lực, từ cùng nghĩa với "ngưng"** (FR-016 ý 9, 11, 12): quét chữ của 55 file docx lao động ngày 2026-12-29. LD-105 có câu bãi bỏ nghị định khác "trừ trường hợp
+  quy định tại …"; LD-52 tự ghi hết hiệu lực từ 01/3/2027 "trừ các trường hợp sau"; LD-22 cũng có một câu "trừ". Chưa gặp câu ngưng, ngừng hay đình chỉ hiệu lực nào, nhưng mẫu của code chỉ nhận chữ "ngưng"
+  đứng liền trước "hiệu lực", "thi hành", "áp dụng". Cách lưu ngoại lệ theo từng đối tượng chưa làm: phải mô tả điều kiện áp dụng, không chỉ ngày và vị trí.
 - **Giới hạn**: bộ mẫu nhỏ, chưa có ca hai văn bản không cùng họ trùng chữ. Mẫu câu chốt lại sau lô T024.
