@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Version: 1.2.0 → 1.3.0 (MINOR: nguyên tắc V thêm ngoại lệ cho kho mẫu hợp đồng: được có mẫu của bên không thuộc nhà nước, chỉ để người dùng tham khảo, bắt buộc cảnh báo, code chặn không cho LLM nhận; chủ dự án duyệt 2026-12-26; chi tiết ở spec 011 FR-003, FR-010, FR-011)
+- Version: 1.3.0 → 1.4.0 (MINOR: nguyên tắc IV bổ sung quy tắc cho hai văn bản cùng cơ quan từ 2027-03-01, theo khoản 4 Điều 68 Luật 32/2026/QH16; trước ngày đó giữ như cũ, theo khoản 4 Điều 58 Luật 64/2025/QH15; chủ dự án duyệt 2026-12-30; chi tiết ở spec 004 FR-007)
+- Trước đó: 1.2.0 → 1.3.0 (MINOR: nguyên tắc V thêm ngoại lệ cho kho mẫu hợp đồng: được có mẫu của bên không thuộc nhà nước, chỉ để người dùng tham khảo, bắt buộc cảnh báo, code chặn không cho LLM nhận; chủ dự án duyệt 2026-12-26; chi tiết ở spec 011 FR-003, FR-010, FR-011)
 - Trước đó: 1.1.0 → 1.2.0 (MINOR: nguyên tắc VI đổi sang mức riêng tư cho đồ án, ưu tiên model tự host; Ràng buộc kỹ thuật thêm hạ tầng GCP, chiến lược model, ngân sách mới, giữ đủ UC1–UC7)
 - Trước đó: 1.0.0 → 1.1.0 (MINOR: luật repo/nhánh IDE–AI Studio và quy trình handoff)
 - Trước đó: (template) → 1.0.0 (ratified lần đầu)
 - Nguồn: Doc_for_v2 file 1–5 (19/12/2026), AGENTS.md của repo, đánh giá 20/12/2026
 - Templates: plan/spec/tasks-template dùng được nguyên trạng; "Constitution Check" trong plan phải đối chiếu 8 nguyên tắc dưới đây
-- TODO: chưa có người có chuyên môn pháp lý duyệt bảng thứ bậc văn bản (nguyên tắc IV, mục Ràng buộc)
+- TODO: chưa có người có chuyên môn pháp lý duyệt bảng thứ bậc văn bản và bảng ưu tiên (nguyên tắc IV, mục Ràng buộc)
 -->
 
 # Trợ lý luật dân sự: Constitution
@@ -38,8 +39,13 @@ Mục tiêu theo thứ tự: (1) hoàn thành đồ án với hệ thống chạ
 - Nguyên văn luôn hiển thị được. Đính chính, suy luận, liên kết viện dẫn nằm ở lớp chú thích riêng
   (`citation_links`, `errata`), có nguồn, trạng thái và người duyệt.
 - Agent/tool chỉ đi theo liên kết có trạng thái cho phép (file 5 mục 2, mục 7).
-- Xung đột: code chọn khi quy tắc rõ (khác cấp → cấp cao hơn; cùng cơ quan → văn bản sau). Không rõ thì trình bày
-  cả hai với nhãn `conflict_needs_review`.
+- Xung đột: code chỉ chọn khi quy tắc rõ, và luôn nêu cả quy định còn lại.
+  - Khác cấp → cấp cao hơn.
+  - Cùng cơ quan, `as_of` và ngày hỏi đều trước 2027-03-01 → văn bản ban hành sau.
+  - Cùng cơ quan, `as_of` hoặc ngày hỏi từ 2027-03-01 → quy định điều chỉnh trực tiếp, cụ thể hơn; ngang nhau thì văn bản
+    ban hành sau. Bên nào cụ thể hơn lấy từ bảng ưu tiên đã được người có chuyên môn pháp lý duyệt; code và LLM không tự
+    kết luận.
+  - Không rõ, hoặc cặp chưa có trong bảng → trình bày cả hai với nhãn `conflict_needs_review`.
 
 ### V. Hợp đồng dữ liệu, fail-closed
 - Dữ liệu chỉ vào ingestion khi qua chuẩn file 4 (metadata cấp văn bản và cấp chunk, `manifest.jsonl`).
@@ -116,4 +122,4 @@ Mục tiêu theo thứ tự: (1) hoàn thành đồ án với hệ thống chạ
 - Sửa constitution: ghi Sync Impact Report, tăng phiên bản theo semver (MAJOR: bỏ/đổi nghĩa nguyên tắc; MINOR: thêm
   nguyên tắc/mục; PATCH: diễn đạt), chủ dự án duyệt.
 
-**Version**: 1.3.0 | **Ratified**: 2026-12-20 | **Last Amended**: 2026-12-26
+**Version**: 1.4.0 | **Ratified**: 2026-12-20 | **Last Amended**: 2026-12-30
