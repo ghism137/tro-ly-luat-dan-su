@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 from intake.b4_items import WARN, item
 from intake.check_catalog import NUMBER
-from intake.evidence import _ANY_NUMBER, contains_number, contains_quote, normalize, read_date, read_effective_date
+from intake.evidence import _ANY_NUMBER, contains_number, contains_quote, join_numbers, normalize, read_date
+from intake.evidence import read_effective_date
 from intake.html_text import SourcePage
 from intake.ids import doc_id_from_number
 from intake.legal_sources import is_allowed_source
@@ -59,7 +60,7 @@ def _fold(text: str) -> str:
 
 def _quoted_doc_ids(quote: str) -> set[str]:
     found = set()
-    for match in NUMBER.finditer(normalize(quote)):
+    for match in NUMBER.finditer(join_numbers(normalize(quote))):
         try:
             found.add(doc_id_from_number(match[0]))
         except ValueError:
@@ -112,7 +113,7 @@ def unlisted_numbers(meta: Mapping, provenance: Mapping) -> list[dict]:
     known = {*listed, meta.get("consolidates"), meta.get("doc_id"),
              *_quoted_doc_ids(meta.get("official_number") or "")}
     # Every `n/…` that looks like a number, also of a form `NUMBER` does not know.
-    missing = [n for n in dict.fromkeys(_ANY_NUMBER.findall(normalize(proof["evidence"])))
+    missing = [n for n in dict.fromkeys(_ANY_NUMBER.findall(join_numbers(normalize(proof["evidence"]))))
                if not (ids := _quoted_doc_ids(n)) or not ids <= known]
     if not missing:
         return []

@@ -24,12 +24,18 @@ _AFTER_APPLY = re.compile(r"(?:thi hành|áp dụng)\s+(?:kể\s+)?từ(?:\s+ng�
 # "hết hiệu lực <what> kể từ ngày": same sentence, and no exception ("trừ …") in between.
 _AFTER_EXPIRY = re.compile(r"hết hiệu lực(?:(?!\btrừ\b)[^;.])*?\bkể từ(?:\s+ngày)?\s*$", re.IGNORECASE)
 _UNTIL = re.compile(r"\s*,?\s*(?:cho\s+)?đến\s+(?:hết\s+)?(?:ngày\s+)?\d", re.IGNORECASE)
-_ANY_NUMBER = re.compile(r"(?<![\w/.])\d+/(?:\d{4}/)?[^\W\d_][\w\-/]*")
+# PDF text breaks a number after a hyphen ("TT- ABC"): it goes on when a whole upper-case code follows.
+_ANY_NUMBER = re.compile(r"(?<![\w/.])\d+/(?:\d{4}/)?[^\W\d_](?:[\w\-/]|(?<=-)\s+(?=[A-ZĐ]{2}[A-ZĐ0-9]*(?!\w)))*")
 
 
 def normalize(text: str) -> str:
     """NFC, footnote marks `[^n]` removed, any run of white space written as one space. Case is kept."""
     return " ".join(unicodedata.normalize("NFC", _FOOTNOTE_MARK.sub("", text)).split())
+
+
+def join_numbers(text: str) -> str:
+    """`text` with the breaks inside official numbers taken out."""
+    return _ANY_NUMBER.sub(lambda m: "".join(m[0].split()), text)
 
 
 def contains_quote(source: str, quote: str) -> bool:
@@ -97,7 +103,7 @@ def read_effective_date(quote: str, official_number: str | None = None) -> dt.da
     `official_number` all of them must agree. With it, the date of that document is the first one after its number
     and before the next number.
     """
-    text = normalize(quote)
+    text = join_numbers(normalize(quote))
     dates = _effect_dates(text)
     if official_number is None:
         values = {value for _, value in dates}
@@ -120,4 +126,5 @@ def contains_number(quote: str, official_number: str) -> bool:
     """
     if not normalize(official_number):
         return False
-    return re.search(_number_pattern(official_number), normalize(quote).translate(_D_STROKE)) is not None
+    plain = join_numbers(normalize(quote)).translate(_D_STROKE)
+    return re.search(_number_pattern(official_number), plain) is not None

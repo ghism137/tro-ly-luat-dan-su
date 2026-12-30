@@ -203,7 +203,8 @@ class BlockedCodeTests(b5.DataCase):
     def test_failed_relation_line_stays_until_dropped(self):
         bad = b5.relation("replaces", b5.NEW, "Câu không có trong file.", b5.NEW)
         self.row("LD-01", NUM)
-        self.newer(lines=(bad,))
+        # No repealing sentence in this text: the line is made up, so dropping it leaves nothing to record.
+        self.item("LD-02", b5.NEW, lines=(bad,), effect=b5.LATER, day="2099-05-15")
         [entry] = [i for i in self.report("LD-02")["items"] if i["code"] == "evidence_not_found"]
         self.review("LD-02", [ACCEPT_STATUS, {"key": entry["key"], "action": "accept", "note": "n"}])
         self.refused("evidence_not_found", catalog_id="LD-02")

@@ -19,8 +19,9 @@ OLD, NEW, THIRD = "10_2030_ND-CP", "20_2031_ND-CP", "30_2032_ND-CP"
 TEXT = "1. Xưởng gỗ phải ghi sổ giao ca."
 
 
-def meta(doc_id, issued="2030-01-01", sha=None):
-    return {"doc_id": doc_id, "issued_date": issued, "file_sha256": sha or hashlib.sha256(doc_id.encode()).hexdigest()}
+def meta(doc_id, issued="2030-01-01", sha=None, consolidates=None):
+    out = {"doc_id": doc_id, "issued_date": issued, "file_sha256": sha or hashlib.sha256(doc_id.encode()).hexdigest()}
+    return out if consolidates is None else out | {"consolidates": consolidates}
 
 
 def chunk(doc_id, loc, start="2030-01-01", end=None, text=TEXT, tags=None):
@@ -40,7 +41,7 @@ def pairs(result):
 
 
 class Periods(unittest.TestCase):
-    metas = [meta(OLD, "2030-01-01"), meta(NEW, "2031-01-01")]
+    metas = [meta(OLD, "2030-01-01"), meta(NEW, "2031-01-01", consolidates=OLD)]
 
     def test_old_and_new_law_with_the_same_words_both_stay(self):
         chunks = [chunk(OLD, "d1", "2030-01-01", "2030-12-31"), chunk(NEW, "d1", "2031-01-01")]
@@ -66,8 +67,9 @@ class Periods(unittest.TestCase):
 
     def test_equal_periods_and_dates_keep_the_earlier_manifest_line(self):
         chunks = [chunk(OLD, "d1"), chunk(NEW, "d1")]
-        self.assertEqual(ids(dedupe(chunks, [meta(OLD), meta(NEW)]).chunks), [f"{OLD}#d1"])
-        self.assertEqual(ids(dedupe(chunks, [meta(NEW), meta(OLD)]).chunks), [f"{NEW}#d1"])
+        first, second = meta(OLD), meta(NEW, consolidates=OLD)
+        self.assertEqual(ids(dedupe(chunks, [first, second]).chunks), [f"{OLD}#d1"])
+        self.assertEqual(ids(dedupe(chunks, [second, first]).chunks), [f"{NEW}#d1"])
 
     def test_different_text_is_left_alone(self):
         chunks = [chunk(OLD, "d1"), chunk(NEW, "d1", text="2. Sổ giao ca được lưu tại kho.")]
@@ -84,20 +86,21 @@ class OneDocument(unittest.TestCase):
 
     def test_three_repeats_stay_and_the_single_copy_elsewhere_goes(self):
         chunks = [chunk(OLD, "d1"), chunk(NEW, "d5"), chunk(OLD, "d2"), chunk(OLD, "d3")]
-        result = dedupe(chunks, [meta(OLD, "2031-01-01"), meta(NEW, "2030-01-01")])
+        result = dedupe(chunks, [meta(OLD, "2031-01-01", consolidates=NEW), meta(NEW, "2030-01-01")])
         self.assertEqual(ids(result.chunks), [f"{OLD}#d1", f"{OLD}#d2", f"{OLD}#d3"])
         self.assertEqual(pairs(result), [(f"{NEW}#d5", f"{OLD}#d1")])
         self.assertEqual(result.repeated, [[f"{OLD}#d1", f"{OLD}#d2", f"{OLD}#d3"]])
 
     def test_dropped_repeats_are_not_listed_as_kept(self):
         chunks = [chunk(OLD, "d1"), chunk(OLD, "d2"), chunk(NEW, "d1")]
-        result = dedupe(chunks, [meta(OLD), meta(NEW, "2031-01-01")])
+        result = dedupe(chunks, [meta(OLD), meta(NEW, "2031-01-01", consolidates=OLD)])
         self.assertEqual(pairs(result), [(f"{OLD}#d1", f"{NEW}#d1"), (f"{OLD}#d2", f"{NEW}#d1")])
         self.assertEqual(result.repeated, [])
 
 
 class ChainsAndTags(unittest.TestCase):
-    metas = [meta(OLD, "2030-01-01"), meta(NEW, "2031-01-01"), meta(THIRD, "2032-01-01")]
+    metas = [meta(OLD, "2030-01-01"), meta(NEW, "2031-01-01", consolidates=OLD),
+             meta(THIRD, "2032-01-01", consolidates=OLD)]
 
     def test_a_chain_points_to_the_chunk_that_stays(self):
         # A in B in C; A comes from the newest document, so preferring by date alone would be wrong.
@@ -132,7 +135,7 @@ class ChainsAndTags(unittest.TestCase):
 
 class Input(unittest.TestCase):
     def test_any_input_order_gives_the_same_result(self):
-        metas = [meta(OLD), meta(NEW, "2031-01-01"), meta(THIRD)]
+        metas = [meta(OLD), meta(NEW, "2031-01-01", consolidates=OLD), meta(THIRD, consolidates=OLD)]
         chunks = [chunk(OLD, "d1", tags=["a_mau"]), chunk(NEW, "d1"), chunk(NEW, "d2"), chunk(THIRD, "d1", tags=["c_mau"]),
                   chunk(OLD, "d2", text="Đoạn riêng.")]
         expected = dedupe(chunks, metas)
@@ -167,15 +170,17 @@ class Files(unittest.TestCase):
 
 
 class AgainstExhaustiveSearch(unittest.TestCase):
-    """The result is the only set S where a chunk is in S exactly when no chunk of S from another document beats it."""
+    """Result is the only S where a chunk stays iff no chunk of S in the same family beats it."""
 
     def test_random_groups(self):
         rng = random.Random(20260727)
         docs = [OLD, NEW, THIRD]
         days = ["2030-01-01", "2030-06-01", "2031-01-01", "2031-06-01"]
-        dropped = 0
+        dropped = cross_total = 0
         for _ in range(600):
-            metas = [meta(d, rng.choice(days[:3])) for d in rng.sample(docs, len(docs))]
+            metas = [meta(d, rng.choice(days[:3]),
+                          consolidates=None if d == OLD else rng.choice([OLD, OLD, None]))
+                     for d in rng.sample(docs, len(docs))]
             chunks = []
             for n in range(rng.randint(1, 7)):
                 start = rng.choice(days)
@@ -183,25 +188,30 @@ class AgainstExhaustiveSearch(unittest.TestCase):
                 tags = rng.choice([None, [], ["a_mau"], ["b_mau"], ["c_mau", "a_mau"]])
                 chunks.append(chunk(rng.choice(docs), f"d{n + 1}", start, end, rng.choice(["Một.", "Một.", "Hai."]), tags))
             rng.shuffle(chunks)
-            keeper, tags = _exhaustive(chunks, metas)
+            keeper, tags, cross = _exhaustive(chunks, metas)
             result = dedupe(chunks, metas)
             dropped += len(result.dropped)
+            cross_total += cross
             self.assertEqual(ids(result.chunks), [i for i in ids(chunks) if i not in keeper])
             self.assertEqual(result.dropped, [Dropped(i, keeper[i]) for i in sorted(keeper)])
+            self.assertEqual(result.cross_family_groups, cross)
             self.assertEqual({c["chunk_id"]: set(c.get("contract_types", ())) for c in result.chunks}, tags)
             self.assertEqual(sorted(sum(result.repeated, [])), sorted(
                 a["chunk_id"] for a in result.chunks if any(
                     a is not b and (a["doc_id"], a["content_hash"]) == (b["doc_id"], b["content_hash"])
                     for b in result.chunks)))
         self.assertGreater(dropped, 200)  # the generator must reach the removing branches
+        self.assertGreater(cross_total, 20)
 
 
 def _exhaustive(chunks, metas):
     order = [m["doc_id"] for m in metas]
     issued = {m["doc_id"]: m["issued_date"] for m in metas}
+    family = {m["doc_id"]: m.get("consolidates") or m["doc_id"] for m in metas}
 
     def beats(b, a):
-        if a["doc_id"] == b["doc_id"] or a["content_hash"] != b["content_hash"]:
+        if a["doc_id"] == b["doc_id"] or family[a["doc_id"]] != family[b["doc_id"]] \
+                or a["content_hash"] != b["content_hash"]:
             return False
         ends = (a["valid_to"] or "9", b["valid_to"] or "9")
         if not (b["valid_from"] <= a["valid_from"] and ends[0] <= ends[1]):
@@ -229,11 +239,14 @@ def _exhaustive(chunks, metas):
         best = min((b for b in covering if issued[b["doc_id"]] == newest), key=lambda b: order.index(b["doc_id"]))
         keeper[a["chunk_id"]] = best["chunk_id"]
         tags[best["chunk_id"]] |= set(a.get("contract_types") or ())
-    return keeper, tags
+    by_hash = {}
+    for c in stable[0]:
+        by_hash.setdefault(c["content_hash"], set()).add(family[c["doc_id"]])
+    return keeper, tags, sum(len(fams) > 1 for fams in by_hash.values())
 
 
 class BuildWiring(BuildCase):
-    """`v2_build` blocks a repeated file and drops repeated chunks."""
+    """`v2_build` blocks a repeated file and drops same-family repeated chunks."""
 
     real_dedupe = True
     first, second = "01_2099_ND-CP", "02_2099_ND-CP"
@@ -246,7 +259,8 @@ class BuildWiring(BuildCase):
         self.assertEqual((result.dropped, result.repeated), ([], []))
 
     def test_repeats_across_documents_go_after_the_final_dates(self):
-        records = [self.add(), self.add(self.second, issued_date="2099-02-01")]
+        records = [self.add(), self.add(self.second, issued_date="2099-02-01", is_consolidated=True,
+                                        consolidates=self.first, consolidated_through=["03_2099_ND-CP"])]
         result = self.build(*records)
         self.assertEqual([c["chunk_id"] for c in result.chunks], [f"{self.second}#d1", f"{self.second}#d2"])
         self.assertEqual(pairs(result), [(f"{self.first}#d{n}", f"{self.second}#d{n}") for n in (1, 2)])
@@ -258,7 +272,8 @@ class BuildWiring(BuildCase):
                                          (f"{self.second}#d1", f"{self.first}#d1")])
 
     def test_a_dropped_chunk_hands_over_its_contract_types(self):
-        records = [self.add(), self.add(self.second, issued_date="2099-02-01")]
+        records = [self.add(), self.add(self.second, issued_date="2099-02-01", is_consolidated=True,
+                                        consolidates=self.first, consolidated_through=["03_2099_ND-CP"])]
         self.manifest(*records)
         row = {"contract_type": "hd_mau", "doc_id": self.first, "locator": "d1", "loai": "noi_dung",
                "muc_do": "bat_buoc", "evidence": "Quy tắc mẫu dùng cho kiểm thử", "verified_by": "thanh-vien-gia"}

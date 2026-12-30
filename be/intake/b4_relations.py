@@ -17,15 +17,17 @@ from intake.b4_items import WARN, item
 from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
+from intake.b4_repeal import ENDING, repeal_items
 from intake.b4_values import Files, _quoted_doc_ids, check_value
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
-from intake.evidence import contains_number, contains_quote, normalize
+from intake.evidence import contains_number, contains_quote, join_numbers, normalize
 from intake.html_text import read_snapshot
 from intake.ids import relation_id
 from intake.legal_sources import has_link_flag, site_of
 from intake.locators import position_unknown
 from intake.schemas import validate
+from intake.status_affected import own_file_names
 from intake.status_rules import PARTLY
 
 _CHANGES = ("amends", "supplements", "repeals", "replaces")
@@ -69,6 +71,12 @@ def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
         return source, ""
     if context.is_vbhn and target == context.original:
         return source, ""
+    # The body of a consolidated text repeals for the text it consolidates (FR-016), never from a footnote.
+    proof = row["provenance"]
+    if (context.is_vbhn and source == context.original and row["type"] in ENDING and target != context.doc_id
+            and proof.get("evidence_file") == context.files.text_name
+            and contains_quote(context.files.text, proof.get("evidence") or "")):
+        return target, ""
     return None, "Quan hệ không gắn với văn bản đang xét (hoặc chưa kiểm được consolidates)"
 
 
@@ -80,7 +88,8 @@ def _names(text: str, doc_id: str, context: _Context) -> bool:
 def _lead_proves(row: Mapping, other: str, context: _Context) -> bool:
     """FR-016 (a): a quote of `text.md` of the document under review, read under its titles and lead-ins."""
     proof = row["provenance"]
-    if (row["source_doc_id"] != context.doc_id or proof["evidence_file"] != context.files.text_name
+    if (row["source_doc_id"] not in (context.doc_id, context.original)
+            or proof["evidence_file"] != context.files.text_name
             or not contains_quote(context.files.text, proof["evidence"])):
         return False
     return lead_names(proof["evidence"], row["source_locator"], context.files.text, context.nodes,
@@ -90,6 +99,8 @@ def _lead_proves(row: Mapping, other: str, context: _Context) -> bool:
 def _source_meta(source: str, context: _Context) -> Mapping:
     if source == context.doc_id:
         return context.meta
+    if source == context.original:  # the consolidated text states the effective date of the text it consolidates
+        return {key: context.meta.get(key) for key in ("valid_from", "effective_exceptions")}
     found = [row for row in context.manifest if row.get("doc_id") == source]
     return found[0] if len(found) == 1 else {}
 
@@ -124,7 +135,7 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
         return ("schema", "Loại quan hệ này bắt buộc có effective_from") if row["type"] in _CHANGES else None
     source = row["source_doc_id"]
     meta = _source_meta(source, context)
-    named = next((n for n in NUMBER.findall(normalize(quote)) if _quoted_doc_ids(n) == {source}), None)
+    named = next((n for n in NUMBER.findall(join_numbers(normalize(quote))) if _quoted_doc_ids(n) == {source}), None)
     number = context.numbers.get(source) or meta.get("official_number") or named
     why = date_failure(row["effective_from"], quote, number,
                        source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context))
@@ -224,6 +235,11 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
             for r in [*relations, *inputs.approved_relations]):
         items.append(item("partial_repeal_without_relation", "status",
                           "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
+    own = own_file_names((inputs.intake, *inputs.stored))  # its stored rows are replaced by the lines above
+    stored = [r for r in inputs.approved_relations if r["provenance"]["evidence_file"] not in own]
+    items += repeal_items(inputs.text, context.nodes, context.files.text_name, [*relations, *stored],
+                          doc_id=context.doc_id, original=context.original, consolidated=context.is_vbhn,
+                          catalog_rows=(*inputs.catalog_rows, inputs.catalog_row))
     if context.is_vbhn:
         # An amending document approved earlier already has its relations in the store.
         items += amendment_items(inputs.text, inputs.structure, context.original,

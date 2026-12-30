@@ -213,7 +213,7 @@ Luật tách (FR-006, chủ dự án chốt 2026-12-25; số đo ở research R2
   `Điều N. {article_title}` + nội dung (FR-005; User Story 2). Phần này dựng lúc index (spec 012 T030, T031), không lưu vào `content`. `content` đã mở đầu bằng dòng
   `Điều N. {article_title}` (chunk cả Điều, chunk đầu của Điều dài) thì không ghép dòng đó lần nữa.
 - Trùng `content_hash` giữa hai chunk khác `doc_id`: chỉ xét khi hai văn bản cùng họ (FR-007), và chỉ bỏ một chunk khi thời gian hiệu lực của nó nằm trọn trong thời gian hiệu lực của chunk kia; khác thời gian thì giữ cả hai (§12). Chunk được giữ nhận thêm `contract_types` của chunk bị bỏ. Hai chunk cùng `doc_id` (kể cả ở file phụ lục riêng) trùng nhau thì giữ cả hai. Ghi số chunk bị bỏ, số chunk lặp trong cùng văn bản và số nhóm trùng chữ giữa hai văn bản không cùng họ vào IngestReport (FR-007).
-- Khoản chỉ sửa luật khác mà có `valid_to` theo FR-037 cũng là ranh giới bắt buộc: không nằm chung chunk với Khoản khác ngày (research R12) (chủ dự án duyệt 2026-12-29).
+- Khoản chỉ sửa luật khác mà có `valid_to` theo FR-037 cũng là ranh giới bắt buộc: không nằm chung chunk với Khoản khác ngày (research R12) (chủ dự án duyệt 2026-12-29). Điều chỉ có một Khoản và không quá max thì vẫn là một chunk, mang locator của Điều (`d1`, không phải `d1k1`), kể cả khi Khoản đó có `valid_to` theo FR-037 (chủ dự án duyệt 2026-12-30).
 
 ## 7. Payload Qdrant
 

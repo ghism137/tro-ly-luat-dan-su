@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from intake.b4_appendix import appendix_items
+from intake.b4_expiry import expiry_items
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
 from intake.b4_suspension import page_items, text_items
@@ -246,9 +247,11 @@ def check_fields(inputs: Inputs) -> FieldCheck:
     out, pages = merge_fields(inputs)
     intake, structure, doc_type = inputs.intake, inputs.structure, inputs.intake["doc_type"]
     status, pending = apply_status(out, inputs, pages)
+    url = inputs.catalog_row.get("source_url") or None
+    out.items += expiry_items(inputs.text, structure["nodes"], out.meta, url)
     out.meta["provenance"] = out.provenance
     out.items += unlisted_numbers(out.meta, out.provenance)
-    out.items += schema_items(out.meta, status_pending=pending, source_url=inputs.catalog_row.get("source_url") or None)
+    out.items += schema_items(out.meta, status_pending=pending, source_url=url)
     if "signers" not in out.meta and doc_type not in _NO_SIGNERS:
         out.items.append(item("signer_missing", "signers", "Không đọc được người ký", severity=WARN))
     for error in structure["errors"]:

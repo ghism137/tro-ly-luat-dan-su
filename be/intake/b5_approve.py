@@ -26,7 +26,8 @@ from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
 from intake.b5_merge import Merged, merge_review
-from intake.b5_review import ApproveError, check_approver, check_review, read_record, tidy_name
+from intake.b5_review import (ApproveError, check_approver, check_missing_snapshot, check_review, check_source_page,
+                              read_record, tidy_name)
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
                              folder_of, merge_relations, own_change, read_catalogs, read_keyed, with_generated)
 from intake.catalog import update_row
@@ -110,6 +111,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     undo = pending if same else {}
     day = dt.date.fromisoformat(journal["approved_on"]) if same else today
     store = root / "van_ban"
+    check_missing_snapshot(folder, catalog_path, catalog_id, by, intake, self_approve)
     inputs, lines, manifest_rows = prepare(folder, catalog_path, store / "relations.jsonl", today=day,
                                            status_override=override, undo=undo)
     if intake["id"] != catalog_id or report["doc_id"] != inputs.intake["doc_id"]:
@@ -120,6 +122,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     if row["download_status"] not in ("da_tai", "da_duyet"):
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
     by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
+    check_source_page(folder, inputs.intake, row, self_approve=self_approve)
     review = check_review(review_record, report, report_sha, catalog_id)
     _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 

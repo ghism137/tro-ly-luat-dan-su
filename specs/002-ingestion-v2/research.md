@@ -101,7 +101,10 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   bỏ dấu chú thích `[^n]`; phân biệt hoa/thường. Câu trích phải là chuỗi con của bản đã chuẩn hóa của `text.md` (với file
   văn bản) hoặc chữ hiển thị (với `__nguon*.html`). Giá trị khớp câu trích: ngày đọc bằng mẫu
   `ngày D tháng M năm YYYY` và `D/M/YYYY`, đúng một ngày trong câu hoặc ngày đứng ngay sau cụm "hiệu lực"; số hiệu: có
-  mặt nguyên văn trong câu (so sau khi chuẩn hóa `Đ`/`D` không phân biệt). Luật quan hệ: spec 002 FR-016.
+  mặt nguyên văn trong câu (so sau khi chuẩn hóa `Đ`/`D` không phân biệt). Khi đọc và so số hiệu, bỏ khoảng trắng (kể cả
+  xuống dòng) đứng ngay sau dấu gạch nối nếu theo sau là một mã viết hoa trọn vẹn từ hai chữ: `26/2099/TT- BLĐTBXH` là
+  `26/2099/TT-BLĐTBXH`; đây là lỗi ngắt chữ của PDF. Câu trích vẫn giữ nguyên văn. Số hiệu của chính văn bản (B2) mà bị ngắt
+  thì vẫn báo `number_unreadable` (chủ dự án duyệt 2026-12-30). Luật quan hệ: spec 002 FR-016.
 - **Lý do**: spec 001 FR-015; xác định, không cần model.
 - **Đã xét**: so mờ (fuzzy) theo tỷ lệ giống nhau: cho qua câu trích bị agent sửa chữ, trái mục đích "nguyên văn".
 

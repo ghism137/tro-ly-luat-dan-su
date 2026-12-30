@@ -181,6 +181,7 @@ class ReportTests(Case):
         self.assertNotIn("catalog_unavailable", report["warning_counts"])
         self.assertEqual([r["catalog_id"] for r in report["amending_rows_without_target"]], ["LD-03"])
         self.assertEqual(report["settings"]["max_chars"], 2000)
+        self.assertEqual(report["duplicates"]["cross_family_group_count"], 0)
         self.assertNotIn(_TEXT, data.decode("utf-8"))  # no text of the documents
         self.assertNotIn("catalog_unavailable", printed)
 
@@ -223,7 +224,9 @@ class CountTests(unittest.TestCase):
                   chunk("pl01~2", title=None, table=True), chunk("d9", doc_id=_LAW)]
         result = SimpleNamespace(
             documents=1, built=set(), blocked=[v2_build.BlockedDocument(_LAW, "a" * 1000)], blocked_lines=[],
-            skipped=[], warnings=[], chunks=chunks, dropped=[Dropped("a", "b")], repeated=[["a", "b"], ["c", "d", "e"]], dated=[],
+            skipped=[], warnings=[], chunks=chunks, dropped=[Dropped("a", "b")],
+            repeated=[["a", "b"], ["c", "d", "e"]], cross_family_groups=3, dated=[],
+            amending_expired=[], amending_unresolved=[],
             manifest=SimpleNamespace(documents=[fm.document_meta()], relations=[], blocked=[]))
         report = v2_report.build_report(result, catalog=[], as_of=_TODAY, chunks_sha256="0",
                                         options=v2_report.Options())
@@ -233,6 +236,7 @@ class CountTests(unittest.TestCase):
         self.assertEqual(counts["missing_article_title"], [f"{_DOC}#d5k"])
         self.assertEqual(counts["missing_source_url"], [f"{_LAW}#d9"])
         self.assertEqual(report["duplicates"]["repeated_in_document_count"], 5)
+        self.assertEqual(report["duplicates"]["cross_family_group_count"], 3)
         self.assertEqual((report["duplicates"]["dropped_count"], report["duplicates"]["dropped"]),
                          (1, [{"chunk_id": "a", "kept_chunk_id": "b"}]))
         self.assertEqual(len(report["blocked_documents"][0]["reason"]), 301)

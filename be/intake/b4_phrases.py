@@ -62,7 +62,7 @@ def amendments(note: str) -> list[str | None]:
     for at, start in enumerate(starts):
         number = _ANY_NUMBER.search(text, start, starts[at + 1] if at + 1 < len(starts) else len(text))
         if number:
-            out.append(number[0].rstrip("-/"))
+            out.append("".join(number[0].split()).rstrip("-/"))
         elif at + 1 == len(starts):
             out.append(None)
     return out

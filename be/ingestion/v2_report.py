@@ -1,4 +1,5 @@
-"""IngestReport of one run of `v2_chunker` (spec 002 T032; FR-007, FR-035, data-model §9).
+"""IngestReport of one run of `v2_chunker` (spec 002 T032, T075, T077; FR-007, FR-026, FR-035, FR-037,
+data-model §9).
 
     report = build_report(result, catalog=rows_or_None, as_of=day, chunks_sha256=digest, options=opts)
     write_report(path, report)
@@ -20,9 +21,11 @@ from intake.structure import PARSER_VERSION
 
 from .v2_gaps import find_gaps
 from .v2_split import Options
+from .v2_status import outdated_statuses
 
 REPORT_NAME = "ingestion_v2_report.json"
-GAP_WARNINGS = ("amender_not_ingested", "current_text_missing", "possible_replacement", "amendment_position_unknown")
+GAP_WARNINGS = ("amender_not_ingested", "current_text_missing", "possible_replacement", "amendment_position_unknown",
+                "amending_clause_expired", "amending_clause_unresolved", "status_outdated")
 _MAX_TEXT = 300
 _LEVELS = re.compile(r"d[0-9]+(?:dd|[a-z])?(?P<khoan>k[0-9]+(?:dd|[a-z])?(?:-k[0-9]+(?:dd|[a-z])?)?)?"
                      r"(?P<diem>p[a-z]{1,2}(?:-p[a-z]{1,2})?)?")
@@ -34,7 +37,9 @@ def build_report(result, *, catalog: list[dict] | None, as_of: date, chunks_sha2
     if catalog is None:
         warnings.append({"code": "catalog_unavailable",
                          "detail": "không đọc được catalog.csv: FR-035 chỉ xét relations.jsonl"})
-    gaps = find_gaps(result, catalog, as_of)
+    outdated, unchecked = outdated_statuses(result, as_of)
+    warnings += unchecked
+    gaps = {**find_gaps(result, catalog, as_of), "status_outdated": outdated}
     counts = Counter(warning["code"] for warning in warnings)
     counts.update({code: len(gaps[code]) for code in GAP_WARNINGS if gaps[code]})
     return _cut({
@@ -50,7 +55,8 @@ def build_report(result, *, catalog: list[dict] | None, as_of: date, chunks_sha2
         "chunks": _chunks(result),
         "duplicates": {"dropped_count": len(result.dropped), "dropped": [asdict(item) for item in result.dropped],
                        "repeated_in_document_count": sum(map(len, result.repeated)),
-                       "repeated_in_document": result.repeated},
+                       "repeated_in_document": result.repeated,
+                       "cross_family_group_count": result.cross_family_groups},
         "warning_counts": dict(counts),
         "warnings": warnings,
         **gaps,

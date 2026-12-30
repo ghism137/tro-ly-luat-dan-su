@@ -6,8 +6,8 @@ A document that cannot be trusted (source file, structure, schema, identifiers, 
 chunk and is listed in `blocked` with the reason; the others are still built (constitution V). Order of the output:
 documents in manifest order, then appendix files in manifest order, so that on a repeated `chunk_id` the appendix
 file is the one blocked, not its parent. An appendix file is blocked along with its parent. Effective dates are set
-once every document has its chunks (`v2_validity`). The command line is in `v2_chunker`; source files are read by
-`v2_sources`.
+once every document has its chunks (`v2_validity`, `v2_amending`). The command line is in `v2_chunker`; source
+files are read by `v2_sources`.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from intake.locators import depth
 from intake.schemas import validate
 from intake.structure.common import ARTICLE_RE, split_lines
 
+from .v2_amending import amending_clauses, outcomes
 from .v2_appendix import UNUSABLE, content_errors
 from .v2_chunker import chunk_document
 from .v2_contract_types import tag as tag_contract_types
@@ -53,16 +54,21 @@ class BuildResult:
     warnings: list[dict] = field(default_factory=list)  # {"code", ...}
     dropped: list[Dropped] = field(default_factory=list)  # repeats of another document, not in `chunks` (FR-007)
     repeated: list[list[str]] = field(default_factory=list)  # chunk_ids of equal text in one document, all kept
+    cross_family_groups: int = 0  # content_hash groups shared across unrelated document families (FR-007)
+    folder: Path | None = None  # `van_ban/` that was read
     manifest: Manifest = field(default_factory=Manifest)  # for the report, as are the next two
     built: set[str] = field(default_factory=set)  # doc_id of the manifest lines that gave chunks
     dated: list[dict] = field(default_factory=list)  # `chunks` before deduplication
+    amending_expired: list[dict] = field(default_factory=list)  # FR-037, as in the report
+    amending_unresolved: list[dict] = field(default_factory=list)
 
 
 def build(opts: Options, folder: Path | None = None) -> BuildResult:
     """Chunks of `folder` (default `docs_dir()`) in manifest order. Raises `FileNotFoundError` without a manifest."""
     folder = Path(folder) if folder is not None else docs_dir()
     manifest = load_manifest(folder)
-    out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked, manifest=manifest)
+    out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked, folder=folder,
+                      manifest=manifest)
     out.warnings = [{"code": "manifest", "detail": text} for text in manifest.warnings]
     known = {meta["doc_id"]: meta for meta in manifest.documents}
     amending = {r["source_doc_id"] for r in manifest.relations if r["type"] in ("amends", "supplements")}
@@ -108,6 +114,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             out.chunks += entry.chunks
             out.warnings += [{**warning, "doc_id": doc_id} for warning in entry.warnings]
     out.warnings += dated_warnings
+    out.amending_expired, out.amending_unresolved = outcomes([e for e in entries if e.meta["doc_id"] in built])
     # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
     # Must stay before deduplication, which hands the tags of a dropped chunk to the one that is kept (FR-007).
     out.warnings += tag_contract_types([e for e in entries if e.meta["doc_id"] in built], known,
@@ -118,6 +125,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     out.dated = out.chunks
     unique = dedupe(out.chunks, manifest.documents)  # last: it reads the final dates and tags
     out.chunks, out.dropped, out.repeated = unique.chunks, unique.dropped, unique.repeated
+    out.cross_family_groups = unique.cross_family_groups
     return out
 
 
@@ -173,6 +181,11 @@ def _entry(chunker: partial, meta: dict, doc, known: dict[str, dict], relations:
         if not any(chunk["chunk_id"].split("#")[1].startswith("d") for chunk in result.chunks):
             raise Blocked("không tìm thấy Điều nào")
         _check_swallowed(doc.text, result.nodes)
+    amending = [] if appendix else amending_clauses(meta, result.nodes, doc.text, known, relations)
+    if apart := [clause.locator for clause in amending if clause.last_day]:  # a chunk of its own (data-model §6)
+        result = chunker(cuts=cuts, amended=[*chunker.keywords["amended"], *apart])
+        for chunk in result.chunks:
+            chunk["cross_refs"] = refs.between(chunk["char_start"], chunk["char_end"])
     found = [(chunk["chunk_id"], error) for chunk in result.chunks for error in validate("chunk.schema.json", chunk)]
     if found:
         raise Blocked(f"sai chunk.schema.json, {len(found)} lỗi, đầu tiên ở {found[0][0]}: {found[0][1]}")
@@ -184,7 +197,7 @@ def _entry(chunker: partial, meta: dict, doc, known: dict[str, dict], relations:
                              "detail": "không có quan hệ sửa đổi nào từ " + ", ".join(missing)
                                        + ": phần đã gộp vẫn mang ngày của cả văn bản"})
     return Entry(meta, result.chunks, result.nodes, doc.text, warnings,
-                 recut=partial(_entry, chunker, meta, doc, known, relations))
+                 recut=partial(_entry, chunker, meta, doc, known, relations), amending=amending)
 
 
 def _check_appendix_id(meta: dict, known: Collection[str]) -> None:

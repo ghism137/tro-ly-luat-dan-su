@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from intake.evidence import (_ANY_NUMBER, _D_STROKE, _DATE, _effect_dates, _number_pattern, normalize,
+from intake.evidence import (_ANY_NUMBER, _D_STROKE, _DATE, _effect_dates, _number_pattern, join_numbers, normalize,
                              read_effective_date)
 from intake.locators import contains, depth
 
@@ -41,6 +41,7 @@ def preamble_date(preamble: str, source_number: str) -> str | None:
     """
     days = set()
     for line in map(normalize, preamble.split("\n")):
+        line = join_numbers(line)
         if not _is_subject(line, source_number):
             continue
         stated = {day for _, day in _effect_dates(line)}

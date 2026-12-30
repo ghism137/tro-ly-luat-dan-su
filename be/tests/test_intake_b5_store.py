@@ -125,7 +125,13 @@ class WriteTests(b5.DataCase):
         self.approved("LD-02")
         self.b4("LD-02")
         [entry] = [i for i in self.report("LD-02")["items"] if i["code"] == "agent_value" and i["kind"] == "relation"]
-        result = self.approved("LD-02", [ACCEPT_STATUS, {"key": entry["key"], "action": "drop"}])
+        # The sentence stays in the text, so dropping the line alone is refused (FR-016 item 7): the line leaves
+        # B3's file, B4 lists the sentence and the reviewer says why it needs no relation.
+        self.review("LD-02", [ACCEPT_STATUS, {"key": entry["key"], "action": "drop"}])
+        self.refused("repeal_without_relation", catalog_id="LD-02")
+        (self.folder("LD-02") / "proposed.relations.jsonl").write_bytes(b"")
+        self.b4("LD-02")
+        result = self.approved("LD-02", [ACCEPT_STATUS, {"key": f"d2|{DOC}", "action": "drop", "note": "Câu thử."}])
         # Nothing concludes the old status again, so it stays and the person is told to look.
         self.assertEqual(self.meta()["status"], "het_hieu_luc_toan_bo")
         self.assertEqual([x.split(":")[0] for x in result.unconcluded], [DOC])
