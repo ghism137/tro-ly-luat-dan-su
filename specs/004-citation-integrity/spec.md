@@ -10,6 +10,12 @@
 
 Nguồn: Doc_for_v2 file 5 (toàn bộ), file 2 (vấn đề 10, validator chỉ kiểm từ vựng).
 
+## Clarifications
+
+### Session 2026-12-20 (issue #19)
+
+- Q: Kiểm tra entailment cho khẳng định có số liệu làm ngay hay để sau? → A: Làm ngay trong MVP, chỉ cho khẳng định có số liệu, bằng model open-weight tự host (chi phí theo giờ GPU, không theo token) (FR-009).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Trích dẫn không thể bịa (Priority: P1)
@@ -82,7 +88,7 @@ quan → chọn văn bản sau và nêu cả hai, nhưng từ 01/03/2027 phải 
   - Cùng cấp, khác cơ quan ban hành: theo bảng ưu tiên; cặp chưa có trong bảng thì nêu cả hai, gắn `conflict_needs_review`.
   - Code và LLM MUST NOT tự kết luận quy định nào cụ thể hơn.
 - **FR-008**: Mẫu câu cho các trạng thái (S1, S3, xung đột) và các câu ở FR-011, FR-013, FR-014 MUST thống nhất giữa backend và frontend.
-- **FR-009**: Kiểm tra entailment cho khẳng định có số liệu [NEEDS CLARIFICATION: làm trong v2 (tốn chi phí, NLI tiếng Việt cần đánh giá) hay để sau?]
+- **FR-009**: Khẳng định có số liệu MUST được kiểm tra entailment, tức đoạn trích có thật sự hỗ trợ khẳng định không, bằng model open-weight tự host. Làm ngay trong MVP; khẳng định không có số liệu thì không kiểm bước này (chủ dự án chốt 2026-12-20, #19).
 - **FR-010**: Câu trả lời trích văn bản có `status = chua_xac_dinh` MUST kèm câu "Chưa xác nhận tình trạng hiệu lực của văn bản này", dựng bằng code từ metadata, không để LLM tự viết. Văn bản vẫn được dùng làm căn cứ bình thường (spec 001 FR-029; chủ dự án chốt 2026-12-24).
 - **FR-011**: Câu nói về tình trạng hiệu lực của mỗi trích dẫn MUST được dựng bằng code từ nhãn và ngày của chunk, không để LLM tự viết (chủ dự án duyệt 2026-12-30):
 
