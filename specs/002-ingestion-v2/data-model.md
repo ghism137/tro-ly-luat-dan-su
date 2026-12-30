@@ -120,7 +120,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `duplicate_document` | Hai file chữ ngang hạng, khác nội dung cho cùng một `doc_id` (§12): `accept` là xác nhận dùng file B1 đã chọn, tên file nêu trong `detail`. Văn bản đã duyệt mà file đang xét khác bản trong `manifest.jsonl` (§12): `key` là `doc_id`, `detail` nêu file cũ và file mới, `accept` là xác nhận ghi đè | ngang hạng: block (chủ dự án duyệt 2026-12-27); đã duyệt, khác file: block (chủ dự án duyệt 2026-12-28) |
 | `signer_missing` | Không đọc được người ký (spec 001 FR-030) | warn |
 | `structure_error` | Mỗi mục trong `errors` của `structure.json`; `kind = document`, `key` là `code\|detail` của lỗi. Hết khi `review.json` có `accept` kèm `note` không rỗng cho đúng mục đó; `override`, `drop` không dùng được. Lỗi ở file phụ lục riêng: `key` là `plNN\|code\|detail`; phụ lục không dùng được: `code` của lỗi là `appendix_unusable` (FR-034) | block |
-| `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10 | theo mục |
+| `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10. Gồm cả câu sửa đổi, bổ sung văn bản khác trong thân VBHN, kèm số hiệu, chưa có quan hệ (FR-016 ý 17): `kind = document`, `key` là `amends\|locator\|doc_id` của văn bản bị sửa, mức warn (chủ dự án duyệt 2026-12-30) | theo mục |
 
 **Người duyệt ghi mục còn thiếu** bằng `override` tại đúng `key` của mục trong `report.json` (chủ dự án duyệt 2026-12-30):
 - Mục của meta (`expiry_exceptions`, `retroactive`, `effective_exceptions`): `key` của mục bị chặn, `value` là một mục của trường đó, `provenance` của quyết định là căn cứ của mục. Các mục đã có được giữ.
