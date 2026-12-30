@@ -15,6 +15,7 @@ from pathlib import Path
 
 from intake.b4_items import BLOCK
 from intake.b4_repeal import CODE as REPEAL
+from intake.catalog import read_catalog
 from intake.legal_sources import is_allowed_source
 from intake.schemas import validate
 
@@ -105,6 +106,39 @@ def check_approver(by: str, assignee: str, self_approve: bool = False, *, crawle
     if self_approve and not same:
         raise ApproveError("--tu-duyet chỉ dùng khi --by là người tải (assignee); bỏ cờ này")
     return tidy_name(by)
+
+
+def _snapshot_ok(folder: Path, name: str) -> bool:
+    return bool(name) and Path(name).name == name and name not in (".", "..") and "\\" not in name \
+        and (folder / name).is_file()
+
+
+def check_source_page(folder: Path, intake: Mapping, row: Mapping, *, self_approve: bool) -> None:
+    """P0 self-approval requires a saved source page in `xu_ly/{id}/` (spec 001 FR-011, FR-013; spec 002 FR-017)."""
+    if not self_approve or (row.get("priority") or "").strip() != "P0":
+        return
+    names = intake.get("source_snapshot") or ()
+    missing = [n for n in names if not _snapshot_ok(folder, n)]
+    if not names or missing:
+        why = f"không thấy {', '.join(missing)}" if missing else "thiếu bản lưu trong intake.json"
+        raise ApproveError(
+            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/ ({why}): "
+            "lưu trang nguồn vào nhap/ rồi chạy lại từ B1, hoặc nhờ người khác duyệt")
+
+
+def check_missing_snapshot(folder: Path, catalog_path: Path, catalog_id: str, by: str, intake: Mapping,
+                           self_approve: bool) -> None:
+    """Fail with the P0 source-page reason before `prepare` raises `FileNotFoundError` on a deleted snapshot."""
+    names = intake.get("source_snapshot") or ()
+    if not self_approve or intake.get("id") != catalog_id or not any(not _snapshot_ok(folder, n) for n in names):
+        return
+    if not catalog_path.is_file():
+        return
+    found = [r for r in read_catalog(catalog_path) if r["id"] == catalog_id]
+    if len(found) != 1 or found[0]["download_status"] not in ("da_tai", "da_duyet"):
+        return
+    check_approver(by, found[0].get("assignee") or "", self_approve, crawler=intake.get("crawler") or "")
+    check_source_page(folder, intake, found[0], self_approve=self_approve)
 
 
 def check_human(proof: Mapping, *, today: dt.date, link_flagged: bool) -> None:
