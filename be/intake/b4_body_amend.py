@@ -203,8 +203,8 @@ def _amend_covered(claim: _AmendClaim, relations: Sequence[Mapping]) -> bool:
         for rel in usable:
             place = rel["target_locator"]
             if place is None or any(
-                overlaps(p, place) or (p not in (None, "?") and p.split("p")[0] == place.split("p")[0])
-                for p in claim.parts
+                overlaps(p, place) or p.split("p")[0] == place.split("p")[0]
+                for p in claim.parts if p not in (None, "?")
             ) or (any(p and p.startswith("d") and "k" not in p for p in claim.parts) and place.startswith("d")):
                 return True
         return False
