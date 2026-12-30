@@ -15,6 +15,7 @@ from ingestion.v2_manifest import _date_errors
 from intake.b4_affected import KEY_PREFIX
 from intake.b5_appendix import settle
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
+from intake.b4_expiry import EXCEPTION, OWN, expiry_items
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
 from intake.b4_relations import check_relations, line_key
@@ -54,6 +55,10 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
         return action == "drop" and entry["key"] == SUSPENDS and _noted(decision)
     if code == REPEAL:  # "this sentence does not end that text"; a relation is added by `add_relations`
         return action == "drop" and _noted(decision)
+    if code == EXCEPTION:  # the sentence stands: a person says what stays in force, and for whom
+        return action == "accept" and _noted(decision)
+    if code == OWN:  # a day, or "the sentence does not say that"
+        return _noted(decision) if action == "drop" else action == "override" and decision["value"] is not None
     if code == "structure_error":
         return action == "accept" and _noted(decision)
     if entry["kind"] == "relation" or code in ("catalog_mismatch", "missing_required", "amendment_without_relation"):
@@ -166,7 +171,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
                                "review này; nếu sai thì drop quan hệ, hoặc duyệt lại chính văn bản đó")
         if decision["action"] == "accept" or key == "status" or any(e["kind"] == "relation" for e in entries):
             continue
-        if codes in ({SUSPENSION}, {REPEAL}):  # a noted `drop` (`_settled`): there is no field to change
+        if codes in ({SUSPENSION}, {REPEAL}, {OWN}):  # a noted `drop` (`_settled`): there is no field to change
             continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
@@ -178,16 +183,20 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     if (decision := review.decisions.get("valid_to")) and decision["action"] == "override":
         apply_field(meta, provenance, decision, by_key["valid_to"], files, nodes, today=today)
     meta["provenance"] = provenance
-    # Held against today's entries too, whatever the report said.
-    suspended = [e for e in out.items if e["code"] == SUSPENSION
-                 and not _settled(e, review.decisions.get(e["key"], {"action": None}), meta)]
+    # Held against today's entries too, whatever the report said. A decision settles `own_expiry_missing` only when
+    # the reviewer saw it: a `drop` of an agent's `valid_to` is not a word on the sentence.
+    shown = {(e["key"], e["code"]) for e in items}
+    today_ = [e for e in out.items if e["code"] == SUSPENSION] + expiry_items(inputs.text, nodes, meta)
+    held = [e for e in today_ if e["severity"] == BLOCK
+            and not (_settled(e, review.decisions.get(e["key"], {"action": None}), meta)
+                     and (e["code"] != OWN or (e["key"], e["code"]) in shown))]
 
     check = Merge(meta=meta, provenance=provenance)
     catalog_checks(check, inputs)
     # Replacing the approved files stays an entry of the merged values; `accept` is the confirmation it asks for.
     still_open += [e for e in check.items if e["severity"] == BLOCK and not (
         e["code"] == "duplicate_document" and review.decisions.get(e["key"], {}).get("action") == "accept")]
-    still_open += suspended
+    still_open += held
     still_open += schema_items(meta, status_pending=False)
     if meta.get("status") == EXPIRED and meta.get("valid_to") is None:
         still_open.append({"key": "valid_to", "code": "missing_required"})

@@ -19,6 +19,12 @@ CODES: dict[str, tuple[str, str]] = {
     "suspension": ("Ngưng hiệu lực", "Chưa có cách lưu tình trạng ngưng nên chưa duyệt được: không `accept`, "
                    "`override` được. Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì "
                    "`drop` kèm `note` nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
+    "expiry_with_exception": ("Hết hiệu lực có ngoại lệ \"trừ\"", "Kho chưa lưu được ngoại lệ: ngày hết hiệu lực vẫn "
+                              "áp cho cả văn bản. Chỉ `accept` kèm `note` nêu phần nào còn áp dụng và cho ai; một "
+                              "quyết định gỡ mọi câu cùng key, đọc hết trước. Không `drop`, `override` được."),
+    "own_expiry_missing": ("Văn bản tự ghi ngày hết hiệu lực mà chưa có valid_to", "`override` điền `valid_to` (ngày "
+                           "cuối còn hiệu lực) kèm `provenance`, hoặc `drop` kèm `note` khi câu không nói vậy. Không "
+                           "`accept` được."),
     "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "

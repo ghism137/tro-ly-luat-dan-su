@@ -1,4 +1,5 @@
-"""B4: suspension of effect, "ngưng hiệu lực" (spec 002 FR-016, data-model §4, spec 001 FR-029).
+"""B4: suspension of effect, "ngưng hiệu lực" and the wordings that mean the same (spec 002 FR-016 ý 9,
+data-model §4, spec 001 FR-029).
 
 It is temporary: a suspended text is neither expired nor in force. Nothing stores that yet, so a text that records
 one is not approved. It is recorded by B3 (`conflicts`, `field = suspends`) or printed on a saved source page.
@@ -11,11 +12,17 @@ from collections.abc import Iterable, Mapping
 
 from intake.b4_items import WARN, item
 from intake.evidence import normalize
-from intake.html_text import SourcePage
+from intake.html_text import PAGE_SUSPENDED, SourcePage
 
 CODE = "suspension"
 KEY = "suspends"
-_PHRASE = re.compile(r"ngưng\s+(?:hiệu\s+lực|thi\s+hành|áp\s+dụng)", re.IGNORECASE)
+# Stopping the enforcement of a judgment is court procedure, not a suspension of a text ("án lệ" is a text).
+_JUDGMENT = r"(?!\s+(?:bản\s+)?án(?!\w)(?!\s+lệ))"
+# "ngưng" counts before any object. "ngừng" and "đình chỉ" also stop measures and duties, which are not texts.
+_PHRASE = re.compile(
+    rf"(?:tạm\s+)?(?:ngưng(?:\s+việc)?\s+(?:hiệu\s+lực|(?:thi\s+hành|áp\s+dụng){_JUDGMENT})"
+    rf"|(?<!\w)(?:ngừng|đình\s+chỉ)(?:\s+việc)?\s+(?:hiệu\s+lực|(?:thi\s+hành|áp\s+dụng){_JUDGMENT}"
+    r"(?!\s+(?:biện\s+pháp|công\s+vụ|nhiệm\s+vụ))))", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.;!?]) ")
 _AROUND = 100  # characters kept on each side of the phrase
 _SHOWN = 3
@@ -64,7 +71,7 @@ def text_items(proposed: object, texts: Iterable[str]) -> list[dict]:
 def page_items(pages: Mapping[str, SourcePage], url: str | None) -> list[dict]:
     """The entry of the first saved page that prints a suspension; its key is `status`, which nothing settles."""
     for name, page in sorted(pages.items()):
-        if page.status and page.status.casefold().startswith("ngưng"):
+        if page.status and PAGE_SUSPENDED.fullmatch(page.status):
             return [item(CODE, "status", f"Trang nguồn {name} ghi {page.status!r}, không kết luận status",
                          method="source_page", evidence=page.status, evidence_file=name, source_url=url)]
     return []

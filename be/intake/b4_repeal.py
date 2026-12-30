@@ -101,8 +101,31 @@ def _sentences(masked: str, start: int, end: int) -> list[tuple[int, int]]:
     return [(a, b) for a, b in zip(edges[::2], edges[1::2]) if a < b]
 
 
-# The same reading of lines and sentences serves the amending clauses of ingestion (FR-037).
-mask, paragraphs, sentence_spans = _mask, _lines, _sentences
+def _outline(masked: str, start: int, end: int):
+    """`(level, sentences, leads)` of each paragraph; `leads`: its last sentence leads what stands under it, that
+    is every later paragraph until one of the same or a higher level (a smaller number)."""
+    levels: list[float] = []  # of the paragraphs that lead the one being read
+    before, level = "", 0.0
+    for first, last in _lines(masked, start, end):
+        line = masked[first:last]
+        marked = next((depth for depth, pattern in _LEVELS if pattern.match(line)), None)
+        if marked is not None:
+            level = marked
+        elif before.endswith(":") and levels:
+            level = levels[-1] + 0.5
+        elif not before.endswith(";"):
+            level = 0.5  # a plain paragraph stands under the title only
+        levels = [above for above in levels if above < level]
+        before = line.rstrip(" §”\"")
+        sentences = _sentences(masked, first, last)
+        leads = bool(sentences) and (level == 0 or before.endswith(":") or before.endswith("như sau."))
+        if leads:
+            levels.append(level)
+        yield level, sentences, leads
+
+
+# The same reading serves the amending clauses of ingestion (FR-037) and `intake.b4_expiry`.
+mask, paragraphs, sentence_spans, outline = _mask, _lines, _sentences, _outline
 
 
 class _Reader:
@@ -114,23 +137,11 @@ class _Reader:
     def article(self, start: int, end: int) -> None:
         stack: list[_Lead] = []
         leads: list[_Lead] = []
-        before, level = "", 0.0
-        for first, last in _lines(self.masked, start, end):
-            line = self.masked[first:last]
-            marked = next((depth for depth, pattern in _LEVELS if pattern.match(line)), None)
-            if marked is not None:
-                level = marked
-            elif before.endswith(":") and stack:
-                level = stack[-1].level + 0.5
-            elif not before.endswith(";"):
-                level = 0.5  # a plain paragraph stands under the title only
+        for level, sentences, leading in _outline(self.masked, start, end):
             stack = [lead for lead in stack if lead.level < level]
-            before = line.rstrip(" §”\"")
-            sentences = _sentences(self.masked, first, last)
             for at, (a, b) in enumerate(sentences):
                 made = len(self.claims)
                 docs = self.sentence(a, b, stack)
-                leading = level == 0 or before.endswith(":") or before.endswith("như sau.")
                 if at + 1 < len(sentences) or not leading:
                     continue
                 text = self.masked[a:b]
