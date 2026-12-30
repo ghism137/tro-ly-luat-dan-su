@@ -29,4 +29,4 @@ MVP đề xuất: 001–007 và 012 cho **hợp đồng lao động**. 008–011
 | 007 | Rerank: GPU thuê (`RERANK_URL`), reranker qua API, hay bỏ rerank ở bước rà soát? |
 | 008 | Dịch vụ search có lọc domain nào, hay API vbpl.vn? |
 | 010 | Store memory (SQLite/Postgres) và có cần nhiều người dùng không? |
-| 012 | Lấy thời điểm từ câu hỏi (#97); thông tư, nghị định đứng trước luật (#95)? |
+| 012 | Thông tư, nghị định đứng trước luật (#95)? |

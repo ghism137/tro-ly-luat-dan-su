@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No open questions remain (#95, #97 ở mục "Chưa quyết")
+- [ ] No open questions remain (#95 ở mục "Chưa quyết")
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [ ] Success criteria are technology-agnostic (no implementation details)

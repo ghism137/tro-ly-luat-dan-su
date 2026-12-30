@@ -17,6 +17,7 @@ R13, R14, R22 chuyển từ `specs/002-ingestion-v2/research.md` ngày 2026-12-2
 - **Sửa 2026-12-30** (chủ dự án duyệt, FR-004): bộ lọc trên chạy cho từng mốc. `as_of` bằng ngày hỏi thì vẫn là hai truy vấn. `as_of` khác ngày hỏi thì thêm một truy vấn ở ngày hỏi;
   gộp theo `chunk_id`, nhãn tính bằng code từ `valid_from`, `valid_to` và hai mốc (data-model §13). Cận trên của nhóm `sap_hieu_luc` là `max(ngày hỏi + UPCOMING_MONTHS, as_of)`.
   Bộ lọc của Qdrant chỉ thấy ngày hết hiệu lực chung, nên phần `ngoai_le` lấy bằng truy vấn riêng: chunk có `effect_refs` hoặc `expiry_exceptions`, đã qua `valid_to`.
+  Phần áp dụng trở về trước cũng lấy bằng truy vấn riêng, khi `as_of` khác ngày hỏi: `applies_from ≤ as_of < valid_from` (FR-044).
 - **Đã xét** (2026-12-30): chỉ tìm ở `as_of` (sai nhãn khi hỏi về tương lai, và không liên hệ được với hiện tại khi hỏi về quá khứ); quy mốc tương lai xa về một mốc gần (không cần: giữa hai lần
   thay đổi luật thì kết quả ở mọi ngày như nhau).
 
@@ -40,3 +41,20 @@ R13, R14, R22 chuyển từ `specs/002-ingestion-v2/research.md` ngày 2026-12-2
   `hon_nhan_gia_dinh`, `dat_dai`, `chung` (spec 001). Chỉ `lao_dong` trùng nhau, nên router phải đổi bộ ví dụ theo tên của spec 001 trước khi dùng với kho v2.
 - **Đã xét**: giữ lọc cứng và chỉ bỏ lọc khi không có kết quả, như hiện nay (câu hỏi chạm hai lĩnh vực vẫn có kết quả ở một lĩnh vực nên không bao giờ
   được mở rộng); bỏ hẳn router (mất tín hiệu có ích khi kho lớn lên).
+
+## R27. Đọc ngày trong câu hỏi và báo thay đổi sắp tới (FR-042, FR-043, FR-044)
+
+- **Quyết định** (chủ dự án duyệt 2026-12-30, #97): model tách việc và chép nguyên văn cụm chỉ ngày, code đổi ra ngày và chọn `as_of`; thay đổi sắp tới tra theo quan hệ.
+- **Chỗ đặt bước đọc ngày**: sau bước tách câu hỏi (`split`), trước bước tra cứu, trong `be/agent/graph.py`. Mỗi câu hỏi con mang `as_of` của nó vào lượt tra cứu.
+- **Khi nào dùng reasoning**: LangGraph không tự chọn. Nó chỉ nối các bước; nhánh rẽ là hàm Python thuần, như các hàm `_after_*` đang có. Lượt đầu gửi `reasoning_effort = "none"`; code kiểm không đạt hoặc có từ hai ngày
+  khác nhau thì gửi lại một lần với mức cao hơn. Đổi mức của cùng một model, chưa cần model thứ hai. `be/llm/openai_compat.py` đã nhận tham số này; `be/llm/groq.py` bỏ qua nó, nên phải đo trên đường gọi model đang dùng thật.
+- **So cụm ngày với câu người dùng viết**: bước `rewrite` viết lại câu hỏi bằng LLM. So với câu đã viết lại thì ngày bịa ở bước đó vẫn qua được.
+- **Tra thay đổi trước khi tổng hợp**, cho mọi chunk đã truy xuất, để model có chữ mới khi viết; có câu trả lời rồi thì bỏ thay đổi không chạm quy định được trích. Không gọi thêm model.
+- **Căn cứ của `co_the_da_het`**: spec 002 research R26.
+- **Đã xét**:
+  - Chỉ dùng code để đọc ngày: câu có hai việc khác ngày thì code không biết ngày nào của việc nào.
+  - Để model trả thẳng `as_of`: không kiểm được, trái constitution II.
+  - Luôn bật reasoning: tốn thời gian và chi phí cho câu không có ngày. Đo ở SC-011 rồi mới chọn.
+  - Tìm thay đổi sắp tới bằng độ giống nghĩa: chunk chữ mới có thể nằm ngoài top-k, và thay đổi của quy định khác bị báo nhầm.
+  - Luôn hỏi lại khi thiếu ngày: hỏi thừa khi luật không đổi trong khoảng đó.
+- **Giới hạn**: `kho_den_ngay` là ngày tải văn bản gần nhất, không chứng minh kho đủ mọi văn bản ban hành tới ngày đó.
