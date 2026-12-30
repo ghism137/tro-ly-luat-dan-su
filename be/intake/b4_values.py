@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 
 from intake.b4_items import WARN, item
 from intake.check_catalog import NUMBER
-from intake.evidence import _ANY_NUMBER, _DATE, _date_of, contains_number, contains_quote, join_numbers, normalize
-from intake.evidence import read_date, read_effective_date
+from intake.evidence import (_ANY_NUMBER, _DATE, _date_of, contains_number, contains_quote, from_signing_date,
+                             join_numbers, normalize, read_date, read_effective_date)
 from intake.html_text import SourcePage
 from intake.ids import doc_id_from_number
 from intake.legal_sources import is_allowed_source
@@ -78,13 +78,20 @@ def _end_date_matches(value: object, quote: str) -> bool:
     return value == day.isoformat()
 
 
-def _matches(name: str, value: object, quote: str, proof_file: str, files: Files) -> bool:
+def _matches(name: str, value: object, quote: str, proof_file: str, files: Files, *,
+             issued_date: str | None = None, doc_type: str | None = None,
+             official_number: str | None = None) -> bool:
     if name == "official_number":
         return isinstance(value, str) and contains_number(quote, value)
-    if name in ("issued_date", "valid_from"):
-        read = read_date if name == "issued_date" else read_effective_date
-        day = read(quote)
+    if name == "issued_date":
+        day = read_date(quote)
         return day is not None and day.isoformat() == value
+    if name == "valid_from":
+        day = read_effective_date(quote)
+        if day is not None:
+            return day.isoformat() == value
+        return bool(issued_date and from_signing_date(quote, doc_type=doc_type, official_number=official_number)
+                    and value == issued_date)
     if name == "valid_to":
         return _end_date_matches(value, quote)
     if name in ("issuer", "official_title", "source_doc_id"):
@@ -122,7 +129,9 @@ def unlisted_numbers(meta: Mapping, provenance: Mapping) -> list[dict]:
                  severity=WARN, evidence=proof["evidence"], evidence_file=proof.get("evidence_file"))]
 
 
-def check_value(name: str, value: object, provenance: Mapping | None, files: Files, *, method: str) -> Failure:
+def check_value(name: str, value: object, provenance: Mapping | None, files: Files, *, method: str,
+                issued_date: str | None = None, doc_type: str | None = None,
+                official_number: str | None = None) -> Failure:
     """`method` is the only way this value may claim to have been read ("file_text" for B2, "agent" for B3)."""
     if has_outer_space(value):
         return "schema", "Giá trị có khoảng trắng hoặc xuống dòng ở đầu, cuối"
@@ -136,7 +145,8 @@ def check_value(name: str, value: object, provenance: Mapping | None, files: Fil
     quote, proof_file = provenance["evidence"], provenance["evidence_file"]
     if not files.holds(proof_file, quote):
         return "evidence_not_found", "Câu trích không có trong file được nêu"
-    if not _matches(name, value, quote, proof_file, files):
+    if not _matches(name, value, quote, proof_file, files, issued_date=issued_date, doc_type=doc_type,
+                    official_number=official_number):
         return "value_mismatch", "Giá trị không đọc ra được từ câu trích"
     return None
 

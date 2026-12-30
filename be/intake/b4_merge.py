@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
+from intake.b4_dates import signing_valid_from
 from intake.b4_items import WARN, item, proof_extra
 from intake.b4_suspension import is_suspension
 from intake.b4_values import Files, check_value, exception_failure, has_outer_space
@@ -68,7 +69,9 @@ def merge_b3(out: Merge, proposed: Mapping, files: Files, nodes: list[dict], doc
         elif value is None:
             continue
         else:
-            failure = check_value(name, value, proof, files, method="agent")
+            failure = check_value(name, value, proof, files, method="agent",
+                                  issued_date=out.meta.get("issued_date"), doc_type=doc_type,
+                                  official_number=out.meta.get("official_number"))
             if not failure and name == "is_consolidated" and value is not (doc_type == "vbhn"):
                 failure = "value_mismatch", "is_consolidated trái với doc_type của B1"
             if failure:
@@ -157,3 +160,19 @@ def usable_proposal(out: Merge, proposed: Mapping | None) -> Mapping | None:
         path, _, rule = error.partition(": ")
         out.items.append(item("schema", path, f"proposed.meta.json: {rule}"))
     return None if errors else proposed
+
+
+def merge_sources(out: Merge, fields: Mapping, proposed: Mapping | None, files: Files, nodes: list[dict],
+                  doc_type: str) -> None:
+    """Merge B2, B3, and signing-date `valid_from` when `issued_date` is proven (spec 002 FR-016 item 13)."""
+    merge_b2(out, fields, files)
+    if proposed:
+        # parent_doc_id has a code default of None, which a proven value replaces.
+        del out.meta["parent_doc_id"]
+        merge_b3(out, proposed, files, nodes, doc_type)
+        out.meta.setdefault("parent_doc_id", None)
+    if "valid_from" not in out.meta and out.meta.get("issued_date") and "issued_date" in out.provenance:
+        if quote := signing_valid_from(files.text, nodes, doc_type, out.meta.get("official_number")):
+            out.meta["valid_from"] = out.meta["issued_date"]
+            out.provenance["valid_from"] = {"method": "file_text", "evidence": quote,
+                                              "evidence_file": files.text_name}

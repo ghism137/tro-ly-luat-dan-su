@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from intake.b4_appendix import appendix_items
 from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
-from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
+from intake.b4_merge import Merge, merge_sources, usable_proposal
 from intake.b4_suspension import page_items, settle_suspensions, text_items
 from intake.b4_values import Files, has_outer_space, unlisted_numbers
 from intake.check_catalog import STATUS
@@ -230,13 +230,9 @@ def merge_fields(inputs: Inputs) -> tuple[Merge, dict[str, SourcePage]]:
              for name, html in inputs.snapshots.items()}
     notes = () if "structure.json" in stale else tuple(f["text"] for f in structure["footnotes"])
     files = Files(intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row), notes)
-    merge_b2(out, structure["fields"] if "structure.json" not in stale else {}, files)
     proposed = None if "proposed.meta.json" in stale else usable_proposal(out, inputs.proposed)
-    if proposed:
-        # parent_doc_id has a code default of None, which a proven value replaces.
-        del out.meta["parent_doc_id"]
-        merge_b3(out, proposed, files, structure["nodes"], doc_type)
-        out.meta.setdefault("parent_doc_id", None)
+    merge_sources(out, {} if "structure.json" in stale else structure["fields"], proposed, files,
+                  structure["nodes"], doc_type)
     catalog_checks(out, inputs)
     _page_checks(out, inputs, pages)
     said = None if "proposed.meta.json" in stale else inputs.proposed

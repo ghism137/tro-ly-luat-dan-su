@@ -43,7 +43,8 @@ def _check_blank(name: str, value: object, blank: frozenset[str], current: objec
 
 
 def check_override(name: str, decision: Mapping, files: Files, *, today: dt.date, blank: frozenset[str] = frozenset(),
-                   current: object = None, catalog_number: str = "") -> None:
+                   current: object = None, catalog_number: str = "", issued_date: str | None = None,
+                   doc_type: str | None = None, official_number: str | None = None) -> None:
     """`blank`, `current` (merged value), `catalog_number` matter only for `BY_PERSON_IF_BLANK`."""
     value, proof = decision["value"], decision["provenance"]
     if has_outer_space(value):
@@ -59,7 +60,8 @@ def check_override(name: str, decision: Mapping, files: Files, *, today: dt.date
     method, source = proof["method"], proof.get("evidence_file")
     if (method == "file_text" and source != files.text_name) or (method == "source_page" and source not in files.pages):
         raise ApproveError(f"override {name}: evidence_file không đúng với method={method}")
-    failure = check_value(name, value, proof, files, method=method)
+    failure = check_value(name, value, proof, files, method=method, issued_date=issued_date, doc_type=doc_type,
+                          official_number=official_number)
     if failure:
         raise ApproveError(f"override {name}: {failure[0]}: {failure[1]}")
 
@@ -143,5 +145,6 @@ def apply_field(meta: dict, provenance: dict, decision: Mapping, entries: list, 
             meta[name] = None
     else:
         check_override(name, decision, files, today=today, blank=blank, current=meta.get(name),
-                       catalog_number=catalog_number)
+                       catalog_number=catalog_number, issued_date=meta.get("issued_date"),
+                       doc_type=meta.get("doc_type"), official_number=meta.get("official_number"))
         meta[name], provenance[name] = decision["value"], dict(decision["provenance"])

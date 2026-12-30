@@ -59,7 +59,8 @@ chuyển tiếp, chú thích (VBHN), rồi trang nguồn nếu có. Sau đó đ�
    `footnotes[].text`; không ghép hai nơi.
 3. Giá trị phải **đọc ra được từ chính câu trích**: ngày trong câu trích = giá trị ngày; số hiệu xuất hiện trong câu.
    Ngày không viết thành số ("kể từ ngày ký", "sau 45 ngày kể từ ngày công bố"): không tự tính, đưa trường đó vào
-   `not_found` kèm câu đó trong `reason`.
+   `not_found` kèm câu đó trong `reason`. Câu nói cả văn bản có hiệu lực kể từ ngày ký, ngày ban hành thì B4 tự điền
+   `valid_from` bằng ngày ký (FR-016 ý 13); bạn vẫn ghi `not_found`.
 4. Hai nguồn nói khác nhau (văn bản ↔ trang nguồn ↔ danh mục): không chọn hộ. Ghi giá trị theo văn bản, thêm một mục vào
    `conflicts` nêu cả hai câu trích.
 
@@ -137,7 +138,7 @@ Mỗi dòng một quan hệ, đúng `relation.schema.json` **trừ `relation_id`
 **gây ra** thay đổi, `target` là văn bản bị tác động. Mỗi dòng phải ghi đủ `type`, `source_doc_id`, `source_locator`,
 `target_doc_id`, `target_locator`, `effective_from`, `provenance` (giá trị có thể `null`); ngoài ra chỉ được thêm `partial`, `exceptions`.
 Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `target` là `consolidates` của nó, hoặc với `repeals`,
-`replaces` thì `source` là `consolidates`); quan hệ giữa hai văn bản khác bị loại.
+`replaces`, `amends`, `supplements` lấy từ thân văn bản thì `source` là `consolidates`); quan hệ giữa hai văn bản khác bị loại.
 
 | Thấy gì | `type` | source → target |
 |---|---|---|
@@ -148,6 +149,7 @@ Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `tar
 | Chú thích VBHN "Khoản này được sửa đổi theo quy định tại khoản 1 Điều 1 của Luật số …, có hiệu lực kể từ ngày …" | `amends` | luật sửa đổi (vị trí trong luật sửa đổi nếu chú thích nêu) → văn bản gốc, vị trí khoản được chú thích |
 | VBHN | `consolidates` | VBHN → văn bản gốc |
 | Câu bãi bỏ, thay thế trong thân VBHN (không phải chú thích) | `repeals`, `replaces` | **văn bản gốc** (`consolidates`) → văn bản bị tác động |
+| Câu sửa đổi, bổ sung văn bản khác trong thân VBHN (không phải chú thích) | `amends`, `supplements` | **văn bản gốc** (`consolidates`), vị trí câu → văn bản bị sửa, vị trí bị sửa |
 | Lược đồ trên trang nguồn đã lưu (nếu có) | theo nhãn trên trang | `evidence_file` = bản lưu trang nguồn |
 
 - **Vị trí** (`source_locator`, `target_locator`): `d{Điều}[k{Khoản}][p{điểm}]`, Điều kèm chữ viết thường (`d10a`), điểm
@@ -199,7 +201,9 @@ Câu ở **bất kỳ Điều nào** (không riêng điều khoản thi hành) l
 - Không ghi cho câu trong phần trích “…”, trong chú thích, câu chỉ thay hoặc bỏ cụm từ.
 - **VBHN**: câu trong thân văn bản là của văn bản gốc. `source_doc_id` = `consolidates`, `source_locator` = vị trí câu,
   câu trích lấy từ VBHN (`evidence_file` = `file_name` của VBHN), `effective_from` là ngày câu nêu, không nêu thì
-  `valid_from` của VBHN.
+  `valid_from` của VBHN. Câu trong thân VBHN sửa đổi, bổ sung một văn bản khác ("Sửa đổi, bổ sung khoản 2 Điều 10 của
+  Luật … số …") cũng ghi như vậy, bằng `amends`, `supplements`, mỗi vị trí bị sửa một dòng (FR-016 ý 17); thiếu thì B4
+  cảnh báo.
 - Câu chỉ nêu tên, không có số hiệu: ghi vào `not_found` (`"field": "relation"`); B4 chỉ cảnh báo.
 
 ### Ngoại lệ và ngày tự hết hiệu lực (spec 002 FR-016 ý 11, 12)

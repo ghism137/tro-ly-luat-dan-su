@@ -200,7 +200,8 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     notes = tuple(f["text"] for f in inputs.structure["footnotes"])
     files = Files(inputs.intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row), notes)
     nodes = inputs.structure["nodes"]
-    for key, decision in review.decisions.items():
+    # The day of signing first: a `valid_from` read from "kể từ ngày ký" is held to it.
+    for key, decision in sorted(review.decisions.items(), key=lambda pair: pair[0] != "issued_date"):
         entries = by_key.get(key, ())
         codes = {e["code"] for e in entries}
         if key.startswith(KEY_PREFIX) and decision["action"] != "accept":

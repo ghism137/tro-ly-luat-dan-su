@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Iterable, Mapping
 
-from intake.b4_amend import amendment_items
+from intake.b4_body_amend import said_by_body, vbhn_extra_items
 from intake.b4_check import Inputs
 from intake.b4_dates import date_failure, preamble_date, source_valid_from
 from intake.b4_headings import renamed_targets
@@ -17,7 +17,7 @@ from intake.b4_items import WARN, item
 from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
-from intake.b4_repeal import ENDING, repeal_items
+from intake.b4_repeal import repeal_items
 from intake.b4_suspension import check_human_link, suspended_ids, suspends_date_failure
 from intake.b4_values import Files, _quoted_doc_ids, check_value, exception_failure
 from intake.catalog import row_doc_id
@@ -70,14 +70,16 @@ def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
     if source == target:
         return None, "source và target là cùng một văn bản"
     if source == context.doc_id:
+        if context.is_vbhn and row["type"] in ("amends", "supplements"):
+            return None, "VBHN không tự sửa đổi, bổ sung văn bản khác: source phải là văn bản gốc (consolidates)"
         return target, ""
     if target == context.doc_id:
         return source, ""
     if context.is_vbhn and target == context.original:
         return source, ""
-    # The body of a consolidated text repeals or suspends for the text it consolidates (FR-016), never from a footnote.
+    # The body of a consolidated text acts for the text it consolidates (FR-016), never from a footnote.
     proof = row["provenance"]
-    if (context.is_vbhn and source == context.original and row["type"] in (*ENDING, "suspends")
+    if (context.is_vbhn and source == context.original and said_by_body(row["type"], proof.get("evidence") or "")
             and target != context.doc_id and proof.get("evidence_file") == context.files.text_name
             and contains_quote(context.files.text, proof.get("evidence") or "")):
         return target, ""
@@ -288,7 +290,7 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
                           doc_id=context.doc_id, original=context.original, consolidated=context.is_vbhn,
                           catalog_rows=(*inputs.catalog_rows, inputs.catalog_row))
     if context.is_vbhn:
-        # An amending document approved earlier already has its relations in the store.
-        items += amendment_items(inputs.text, inputs.structure, context.original,
-                                 [*relations, *inputs.approved_relations])
+        items += vbhn_extra_items(inputs.text, inputs.structure, context.files.text_name, relations, stored,
+                                  inputs.approved_relations, doc_id=context.doc_id, original=context.original,
+                                  catalog_rows=(*inputs.catalog_rows, inputs.catalog_row))
     return items, relations
