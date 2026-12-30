@@ -133,6 +133,5 @@ quan → chọn văn bản sau và nêu cả hai, nhưng từ 01/03/2027 phải 
 ## Assumptions
 
 - Bảng thứ bậc văn bản và bảng ưu tiên luật chung/chuyên ngành cần người có chuyên môn pháp lý duyệt; trước khi duyệt, mọi xung đột ngoài quy tắc "khác cấp" và "cùng cơ quan" trước 2027-03-01 đều gắn `conflict_needs_review`.
-- Constitution nguyên tắc IV còn ghi "cùng cơ quan → văn bản sau", không còn đúng từ 2027-03-01 (FR-007). Sửa constitution do chủ dự án quyết.
 - Từ 2027-03-01 chưa rõ quy tắc chọn văn bản tính theo ngày xảy ra việc hay ngày áp dụng pháp luật, nên FR-007 lấy cách thận trọng: một trong hai mốc từ ngày đó thì theo luật mới.
 - Tra vbpl.vn cho resolver dùng chung cơ chế với spec 008.
