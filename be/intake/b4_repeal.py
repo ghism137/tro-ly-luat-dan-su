@@ -33,8 +33,8 @@ _IN_FORCE = re.compile(r"(?<!hết )có\s+hiệu\s+lực(?:\s+thi\s+hành)?\s*(?
 _ENDED = re.compile(r"hết\s+hiệu\s+lực", re.I)
 _TITLE = _LEVELS[0][1]
 # A line that ends so goes on in the next one, also when that opens with a capital.
-_UNFINISHED = re.compile(r"(?:,|(?<!\w)(?i:của|và|hoặc|tại|theo|bởi|bằng|số|các|toàn\s+bộ|bãi\s+bỏ|thay\s+thế"
-                         r"|sửa\s+đổi|bổ\s+sung))$")
+_UNFINISHED = re.compile(r"(?:,|/[^\W\d_][\w-]*-|(?<!\w)(?i:của|và|hoặc|tại|theo|bởi|bằng|số|các|toàn\s+bộ"
+                         r"|bãi\s+bỏ|thay\s+thế|sửa\s+đổi|bổ\s+sung))$")
 _SHOWN = 300
 
 

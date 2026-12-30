@@ -21,7 +21,7 @@ from intake.b4_repeal import ENDING, repeal_items
 from intake.b4_values import Files, _quoted_doc_ids, check_value
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
-from intake.evidence import contains_number, contains_quote, normalize
+from intake.evidence import contains_number, contains_quote, join_numbers, normalize
 from intake.html_text import read_snapshot
 from intake.ids import relation_id
 from intake.legal_sources import has_link_flag, site_of
@@ -135,7 +135,7 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
         return ("schema", "Loại quan hệ này bắt buộc có effective_from") if row["type"] in _CHANGES else None
     source = row["source_doc_id"]
     meta = _source_meta(source, context)
-    named = next((n for n in NUMBER.findall(normalize(quote)) if _quoted_doc_ids(n) == {source}), None)
+    named = next((n for n in NUMBER.findall(join_numbers(normalize(quote))) if _quoted_doc_ids(n) == {source}), None)
     number = context.numbers.get(source) or meta.get("official_number") or named
     why = date_failure(row["effective_from"], quote, number,
                        source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context))

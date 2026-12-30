@@ -212,7 +212,7 @@ def read(segment: str) -> list[Mention]:
     inside = 0  # brackets open where the history began: it ends with them
     paper = verbs[0] if verbs and _PAPER.match(segment) and segment[:verbs[0]].endswith("lực") else 0
     for at, found in enumerate(numbers):
-        number = found[0].rstrip("-/")
+        number = "".join(found[0].split()).rstrip("-/")
         gap, prev = segment[prev:found.start()], found.end()
         cut = max((end - (found.start() - len(gap)) for end in verbs
                    if found.start() - len(gap) < end <= found.start()), default=0)
