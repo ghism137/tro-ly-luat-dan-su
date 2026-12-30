@@ -63,7 +63,7 @@ quan → chọn văn bản sau và nêu cả hai; còn lại → nhãn "xung đ�
 
 - **FR-001**: Đầu ra LLM ở bước tổng hợp MUST có cấu trúc: danh sách khẳng định, mỗi khẳng định kèm `chunk_id` đã có trong ngữ cảnh.
 - **FR-002**: Trích dẫn hiển thị MUST được dựng bằng code từ metadata chunk (short_name, official_number, article, article_title, clause, point, source_url).
-- **FR-003**: Validator MUST kiểm: chunk_id có trong ngữ cảnh, chunk có hiệu lực tại `as_of` hoặc mang nhãn `sap_hieu_luc` và khẳng định có nêu ngày bắt đầu áp dụng, số liệu trong khẳng định có trong chunk được gắn (giữ kiểm tra từ vựng hiện có).
+- **FR-003**: Validator MUST kiểm: chunk_id có trong ngữ cảnh, nhãn hiệu lực của chunk cho phép dùng làm căn cứ (spec 012 data-model §13; sửa 2026-12-30), số liệu trong khẳng định có trong chunk được gắn (giữ kiểm tra từ vựng hiện có). Theo nhãn: `da_het_hieu_luc`, `sap_hieu_luc`, `se_het_hieu_luc` thì khẳng định phải nêu ngày hết hoặc ngày bắt đầu; `chi_ap_dung_hien_nay` không được làm căn cứ cho việc xảy ra ở `as_of`; `ngoai_le` phải kèm điều kiện; `tam_ngung` không được làm căn cứ (chủ dự án duyệt 2026-12-30).
 - **FR-004**: Resolver MUST chạy lúc ingest, sinh `citation_links` theo schema file 5 mục 2, có phiên bản. Đầu vào là `cross_refs` của chunk (spec 002 FR-032): câu chữ gốc, vị trí và đích đã nối; resolver chỉ thêm trạng thái, ứng viên và bản đính chính, MUST NOT trích viện dẫn lần thứ hai (chủ dự án duyệt 2026-12-26). `cross_refs` có đích `null` thì resolver tìm ứng viên rồi gán `candidate`, `unresolved_*` hoặc `external`; tìm được ứng viên cũng không ghi ngược vào `cross_refs`.
 - **FR-005**: Bảng `errata` MUST chỉ nhận bản ghi có nguồn đính chính và người duyệt; không sửa nội dung chunk.
 - **FR-006**: Retrieval và tool MUST không mở rộng truy vấn theo liên kết `candidate`, `unresolved_*`, `external`.
@@ -71,6 +71,20 @@ quan → chọn văn bản sau và nêu cả hai; còn lại → nhãn "xung đ�
 - **FR-008**: Mẫu câu cho các trạng thái (S1, S3, xung đột) MUST thống nhất giữa backend và frontend.
 - **FR-009**: Kiểm tra entailment cho khẳng định có số liệu [NEEDS CLARIFICATION: làm trong v2 (tốn chi phí, NLI tiếng Việt cần đánh giá) hay để sau?]
 - **FR-010**: Câu trả lời trích văn bản có `status = chua_xac_dinh` MUST kèm câu "Chưa xác nhận tình trạng hiệu lực của văn bản này", dựng bằng code từ metadata, không để LLM tự viết. Văn bản vẫn được dùng làm căn cứ bình thường (spec 001 FR-029; chủ dự án chốt 2026-12-24).
+- **FR-011**: Câu nói về tình trạng hiệu lực của mỗi trích dẫn MUST được dựng bằng code từ nhãn và ngày của chunk, không để LLM tự viết (chủ dự án duyệt 2026-12-30):
+
+  | Nhãn (spec 012 data-model §13) | Câu dựng |
+  |---|---|
+  | `dang_hieu_luc` | Không thêm câu, trừ khi `as_of` khác ngày hỏi: "Quy định này áp dụng tại ngày …, đến nay vẫn còn hiệu lực." |
+  | `da_het_hieu_luc` | "Quy định này áp dụng tại ngày …, đã hết hiệu lực sau ngày …." |
+  | `chi_ap_dung_hien_nay` | "Quy định hiện nay, có hiệu lực từ ngày …; không tự áp dụng cho việc xảy ra ngày …." |
+  | `sap_hieu_luc` | "Áp dụng từ ngày …." |
+  | `se_het_hieu_luc` | "Đang áp dụng, hết hiệu lực sau ngày …." |
+  | `ngoai_le` | "Đã hết hiệu lực từ ngày …, chỉ còn áp dụng cho: “…”." |
+  | `tam_ngung` | "Đang tạm ngưng hiệu lực từ ngày … (đến ngày … / chưa có ngày kết thúc)." |
+
+  Câu trả lời nêu quy định đang áp dụng trước, quy định sắp áp dụng sau. Có hai mốc trở lên thì chia theo từng mốc.
+- **FR-012**: Câu trả lời MUST cho biết tình trạng hiệu lực được kiểm tới ngày nào, lấy từ `status_checked_at` (spec 001 FR-034): "Tình trạng hiệu lực kiểm ngày …". Trường này trống thì dùng câu của FR-010 (chủ dự án duyệt 2026-12-30).
 
 ### Key Entities
 
