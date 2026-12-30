@@ -25,5 +25,4 @@ MVP đề xuất: 001–007 và 012 cho **hợp đồng lao động**. 008–011
 | Spec | Câu hỏi |
 |---|---|
 | 008 | Dịch vụ search có lọc domain nào, hay API vbpl.vn? |
-| 010 | Store memory (SQLite/Postgres) và có cần nhiều người dùng không? |
 | 012 | Thông tư, nghị định đứng trước luật (#95)? |

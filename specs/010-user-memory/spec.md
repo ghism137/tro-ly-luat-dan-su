@@ -10,6 +10,12 @@
 
 Nguồn: Doc_for_v2 file 1 (UC6, H5), file 3 (M1–M5, E7).
 
+## Clarifications
+
+### Session 2026-12-20 (issue #23)
+
+- Q: Lưu memory bằng SQLite hay Postgres, có cần nhiều người dùng không? → A: SQLite, một người dùng. Chưa cần đăng nhập, vì đồ án chưa có người dùng thật (FR-005).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Giảm cảnh báo đã bị đánh dấu sai (Priority: P1)
@@ -51,7 +57,7 @@ Người dùng xem danh sách mục đã nhớ và xóa từng mục hoặc tấ
 - **FR-002**: Mỗi mục memory MUST qua bộ che PII trước khi ghi; không lưu nội dung tài liệu, tên các bên, số liệu cụ thể.
 - **FR-003**: Truy xuất MUST chấm điểm theo độ liên quan và độ mới; chỉ đưa vài mục điểm cao nhất vào prompt.
 - **FR-004**: Người dùng MUST xem và xóa được memory của mình.
-- **FR-005**: Memory MUST tồn tại qua phiên [NEEDS CLARIFICATION: lưu bằng store dài hạn của LangGraph với SQLite/Postgres, và có cần nhiều người dùng (user_id) trong v2 không?]
+- **FR-005**: Memory MUST tồn tại qua phiên, lưu bằng SQLite, cho một người dùng. Chưa cần đăng nhập hay nhiều người dùng (chủ dự án chốt 2026-12-20, #23).
 
 ### Key Entities
 
