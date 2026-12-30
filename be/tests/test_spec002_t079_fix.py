@@ -8,7 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from intake.b4_expiry import _excepted
+from intake.b4_expiry import _EXCEPT
+from intake.b4_expiry_dates import excepted_targets
 from intake.b4_suspension import suspended_ids, suspends_date_failure
 from tests import fixtures_b5 as b5
 from tests.fixtures_b5 import ACCEPT_STATUS, DOC, NUM
@@ -29,7 +30,7 @@ class ReadingTests(unittest.TestCase):
                 (f"Các văn bản sau hết hiệu lực, trừ hợp đồng đã ký: 1. Nghị định số {A}; 2. Nghị định số {B}.", both),
                 (f"Nghị định số {A} hết hiệu lực, trừ trường hợp tại Luật số 30/2095/QH21; số {B}.", {A_ID})):
             with self.subTest(sentence):
-                self.assertEqual(_excepted(sentence, both), expected)
+                self.assertEqual(excepted_targets(sentence, both, _EXCEPT), expected)
 
     def test_the_suspended_texts_stand_after_the_verb(self):
         for quote, expected in (

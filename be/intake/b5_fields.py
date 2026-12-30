@@ -6,16 +6,20 @@ import datetime as dt
 from collections.abc import Iterable, Mapping
 
 from intake.b4_check import same_number
+from intake.b4_expiry import EXCEPTION, OWN, has_self_expiry
+from intake.b4_expiry_dates import effective_exception_failure
 from intake.b4_merge import walk
+from intake.b4_retro_resched import RETROACTIVE, retroactive_failure
 from intake.b4_values import Files, check_value, exception_failure, has_outer_space
 from intake.b5_review import ApproveError, check_human
-from intake.evidence import read_effective_date
+from intake.locators import contains
 
 # Fields a reviewer may set. The others are written by code from B1 and the catalog, and build the paths.
 # `precedent`, `judgment` and `guidance` are left out: B4 has no check of their content to hold an override to.
 EDITABLE = frozenset({
     "official_number", "issued_date", "issuer", "signers", "official_title", "short_name", "valid_from", "valid_to",
     "status", "consolidates", "consolidated_through", "parent_doc_id", "effective_exceptions", "expiry_exceptions",
+    "retroactive",
 })
 BY_PERSON = frozenset({"status", "valid_from", "valid_to"})  # FR-014: may be checked by link instead of a quote
 BY_PERSON_IF_BLANK = ("official_number", "issued_date")  # FR-014: by link only when the file left them empty
@@ -66,18 +70,53 @@ def check_override(name: str, decision: Mapping, files: Files, *, today: dt.date
         raise ApproveError(f"override {name}: {failure[0]}: {failure[1]}")
 
 
-def _check_exception(key: str, decision: Mapping, files: Files, nodes: list) -> dict:
-    """The entry an override of `effective_exceptions[i]` puts in; checked like B4 checks B3's."""
+def _check_file_proof(key: str, item_proof: Mapping, files: Files) -> None:
+    method, source = item_proof.get("method"), item_proof.get("evidence_file")
+    if method == "human":
+        raise ApproveError(f"override {key}: mục này cần câu trích trong file, không dùng method=human")
+    if (method == "file_text" and source != files.text_name) or (method == "source_page" and source not in files.pages):
+        raise ApproveError(f"override {key}: evidence_file không đúng với method={method}")
+
+
+def check_effective_exception(key: str, decision: Mapping, files: Files, nodes: list,
+                              *, meta_valid_from: str | None = None, require_valid_to: bool = True) -> dict:
+    """Validate an `effective_exceptions` item added via `override` (spec 001 FR-031)."""
     value, proof = decision["value"], decision["provenance"]
-    if not isinstance(value, Mapping) or set(value) != {"locators", "valid_from"} or proof["method"] == "human":
-        raise ApproveError(f"override {key}: cần value {{locators, valid_from}} và câu trích trong văn bản")
-    check_override("", {"value": value["valid_from"], "provenance": proof}, files, today=dt.date.max)
-    read = read_effective_date(proof["evidence"])
-    locators = {node["locator"] for node in walk(nodes)}
-    if (read is None or read.isoformat() != value["valid_from"]
-            or not all(place in locators for place in value["locators"])):
-        raise ApproveError(f"override {key}: ngày hoặc vị trí không khớp câu trích, cấu trúc")
-    return {**value, "provenance": dict(proof)}
+    if (not isinstance(value, Mapping) or not {"locators", "valid_from"} <= set(value)
+            or not set(value) <= {"locators", "valid_from", "valid_to", "provenance"}):
+        raise ApproveError(f"override {key}: cần value {{locators, valid_from[, valid_to]}}")
+    if require_valid_to and value.get("valid_to") is None:
+        raise ApproveError(f"override {key}: cần valid_to cho mục effective_exceptions")
+    if "|" in key:
+        target_loc = key.split("|", 1)[1]
+        locs = value.get("locators") or ()
+        if not any(contains(p, target_loc) for p in locs):
+            raise ApproveError(f"override {key}: locators phải chứa vị trí {target_loc}")
+    item_proof = dict(value.get("provenance") or proof)
+    _check_file_proof(key, item_proof, files)
+    entry = {"locators": value["locators"], "valid_from": value["valid_from"], "provenance": item_proof,
+             **({"valid_to": value["valid_to"]} if value.get("valid_to") is not None else {})}
+    tree = {node["locator"] for node in walk(nodes)}
+    if failure := effective_exception_failure(entry, files, tree, method=item_proof["method"],
+                                             meta_valid_from=meta_valid_from):
+        raise ApproveError(f"override {key}: {failure[0]}: {failure[1]}")
+    return entry
+
+
+def check_retroactive(key: str, decision: Mapping, files: Files, nodes: list, *, valid_from: str | None) -> dict:
+    """Validate a `retroactive` item added via `override` (spec 001 FR-035)."""
+    value, proof = decision["value"], decision["provenance"]
+    if (not isinstance(value, Mapping) or not {"locators", "applies_from", "condition"} <= set(value)
+            or not set(value) <= {"locators", "applies_from", "condition", "provenance"}):
+        raise ApproveError(f"override {key}: cần value {{locators, applies_from, condition}}")
+    item_proof = dict(value.get("provenance") or proof)
+    _check_file_proof(key, item_proof, files)
+    entry = {"locators": value["locators"], "applies_from": value["applies_from"],
+             "condition": value["condition"], "provenance": item_proof}
+    tree = {node["locator"] for node in walk(nodes)}
+    if failure := retroactive_failure(entry, files, tree, method=item_proof["method"], valid_from=valid_from):
+        raise ApproveError(f"override {key}: {failure[0]}: {failure[1]}")
+    return entry
 
 
 def check_expiry_exception(key: str, decision: Mapping, files: Files, nodes: list) -> dict:
@@ -98,7 +137,7 @@ def check_expiry_exception(key: str, decision: Mapping, files: Files, nodes: lis
 
 
 def _without(meta: dict, name: str, old: object) -> None:
-    if name in ("effective_exceptions", "expiry_exceptions"):
+    if name in ("effective_exceptions", "expiry_exceptions", "retroactive"):
         kept = [entry for entry in meta.get(name, ()) if entry != old]
         meta.pop(name, None)
         if kept:
@@ -108,6 +147,28 @@ def _without(meta: dict, name: str, old: object) -> None:
         meta.pop("precedent", None)
         if kept:
             meta["precedent"] = {name: kept}
+
+
+def apply_special_override(meta: dict, key: str, codes: set[str], decision: Mapping, files: Files,
+                           nodes: list, text: str) -> bool:
+    """Apply `override` on `effective_exceptions|{loc}`, `expiry_with_exception`, or `retroactive_missing`."""
+    if decision["action"] != "override":
+        return False
+    if codes == {OWN} and key.startswith("effective_exceptions|"):
+        meta.setdefault("effective_exceptions", []).append(
+            check_effective_exception(key, decision, files, nodes, meta_valid_from=meta.get("valid_from")))
+        return True
+    if (EXCEPTION in codes and isinstance(decision["value"], Mapping) and "condition" in decision["value"]):
+        if not has_self_expiry(text, nodes, meta) and meta.get("valid_to") is None:
+            raise ApproveError(f"override {key}: câu không nói chính văn bản này hết hiệu lực; thêm exceptions "
+                               "vào quan hệ repeals/replaces")
+        meta.setdefault("expiry_exceptions", []).append(check_expiry_exception(key, decision, files, nodes))
+        return True
+    if RETROACTIVE in codes:
+        meta.setdefault("retroactive", []).append(
+            check_retroactive(key, decision, files, nodes, valid_from=meta.get("valid_from")))
+        return True
+    return False
 
 
 def apply_field(meta: dict, provenance: dict, decision: Mapping, entries: list, files: Files, nodes: list,
@@ -122,18 +183,23 @@ def apply_field(meta: dict, provenance: dict, decision: Mapping, entries: list, 
             return  # the value was never merged
         raise ApproveError(f"{action} {key}: trường này do code ghi, không sửa trong review.json ({sorted(codes)})")
     if indexed:
-        if name not in ("effective_exceptions", "expiry_exceptions", "yeu_to_quyet_dinh") or (
+        if name not in ("effective_exceptions", "expiry_exceptions", "retroactive", "yeu_to_quyet_dinh") or (
                 action == "override" and name[0] == "y"):
             raise ApproveError(f"{action} {key}: chưa hỗ trợ, hãy sửa proposed.meta.json rồi chạy lại B4")
         if action == "override":
-            new = (_check_exception(key, decision, files, nodes) if name == "effective_exceptions"
-                   else check_expiry_exception(key, decision, files, nodes))
+            if name == "effective_exceptions":
+                new = check_effective_exception(key, decision, files, nodes,
+                                              meta_valid_from=meta.get("valid_from"), require_valid_to=False)
+            elif name == "retroactive":
+                new = check_retroactive(key, decision, files, nodes, valid_from=meta.get("valid_from"))
+            else:
+                new = check_expiry_exception(key, decision, files, nodes)
         else:
             new = None
         _without(meta, name, old)
         if new:
             meta.setdefault(name, []).append(new)
-    elif action == "override" and name in ("effective_exceptions", "expiry_exceptions"):
+    elif action == "override" and name in ("effective_exceptions", "expiry_exceptions", "retroactive"):
         raise ApproveError(f"override {key}: sửa từng mục theo key {name}[i]")
     elif action == "drop":
         # A rejected value leaves alone the proven one another step put in the same field.

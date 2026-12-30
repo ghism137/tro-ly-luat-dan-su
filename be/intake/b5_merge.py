@@ -16,13 +16,16 @@ from intake.b4_affected import KEY_PREFIX
 from intake.b5_appendix import settle
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
 from intake.b4_expiry import EXCEPTION, OWN, expiry_items, has_self_expiry, settled_exception_keys
+from intake.b4_expiry_dates import extra_date_errors, vbhn_original_expiry_items
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
 from intake.b4_relations import check_relations, line_key
 from intake.b4_repeal import CODE as REPEAL
+from intake.b4_reschedule import RESCHEDULE, reschedule_items
+from intake.b4_retro_resched import RETROACTIVE, check_retroactive_vs_valid_from, retroactive_items
 from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS, settle_suspensions
 from intake.b4_values import Files
-from intake.b5_fields import apply_field, blank_fields, check_expiry_exception, check_override
+from intake.b5_fields import apply_field, apply_special_override, blank_fields, check_override
 from intake.b5_review import ApproveError, Review, check_human
 from intake.html_text import SourcePage
 from intake.legal_sources import has_link_flag
@@ -65,8 +68,14 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
         return action == "drop" and _noted(decision)
     if code == EXCEPTION:  # `override` adds `expiry_exceptions`, or `drop` with note; `accept` is refused
         return (action == "drop" and _noted(decision)) or action == "override"
-    if code == OWN:  # a day, or "the sentence does not say that"
+    if code == OWN:  # a day, an `effective_exceptions` item, or "the sentence does not say that"
+        if entry["key"].startswith("valid_to|"):
+            return action == "drop" and _noted(decision)
         return _noted(decision) if action == "drop" else action == "override" and decision["value"] is not None
+    if code == RETROACTIVE:
+        return (action == "drop" and _noted(decision)) or (action == "override" and decision["value"] is not None)
+    if code == RESCHEDULE:
+        return action == "drop" and _noted(decision)
     if code == "structure_error":
         return action == "accept" and _noted(decision)
     if entry["kind"] == "relation" or code in ("catalog_mismatch", "missing_required", "amendment_without_relation"):
@@ -194,14 +203,15 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     for entry in items:
         by_key.setdefault(entry["key"], []).append(entry)
     open_ = [e for e in items if e["severity"] == BLOCK
-             and not (e["code"] in (REPEAL, SUSPENSION, EXCEPTION) and e["key"] not in review.decisions)
+             and not (e["code"] in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE) and e["key"] not in review.decisions)
              and not _settled(e, review.decisions[e["key"]], meta)]
     _refuse(open_)
     notes = tuple(f["text"] for f in inputs.structure["footnotes"])
     files = Files(inputs.intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row), notes)
     nodes = inputs.structure["nodes"]
-    # The day of signing first: a `valid_from` read from "kể từ ngày ký" is held to it.
-    for key, decision in sorted(review.decisions.items(), key=lambda pair: pair[0] != "issued_date"):
+    # Signing date first, then `valid_from`, so `kể từ ngày ký` and `retroactive` compare against the right date.
+    order = lambda p: (0 if p[0] == "issued_date" else 1 if p[0] == "valid_from" else 2, p[0])
+    for key, decision in sorted(review.decisions.items(), key=order):
         entries = by_key.get(key, ())
         codes = {e["code"] for e in entries}
         if key.startswith(KEY_PREFIX) and decision["action"] != "accept":
@@ -210,16 +220,14 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
         if (decision["action"] == "accept" or key == "status"
                 or any(e["kind"] == "relation" for e in entries) or not entries):
             continue
-        if codes == {EXCEPTION} and decision["action"] == "override":
-            if not has_self_expiry(inputs.text, nodes, meta) and meta.get("valid_to") is None:
-                raise ApproveError(f"override {key}: câu không nói chính văn bản này hết hiệu lực; thêm exceptions "
-                                   "vào quan hệ repeals/replaces")
-            meta.setdefault("expiry_exceptions", []).append(check_expiry_exception(key, decision, files, nodes))
+        if apply_special_override(meta, key, codes, decision, files, nodes, inputs.text):
             continue
-        if codes in ({SUSPENSION}, {REPEAL}, {OWN}, {EXCEPTION}):  # a noted `drop` (`_settled`): no field to change
+        if codes <= {SUSPENSION, REPEAL, OWN, EXCEPTION, RETROACTIVE, RESCHEDULE} and decision["action"] == "drop":
             continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
+        if key == "valid_to" and decision["action"] == "override":
+            continue
         apply_field(meta, provenance, decision, entries, files, nodes, today=today,
                     blank=blank_fields(inputs.structure["issues"]),
                     catalog_number=inputs.catalog_row.get("official_number") or "")
@@ -227,6 +235,8 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     # A `valid_to` the reviewer set stands over the one the status step derived.
     if (decision := review.decisions.get("valid_to")) and decision["action"] == "override":
         apply_field(meta, provenance, decision, by_key["valid_to"], files, nodes, today=today)
+    if bad_retro := check_retroactive_vs_valid_from(out):
+        raise ApproveError(bad_retro[0]["detail"])
     meta["provenance"] = provenance
 
     new_lines, written = _relation_lines(list(lines), review, items)
@@ -237,11 +247,17 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
         if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))
     checked, relations = check_relations(ours, new_lines, merged_meta=meta, manifest=manifest, by_person=written)
 
-    # Held against today's entries too, whatever the report said. A decision settles `own_expiry_missing` only when
-    # the reviewer saw it: a `drop` of an agent's `valid_to` is not a word on the sentence.
+    # Held against today's entries too, whatever the report said.
     shown = {(e["key"], e["code"]) for e in items}
-    today_ = [e for e in out.items if e["code"] == SUSPENSION] + expiry_items(inputs.text, nodes, meta)
+    today_ = ([e for e in out.items if e["code"] == SUSPENSION] + expiry_items(inputs.text, nodes, meta)
+              + retroactive_items(inputs.text, nodes, meta))
     today_, all_rels = settle_suspensions(today_, meta, ours, relations)
+    today_ += reschedule_items(
+        inputs.text, nodes, inputs.intake["file_name"], all_rels, doc_id=inputs.intake["doc_id"],
+        original=meta.get("consolidates"), consolidated=(inputs.intake["doc_type"] == "vbhn"),
+        catalog_rows=(*inputs.catalog_rows, inputs.catalog_row))
+    if inputs.intake["doc_type"] == "vbhn":
+        today_ += vbhn_original_expiry_items(meta, manifest, has_self_expiry(inputs.text, nodes, meta))
     settled_exc = settled_exception_keys(inputs.text, nodes, meta, all_rels, doc_id=inputs.intake["doc_id"],
                                          original=meta.get("consolidates"))
     today_ = [e for e in today_ if not (e["code"] == EXCEPTION and e["key"] in settled_exc)]
@@ -251,22 +267,21 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
 
     check = Merge(meta=meta, provenance=provenance)
     catalog_checks(check, inputs)
-    # Replacing the approved files stays an entry of the merged values; `accept` is the confirmation it asks for.
     still_open += [e for e in check.items if e["severity"] == BLOCK and not (
         e["code"] == "duplicate_document" and review.decisions.get(e["key"], {}).get("action") == "accept")]
     still_open += held
     still_open += schema_items(meta, status_pending=False)
     if meta.get("status") == EXPIRED and meta.get("valid_to") is None:
         still_open.append({"key": "valid_to", "code": "missing_required"})
-    still_open += [{"key": error, "code": "schema"} for error in _date_errors(meta)]
+    still_open += [{"key": error, "code": "schema"} for error in _date_errors(meta) + extra_date_errors(meta)]
 
-    # "Changed, place unknown" is the one relation entry `accept` settles; the second check finds it again.
     unplaced = {e["key"] for e in items if e["code"] == _UNPLACED
                 and review.decisions.get(e["key"], {}).get("action") == "accept"}
-    dropped = {e["key"] for e in items if e["code"] == REPEAL and e["key"] in review.decisions}  # noted `drop`
+    dropped = {e["key"] for e in items if e["key"] in review.decisions
+               and (e["code"] in (REPEAL, RESCHEDULE) or (e["code"] == OWN and e["key"].startswith("valid_to|")))}
     still_open += [e for e in checked if e["severity"] == BLOCK
                    and not (e["code"] == _UNPLACED and e["key"] in unplaced)
-                   and not (e["code"] == REPEAL and e["key"] in dropped)]
+                   and not (e["code"] in (REPEAL, RESCHEDULE, OWN) and e["key"] in dropped)]
     _refuse(still_open)
 
     errors = {structure_key(e): e for e in inputs.structure["errors"]}

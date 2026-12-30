@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 
+from intake.b4_expiry_dates import end_date_matches, read_period_start_date
 from intake.b4_items import WARN, item
 from intake.check_catalog import NUMBER
 from intake.evidence import (_ANY_NUMBER, _DATE, _date_of, contains_number, contains_quote, from_signing_date,
@@ -68,16 +69,6 @@ def _quoted_doc_ids(quote: str) -> set[str]:
     return found
 
 
-def _end_date_matches(value: object, quote: str) -> bool:
-    """`valid_to` is the last day in force; "kể từ ngày X" names the first day without effect."""
-    day = read_date(quote)
-    if day is None:
-        return False
-    if re.search(r"\btừ\s+ngày\b", normalize(quote), re.IGNORECASE):
-        day -= dt.timedelta(days=1)
-    return value == day.isoformat()
-
-
 def _matches(name: str, value: object, quote: str, proof_file: str, files: Files, *,
              issued_date: str | None = None, doc_type: str | None = None,
              official_number: str | None = None) -> bool:
@@ -87,13 +78,13 @@ def _matches(name: str, value: object, quote: str, proof_file: str, files: Files
         day = read_date(quote)
         return day is not None and day.isoformat() == value
     if name == "valid_from":
-        day = read_effective_date(quote)
+        day = read_effective_date(quote) or read_period_start_date(quote)
         if day is not None:
             return day.isoformat() == value
         return bool(issued_date and from_signing_date(quote, doc_type=doc_type, official_number=official_number)
                     and value == issued_date)
     if name == "valid_to":
-        return _end_date_matches(value, quote)
+        return end_date_matches(value, quote)
     if name in ("issuer", "official_title", "source_doc_id"):
         return isinstance(value, str) and bool(value) and _fold(value) in _fold(quote)
     if name == "signers":

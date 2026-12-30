@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingestion.v2_manifest import _date_errors
+from intake.b4_expiry_dates import extra_date_errors
 from intake.b4_repeal import ENDING
 from intake.b5_review import ApproveError
 from intake.jsonio import encode_line
@@ -90,7 +91,8 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict], dropped: Co
 
 
 def _said(row: Mapping) -> tuple:
-    return row["effective_from"], bool(row.get("partial")), row.get("effective_to")
+    return (row["effective_from"], bool(row.get("partial")), row.get("effective_to"),
+            row.get("new_valid_from"), row.get("new_valid_to"))
 
 
 def _other_date(rows: Rows, new: Mapping) -> Mapping | None:
@@ -114,7 +116,7 @@ def with_generated(row: Mapping, relations: list[Mapping]) -> dict:
 
 def checked_row(row: dict) -> dict:
     errors = validate("document-meta.schema.json", row)
-    errors = errors or _date_errors(row)
+    errors = errors or (_date_errors(row) + extra_date_errors(row))
     if errors:
         raise ApproveError(f"meta của {row.get('doc_id')} không đạt: " + "; ".join(errors))
     return row

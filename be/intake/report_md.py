@@ -27,12 +27,13 @@ _WHOLE_DETAIL = {"expiry_with_exception", "own_expiry_missing"}
 _OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)
 _KINDS = {"field": "trường", "relation": "quan hệ", "document": "cả văn bản"}
 _RELATIONS = {"amends": "sửa đổi", "supplements": "bổ sung", "repeals": "bãi bỏ", "replaces": "thay thế",
-              "guides": "hướng dẫn", "consolidates": "hợp nhất", "suspends": "tạm ngưng"}
+              "guides": "hướng dẫn", "consolidates": "hợp nhất", "suspends": "tạm ngưng",
+              "reschedules": "đổi ngày hiệu lực"}
 _META = {
     "doc_id": "Mã văn bản", "official_number": "Số hiệu", "doc_type": "Loại", "issuer": "Cơ quan ban hành",
     "signers": "Người ký", "official_title": "Tên đầy đủ", "short_name": "Tên ngắn", "issued_date": "Ngày ban hành",
     "valid_from": "Hiệu lực từ", "valid_to": "Hiệu lực đến", "effective_exceptions": "Hiệu lực riêng",
-    "expiry_exceptions": "Ngoại lệ hết hiệu lực",
+    "expiry_exceptions": "Ngoại lệ hết hiệu lực", "retroactive": "Hiệu lực trở về trước",
     "status": "Tình trạng", "status_checked_at": "Ngày kiểm tình trạng", "domain": "Lĩnh vực", "groups": "Nhóm",
     "source_url": "Trang nguồn",
 }
@@ -161,7 +162,7 @@ def _agent_rows(report: dict) -> list[str]:
     """Every value an agent read: from the merged meta, the relations and the queue (spec 001 FR-016)."""
     meta = report["merged_meta"]
     entries = [(name, meta.get(name), source) for name, source in sorted(_provenance(meta).items())]
-    for field_name in ("effective_exceptions", "expiry_exceptions"):
+    for field_name in ("effective_exceptions", "expiry_exceptions", "retroactive"):
         exceptions = meta.get(field_name)
         for index, row in enumerate(exceptions if isinstance(exceptions, list) else []):
             if isinstance(row, dict):

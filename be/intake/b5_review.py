@@ -16,6 +16,7 @@ from pathlib import Path
 from intake.b4_expiry import EXCEPTION
 from intake.b4_items import BLOCK
 from intake.b4_repeal import CODE as REPEAL
+from intake.b4_reschedule import RESCHEDULE
 from intake.b4_suspension import CODE as SUSPENSION
 from intake.catalog import read_catalog
 from intake.legal_sources import is_allowed_source
@@ -91,7 +92,7 @@ def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: 
             raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
         decisions[key] = decision
     open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]
-                    if e["severity"] == BLOCK and e["code"] not in (REPEAL, SUSPENSION, EXCEPTION)
+                    if e["severity"] == BLOCK and e["code"] not in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE)
                     and e["key"] not in decisions})
     if open_:
         raise ApproveError("mục block chưa có quyết định: " + "; ".join(open_))

@@ -15,6 +15,7 @@ from intake.b4_appendix import appendix_items
 from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_sources, usable_proposal
+from intake.b4_retro_resched import retroactive_items
 from intake.b4_suspension import page_items, settle_suspensions, text_items
 from intake.b4_values import Files, has_outer_space, unlisted_numbers
 from intake.check_catalog import STATUS
@@ -246,7 +247,8 @@ def check_fields(inputs: Inputs) -> FieldCheck:
     intake, structure, doc_type = inputs.intake, inputs.structure, inputs.intake["doc_type"]
     status, pending = apply_status(out, inputs, pages)
     url = inputs.catalog_row.get("source_url") or None
-    out.items += expiry_items(inputs.text, structure["nodes"], out.meta, url)
+    out.items += [*expiry_items(inputs.text, structure["nodes"], out.meta, url),
+                  *retroactive_items(inputs.text, structure["nodes"], out.meta, url)]
     out.meta["provenance"] = out.provenance
     out.items += unlisted_numbers(out.meta, out.provenance)
     out.items += schema_items(out.meta, status_pending=pending, source_url=url)

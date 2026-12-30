@@ -7,6 +7,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from intake.b4_amend import amendment_items
+from intake.b4_expiry import has_self_expiry
+from intake.b4_expiry_dates import vbhn_original_expiry_items
 from intake.b4_items import WARN, item
 from intake.b4_phrases import phrase_only
 from intake.b4_repeal import ENDING, _place, _resolver, mask, outline
@@ -49,7 +51,7 @@ def said_by_body(relation_type: str, quote: str) -> bool:
     a text is no amendment of it, whatever the line says."""
     if relation_type in ("amends", "supplements"):
         return bool(_AMEND_VERB.search(quote) or phrase_only(quote) or not repeal_triggers(quote))
-    return relation_type in (*ENDING, "suspends")
+    return relation_type in (*ENDING, "suspends", "reschedules")
 
 
 def _amend_triggers(segment: str) -> list[re.Match[str]]:
@@ -246,13 +248,17 @@ def body_amendment_items(text: str, nodes: list[dict], file_name: str, relations
 
 def vbhn_extra_items(text: str, structure: Mapping, file_name: str, relations: Iterable[Mapping],
                      stored: Iterable[Mapping], all_approved: Iterable[Mapping], *,
-                     doc_id: str, original: str | None, catalog_rows: Iterable[Mapping]) -> list[dict]:
-    """Combined VBHN footnote amendments/repeals (items 6, 14) and body amendments (item 17)."""
+                     doc_id: str, original: str | None, catalog_rows: Iterable[Mapping],
+                     merged_meta: Mapping | None = None, manifest: Iterable[Mapping] = ()) -> list[dict]:
+    """Combined VBHN footnote amendments/repeals (items 6, 14), body amendments (item 17), and orig expiry."""
     rels = list(relations)
+    extra = (vbhn_original_expiry_items(merged_meta, manifest, has_self_expiry(text, structure["nodes"], merged_meta))
+             if merged_meta is not None else [])
     return [
         *amendment_items(text, structure, original, [*rels, *all_approved]),
         *footnote_repeal_items(structure, file_name, [*rels, *all_approved], doc_id=doc_id, original=original,
                                catalog_rows=catalog_rows),
         *body_amendment_items(text, structure["nodes"], file_name, [*rels, *stored], doc_id=doc_id, original=original,
                               catalog_rows=catalog_rows),
+        *extra,
     ]

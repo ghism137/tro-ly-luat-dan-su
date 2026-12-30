@@ -74,10 +74,11 @@ Chỉ đề xuất các trường sau; các trường còn lại do code (B1/B2)
 | `official_title` | Tên đầy đủ ở phần đầu | Chép đúng, gộp các dòng thành một dòng, tối thiểu 10 ký tự. Tên chỉ một, hai chữ ("LAO ĐỘNG") thì ghi cả dòng loại văn bản ("BỘ LUẬT LAO ĐỘNG") và trích cả hai dòng |
 | `short_name` | Tên gọi ngắn thường dùng | Ví dụ "Bộ luật Lao động 2019", tối thiểu 3 ký tự. `evidence` là tên đầy đủ |
 | `valid_from` | Điều về hiệu lực thi hành; VBHN: phần mở đầu; hoặc "Ngày có hiệu lực" trên trang nguồn đã lưu | Câu trích có đúng một ngày hiệu lực, đứng sau "hiệu lực …", "thi hành từ" hoặc "áp dụng từ". Văn bản không ghi rõ ngày: đưa vào `not_found`. Nhiều mốc: lấy mốc của câu chung "Luật này có hiệu lực…", các mốc khác ghi vào `effective_exceptions`. VBHN: xem dưới bảng |
-| `effective_exceptions` | Điều về hiệu lực thi hành: câu ghi một số Điều/Khoản/điểm có hiệu lực từ ngày khác | `value` là mảng `{"locators", "valid_from", "provenance"}`, mỗi mục tự mang câu trích (một ngày hiệu lực), không ghi `provenance` chung. Mọi `locators` phải có trong `structure.json`. Không có thì bỏ trường. Ngày không viết thành số: đưa vào `not_found` |
+| `effective_exceptions` | Điều về hiệu lực thi hành: câu ghi một số Điều/Khoản/điểm có hiệu lực từ ngày khác, hoặc hết hiệu lực vào ngày riêng | `value` là mảng `{"locators", "valid_from", "valid_to", "provenance"}`, mỗi mục tự mang câu trích, không ghi `provenance` chung. `valid_to` là ngày cuối còn hiệu lực, chỉ ghi khi câu nêu ngày hết; câu chỉ nêu ngày hết thì `valid_from` là `valid_from` chung của văn bản. Mọi `locators` phải có trong `structure.json`. Không có thì bỏ trường. Ngày không viết thành số: đưa vào `not_found` |
+| `retroactive` | Điều về hiệu lực, chuyển tiếp: câu cho áp dụng, thực hiện từ một ngày **sớm hơn** `valid_from` | Xem mục "Hiệu lực trở về trước và đổi ngày". Không có thì bỏ trường |
 | `expiry_exceptions` | Câu văn bản nói chính nó hết hiệu lực, có phần "trừ …" | Xem mục "Ngoại lệ và ngày tự hết hiệu lực". Không có thì bỏ trường |
 | `signers` | **Chỉ khi** `structure.json` không có: khối chữ ký cuối văn bản | Mảng họ tên, không kèm chức vụ. Không đọc được thì bỏ trường, không đoán |
-| `valid_to` | Trang nguồn đã lưu ("Ngày hết hiệu lực"), văn bản thay thế nói rõ, hoặc chính văn bản ghi ngày nó hết hiệu lực | Là **ngày cuối còn hiệu lực**: câu "hết hiệu lực kể từ ngày X" thì ghi ngày trước X. Không có thì ghi `null`, **không** cần provenance |
+| `valid_to` | Trang nguồn đã lưu ("Ngày hết hiệu lực"), văn bản thay thế nói rõ, hoặc chính văn bản ghi ngày nó hết hiệu lực | Là **ngày cuối còn hiệu lực**: câu "hết hiệu lực kể từ ngày X", "đến trước ngày X" thì ghi ngày trước X; "có hiệu lực đến hết ngày X" thì ghi X. Không có thì ghi `null`, **không** cần provenance |
 | `status` | **Chỉ** trang nguồn đã lưu ("Tình trạng hiệu lực") | Không có bản lưu: **không ghi** trường này, B4 tự kết luận từ quan hệ đã trích, không được thì lấy từ danh mục (spec 002 FR-026). Vì vậy phải trích **đủ** mọi câu bãi bỏ, thay thế (ở mọi Điều) và sửa đổi. `con_hieu_luc` / `het_hieu_luc_mot_phan` / `het_hieu_luc_toan_bo` / `chua_co_hieu_luc`. Không suy từ nội dung văn bản. `evidence` chứa cụm tình trạng trên trang, `evidence_file` là bản lưu |
 | `is_consolidated`, `consolidates`, `consolidated_through` | VBHN: câu mở đầu "… được sửa đổi, bổ sung bởi: 1. …" | `is_consolidated` = `true` khi `doc_type` là `vbhn`. `consolidates` = `doc_id` văn bản gốc; `consolidated_through` = mảng `doc_id` mọi văn bản sửa đổi trong danh sách. Số hiệu của từng `doc_id` phải nằm trong câu trích của trường đó |
 | `parent_doc_id` | Phụ lục/biểu mẫu: văn bản ban hành kèm | Văn bản thường: `null` |
@@ -219,6 +220,21 @@ Câu ở **bất kỳ Điều nào** (không riêng điều khoản thi hành) l
     **nguyên văn** áp dụng cho ai, trường hợp nào; nằm trong câu trích; không tóm tắt, không diễn giải), `until` (ngày cuối còn áp
     dụng, câu không ghi thì `null`), `provenance` (câu trích chứa cả phần "trừ").
 
+### Hiệu lực trở về trước và đổi ngày (spec 002 FR-016 ý 12, 15, 16)
+
+- **Một phần** của chính văn bản hết hiệu lực vào ngày riêng ("Điều 5 Nghị định này có hiệu lực đến hết ngày …"): ghi vào
+  `effective_exceptions` có `valid_to`, không ghi `valid_to` của cả văn bản. Thiếu thì B4 chặn (`own_expiry_missing`).
+- **Trở về trước** ("Các chế độ quy định tại Nghị định này được thực hiện từ ngày …", ngày sớm hơn `valid_from`): ghi vào
+  `retroactive`, thiếu thì B4 chặn (`retroactive_missing`). `value` là mảng, không có `provenance` chung; mỗi mục đủ bốn khóa:
+  `locators` (`null` khi áp dụng cho cả văn bản), `applies_from` (ngày ghi trong câu), `condition` (chép **nguyên văn** áp dụng
+  cho ai, trường hợp nào; áp dụng chung thì `null`), `provenance`. **Không** lùi `valid_from`. Không ghi cho ví dụ, phần trích
+  “…”, chú thích, ngày của một việc khác (ngày cấp, ngày nộp, ngày ký hợp đồng).
+- **Đổi ngày của văn bản khác** (sửa Điều về hiệu lực thi hành, lùi hiệu lực, kéo dài hoặc rút ngắn thời hạn áp dụng): ghi quan
+  hệ `reschedules`, thiếu thì B4 chặn (`reschedule_missing`). Source là văn bản quyết định, target là văn bản hoặc vị trí bị
+  đổi ngày; `effective_from` là ngày **quyết định đó** có hiệu lực, không phải ngày mới. Phải có đủ hai khóa `new_valid_from`,
+  `new_valid_to`: ngày mới, giá trị không đổi thì `null`, ít nhất một giá trị khác `null`; `new_valid_to` là ngày cuối còn hiệu
+  lực. Mỗi văn bản bị đổi một dòng. Câu chỉ trao thẩm quyền ("trường hợp Quốc hội quyết định kéo dài …") thì không ghi.
+
 ### Chú thích của VBHN
 
 Đọc **từng** mục `footnotes`. Mục nào ghi một sửa đổi ("được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ",
@@ -263,7 +279,8 @@ Văn bản không có quan hệ nào: vẫn tạo file rỗng, để B4 biết B
       bằng công cụ, không dựa trí nhớ).
 - [ ] VBHN: mỗi lần sửa ghi trong chú thích có một dòng quan hệ, hoặc một mục `not_found`.
 - [ ] Đã rà **mọi Điều**: mỗi số hiệu bị bãi bỏ, thay thế có dòng `repeals`/`replaces`, đúng vị trí.
-- [ ] Văn bản tự ghi ngày hết hiệu lực thì đã ghi `valid_to`.
+- [ ] Văn bản tự ghi ngày hết hiệu lực thì đã ghi `valid_to`; chỉ một phần hết thì ghi `valid_to` trong `effective_exceptions`.
+- [ ] Câu áp dụng từ ngày sớm hơn `valid_from` đã có trong `retroactive`; câu đổi ngày của văn bản khác đã có `reschedules`.
 - [ ] Mỗi câu hết hiệu lực có "trừ …" thì đã ghi `exceptions` hoặc `expiry_exceptions`, `condition` chép nguyên văn.
 - [ ] Mỗi giá trị đọc ra được từ câu trích của nó; ngày dạng `YYYY-MM-DD`.
 - [ ] `status` chỉ ghi khi có trang nguồn đã lưu; `het_hieu_luc_mot_phan` thì có ít nhất một quan hệ `repeals`/`replaces`/`amends` nhắm vào vị

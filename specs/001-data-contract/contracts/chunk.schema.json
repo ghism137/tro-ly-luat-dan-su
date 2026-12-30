@@ -112,6 +112,10 @@
         }
       ]
     },
+    "applies_from": {
+      "$ref": "common.schema.json#/$defs/date",
+      "description": "Ngày đầu tiên được áp dụng khi có hiệu lực trở về trước (spec 001 FR-035); không có thì bỏ trường"
+    },
     "amended_by_ref": {
       "type": "array",
       "items": {

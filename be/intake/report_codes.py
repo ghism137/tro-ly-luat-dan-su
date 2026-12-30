@@ -23,9 +23,17 @@ CODES: dict[str, tuple[str, str]] = {
                               "trên chính văn bản, hoặc `exceptions` tại khóa quan hệ `repeals`/`replaces`), thêm quan "
                               "hệ có `exceptions` (`add_relations`), hoặc `drop` kèm `note` khi câu không phải ngoại "
                               "lệ. Không `accept` được."),
-    "own_expiry_missing": ("Văn bản tự ghi ngày hết hiệu lực mà chưa có valid_to", "`override` điền `valid_to` (ngày "
-                           "cuối còn hiệu lực) kèm `provenance`, hoặc `drop` kèm `note` khi câu không nói vậy. Không "
-                           "`accept` được."),
+    "own_expiry_missing": ("Văn bản tự ghi ngày hết hiệu lực mà chưa có valid_to", "`override` điền `valid_to` (hoặc "
+                           "mục `effective_exceptions` có `valid_to` khi `key` là `effective_exceptions|{vị trí}`) "
+                           "kèm `provenance`, hoặc `drop` kèm `note` khi câu không nói vậy. Không `accept` được."),
+    "retroactive_missing": ("Áp dụng trở về trước nhưng chưa có mục retroactive", "Thêm mục vào `retroactive` bằng "
+                            "`override` tại đúng `key` (`locators`, `applies_from`, `condition`, kèm câu trích "
+                            "`provenance`), hoặc `drop` kèm `note` nếu câu không áp dụng trở về trước. Không `accept` "
+                            "được."),
+    "reschedule_missing": ("Đổi ngày hiệu lực của văn bản khác nhưng chưa có quan hệ reschedules", "Thêm quan hệ "
+                           "`reschedules` (`add_relations`, gồm `new_valid_from`, `new_valid_to` với ít nhất một ngày, "
+                           "`effective_from` là ngày quyết định có hiệu lực), hoặc `drop` kèm `note` nếu câu không "
+                           "đổi ngày hiệu lực. Không `accept`, `override` được."),
     "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "

@@ -69,6 +69,8 @@
               "repeal_without_relation",
               "expiry_with_exception",
               "own_expiry_missing",
+              "retroactive_missing",
+              "reschedule_missing",
               "structure_error",
               "unknown_target",
               "amendment_without_position",
