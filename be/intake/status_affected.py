@@ -16,6 +16,7 @@ from intake.catalog import read_catalog, row_doc_id
 from intake.check_catalog import STATUS
 from intake.html_text import read_snapshot
 from intake.legal_sources import site_of
+from intake.status_reschedule import keeps_own_end, own_dates
 from intake.status_rules import _CHANGING, EXPIRED, UNKNOWN, StatusResult, conclude_status
 
 _COURT = ("an_le", "ban_an", "giai_dap")
@@ -112,11 +113,11 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
     targets = {doc_id, row.get("consolidates") if row else None} - {None}
     hits = [r for r in relations if r["target_doc_id"] in targets and r["type"] in _CHANGING]
     pages = pages_of()
+    dates = own_dates(row, row["provenance"], row["file_name"]) if row else {}
 
     def conclude(name: str | None = None) -> StatusResult:
         return conclude_status(
-            status_as_of=mark, catalog_status=current, valid_from=row and row.get("valid_from"),
-            valid_from_provenance=row and row["provenance"].get("valid_from"), relations=hits,
+            status_as_of=mark, catalog_status=current, **dates, relations=hits,
             consolidated_through=(row or {}).get("consolidated_through") or (), page=pages.get(name), page_file=name)
 
     result = combine_pages(conclude, pages, current)
@@ -124,7 +125,8 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
         return Outcome(current, reason=result.reason if hits or dropped else "", undecided=True,
                        conflict=result.conflict)
     differs = bool(row) and (result.status != row["status"]
-                             or (result.status == EXPIRED and row["valid_to"] != result.valid_to))
+                             or (result.status == EXPIRED and row["valid_to"] != result.valid_to
+                                 and not keeps_own_end(row, row["provenance"], row["file_name"], result)))
     if differs and result.valid_to_missing:
         return Outcome(current, reason="hết hiệu lực toàn bộ nhưng không suy ra được valid_to")
     catalog = tuple((p, c) for p, c in listed if result.status != (c["status"] or UNKNOWN))

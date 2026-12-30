@@ -20,6 +20,7 @@ from intake.b5_review import ApproveError
 from intake.jsonio import encode_line
 from intake.schemas import validate
 from intake.status_affected import CATALOGS, file_names, folder_of, judge, listed_rows, read_catalogs, saved_pages
+from intake.status_reschedule import has_own_end, keeps_own_end
 from intake.status_rules import EXPIRED, REPORT_COLUMNS, UNKNOWN, Basis, StatusResult, status_as_of
 
 # Generated fields (spec 001 FR-017): name -> (relation types, this document's end, the other end).
@@ -135,18 +136,13 @@ def _result(value: str, proof: Mapping, row: Mapping, mark: str) -> StatusResult
 
 
 def _apply(row: dict, result: StatusResult, day: str) -> dict:
-    proof, provenance = result.basis[0], dict(row["provenance"])
-    if proof.kind == "valid_from":
-        provenance["status"] = dict(provenance["valid_from"])
-    else:
-        provenance["status"] = {"method": proof.method, "evidence": proof.quote, "evidence_file": proof.evidence_file}
+    provenance = {**row["provenance"], "status": result.basis[0].provenance()}
     out = {**row, "status": result.status, "status_checked_at": row.get("status_checked_at"),
            "provenance": provenance}
     if result.status == EXPIRED:
-        end = result.valid_to_basis
-        out["valid_to"] = result.valid_to
-        provenance["valid_to"] = {"method": end.method, "evidence": end.quote, "evidence_file": end.evidence_file}
-    elif row["status"] == EXPIRED:
+        if not keeps_own_end(row, provenance, row["file_name"], result):
+            out["valid_to"], provenance["valid_to"] = result.valid_to, result.valid_to_basis.provenance()
+    elif row["status"] == EXPIRED and not has_own_end(row, provenance, row["file_name"]):
         out["valid_to"] = None
         provenance.pop("valid_to", None)
     return out

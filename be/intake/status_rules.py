@@ -20,6 +20,7 @@ from intake.evidence import read_date
 from intake.html_text import SourcePage
 from intake.jsonio import write_bytes_atomic
 from intake.locators import position_unknown
+from intake.status_reschedule import apply_reschedules, collect_part_ends
 
 IN_FORCE = "con_hieu_luc"
 PARTLY = "het_hieu_luc_mot_phan"
@@ -35,7 +36,8 @@ _PAGE_STATUS = {
     "hết hiệu lực toàn bộ": EXPIRED,
 }
 _ENDING = ("repeals", "replaces")
-_CHANGING = ("repeals", "replaces", "amends")
+_EFFECT_CHANGES = ("repeals", "replaces", "amends")
+_CHANGING = (*_EFFECT_CHANGES, "reschedules")
 REPORT_COLUMNS = ("id", "official_number", "old_status", "new_status", "evidence", "evidence_file", "date")
 
 
@@ -43,11 +45,17 @@ REPORT_COLUMNS = ("id", "official_number", "old_status", "new_status", "evidence
 class Basis:
     """One piece of evidence; `method`, `quote`, `evidence_file` are those of `provenance` (spec 001 FR-014)."""
 
-    kind: str  # "relation", "valid_from" or "source_page"
+    kind: str  # "relation", "reschedule", "valid_from", "valid_to", "effective_exception" or "source_page"
     method: str | None = None
     quote: str | None = None
     evidence_file: str | None = None
     source_doc_id: str | None = None
+    proof: Mapping | None = None  # the provenance it was taken from, when that is stored as it is
+
+    def provenance(self) -> dict:
+        if self.proof:
+            return dict(self.proof)
+        return {"method": self.method, "evidence": self.quote, "evidence_file": self.evidence_file}
 
 
 @dataclass(frozen=True)
@@ -84,7 +92,11 @@ def _day(text: str) -> dt.date:
 
 def _relation_basis(relation: Mapping) -> Basis:
     proof = relation["provenance"]
-    return Basis("relation", "file_text", proof["evidence"], proof["evidence_file"], relation["source_doc_id"])
+    kind = "reschedule" if relation["type"] == "reschedules" else "relation"
+    if not proof.get("evidence_file"):  # recorded from a link a person opened (FR-014)
+        return Basis(kind, proof["method"], proof.get("evidence"), proof.get("source_url"),
+                     relation["source_doc_id"], proof)
+    return Basis(kind, "file_text", proof["evidence"], proof["evidence_file"], relation["source_doc_id"])
 
 
 def _order(relation: Mapping) -> tuple[str, ...]:
@@ -98,6 +110,9 @@ def conclude_status(
     catalog_status: str,
     valid_from: str | None = None,
     valid_from_provenance: Mapping | None = None,
+    valid_to: str | None = None,
+    valid_to_provenance: Mapping | None = None,
+    effective_exceptions: Iterable[Mapping] = (),
     relations: Iterable[Mapping] = (),
     consolidated_through: Collection[str] = (),
     page: SourcePage | None = None,
@@ -111,6 +126,8 @@ def conclude_status(
     if catalog_status not in STATUS:
         raise ValueError(f"status: giá trị danh mục không hợp lệ: {catalog_status!r}")
     mark = _day(status_as_of)
+    if valid_to is not None:
+        _day(valid_to)
     catalog = catalog_status or UNKNOWN
     relations = sorted((r for r in relations if r["type"] in _CHANGING), key=_order)
     for relation in relations:
@@ -118,16 +135,31 @@ def conclude_status(
             raise ValueError("status: quan hệ bãi bỏ, thay thế, sửa đổi phải có effective_from")
         _day(relation["effective_from"])
 
-    ending = [r for r in relations if r["type"] in _ENDING and not r.get("target_locator") and not r.get("partial")]
+    own = valid_from_provenance or {}
+    own_end = valid_to_provenance or {}
+    started = Basis("valid_from", own.get("method"), own.get("evidence"), own.get("evidence_file"), proof=own)
+    ended_own = Basis("valid_to", own_end.get("method"), own_end.get("evidence"),
+                      own_end.get("evidence_file") or own_end.get("source_url"), proof=own_end)
+    part_ends = collect_part_ends(effective_exceptions, Basis)
+
+    reschedules = [r for r in relations if r["type"] == "reschedules"]
+    eff_vf, vf_basis, eff_vt, vt_basis, resched_clash = apply_reschedules(
+        reschedules, valid_from, started, valid_to, ended_own, part_ends,
+        day_fn=_day, relation_basis=_relation_basis,
+    )
+
+    changes = [r for r in relations if r["type"] in _EFFECT_CHANGES]
+    ending = [r for r in changes if r["type"] in _ENDING and not r.get("target_locator") and not r.get("partial")]
     ended = [r for r in ending if _day(r["effective_from"]) <= mark]
-    future = valid_from is not None and _day(valid_from) > mark
     changed = [
-        r for r in relations
+        r for r in changes
         if (r.get("target_locator") or position_unknown(r)) and _day(r["effective_from"]) <= mark
         and r["source_doc_id"] not in consolidated_through
     ]
-    own = valid_from_provenance or {}
-    started = Basis("valid_from", own.get("method"), own.get("evidence"), own.get("evidence_file"))
+    part_expired = sorted(
+        ((v_to, loc, basis) for loc, (v_to, basis) in part_ends.items() if _day(v_to) < mark),
+        key=lambda item: (item[0], item[1]),
+    )
 
     printed = page.status if page else None
     shown = _PAGE_STATUS.get(printed.casefold()) if printed else None
@@ -149,6 +181,9 @@ def conclude_status(
     def clash(reason, *basis) -> StatusResult:
         return result(None, [b for b in basis if b], reason, conflict=True)
 
+    if resched_clash:
+        return clash("Các quan hệ đổi ngày hiệu lực cùng ngày ghi ngày mới khác nhau", *resched_clash)
+
     if printed and shown is None:
         return clash(f"Trang nguồn ghi {printed!r}, không có giá trị status tương ứng", said)
 
@@ -163,20 +198,32 @@ def conclude_status(
             return clash("Trang nguồn trái với quan hệ bãi bỏ, thay thế toàn văn bản", proofs[0], said, until)
         return result(EXPIRED, proofs[:1], "Bị bãi bỏ, thay thế toàn văn bản", last.isoformat(), proofs[0])
 
-    if future:  # row 2
-        if shown and shown != NOT_YET:
-            return clash("Trang nguồn trái với ngày có hiệu lực của văn bản", started, said)
-        return result(NOT_YET, [started], "Ngày có hiệu lực sau mốc xét")
+    if eff_vt is not None and _day(eff_vt) < mark:  # row 2
+        last = _day(eff_vt)
+        if shown and (shown != EXPIRED or page_end not in (None, last, last + dt.timedelta(days=1))):
+            return clash("Trang nguồn trái với ngày hết hiệu lực của văn bản", vt_basis, said, until)
+        return result(EXPIRED, [vt_basis], "Văn bản đã hết hiệu lực theo thời hạn quy định", eff_vt, vt_basis)
 
-    if changed:  # row 3
+    if eff_vf is not None and _day(eff_vf) > mark:  # row 3
+        if shown and shown != NOT_YET:
+            return clash("Trang nguồn trái với ngày có hiệu lực của văn bản", vf_basis, said)
+        return result(NOT_YET, [vf_basis], "Ngày có hiệu lực sau mốc xét")
+
+    if changed:  # row 4
         proofs = [_relation_basis(changed[0])]
         if shown and shown != PARTLY:
             return clash("Trang nguồn trái với quan hệ sửa đổi, bãi bỏ một phần", proofs[0], said)
         return result(PARTLY, proofs, "Một số vị trí bị sửa đổi, bãi bỏ, thay thế")
 
-    if shown:  # row 4
-        if shown == NOT_YET and valid_from is not None:
-            return clash("Trang nguồn trái với ngày có hiệu lực của văn bản", started, said)
+    if part_expired:  # row 5
+        proof = part_expired[0][2]
+        if shown and shown != PARTLY:
+            return clash("Trang nguồn trái với mục hết hiệu lực riêng của văn bản", proof, said)
+        return result(PARTLY, [proof], "Một số vị trí của văn bản đã hết hiệu lực")
+
+    if shown:  # row 6
+        if shown == NOT_YET and eff_vf is not None:
+            return clash("Trang nguồn trái với ngày có hiệu lực của văn bản", vf_basis, said)
         if shown == EXPIRED:
             # A whole repeal that has not taken effect yet, while the page says the text has already expired.
             for relation in ending:
@@ -184,11 +231,15 @@ def conclude_status(
                 if page_end not in (effect - dt.timedelta(days=1), effect):
                     return clash("Trang nguồn trái ngày với quan hệ bãi bỏ, thay thế", _relation_basis(relation),
                                  said, until)
+            if eff_vt is not None:
+                last = _day(eff_vt)
+                if page_end not in (last, last + dt.timedelta(days=1)):
+                    return clash("Trang nguồn trái ngày với ngày hết hiệu lực của văn bản", vt_basis, said, until)
         end = page_end.isoformat() if page_end else None
         return result(shown, [said], "Theo trang nguồn đã lưu", end, until)
 
-    if catalog == NOT_YET and valid_from is not None:  # row 5
-        return result(IN_FORCE, [started], "Danh mục ghi chưa có hiệu lực nhưng đã đến ngày có hiệu lực")
+    if catalog == NOT_YET and eff_vf is not None:  # row 7
+        return result(IN_FORCE, [vf_basis], "Danh mục ghi chưa có hiệu lực nhưng đã đến ngày có hiệu lực")
 
     end = page_end.isoformat() if page_end else None
     return result(None, reason="Không có căn cứ, giữ giá trị danh mục", valid_to=end, valid_to_basis=until)

@@ -32,7 +32,7 @@ from .v2_dedupe import Dropped, dedupe, duplicate_files
 from .v2_manifest import BlockedLine, Manifest, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
-from .v2_validity import Entry, apply, relations_on, suspends_on, target_of
+from .v2_validity import Entry, apply, relations_on, reschedules_on, suspends_on, target_of
 
 _OTHER_TASKS = ("an_le", "ban_an", "giai_dap", "bieu_mau")  # judicial documents and forms have their own chunkers
 _APPENDIX_NUMBER = re.compile(r"__pl([0-9]{2})$")
@@ -159,6 +159,25 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
                 depth(loc or "mo-dau")
             except ValueError as error:  # the schema lets through a reversed range
                 raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
+    exact_extra: list[str] = []
+    for relation in reschedules_on(home, relations):
+        loc = target_of(relation)[1]
+        try:
+            depth(loc or "mo-dau")
+        except ValueError as error:
+            raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
+        if loc:
+            exact_extra.append(loc)
+    for entry in meta.get("retroactive") or ():
+        for loc in entry.get("locators") or ():
+            exact_extra.append(loc)
+    if appendix:
+        for entry in home.get("retroactive") or ():
+            for loc in entry.get("locators") or ():
+                if loc.startswith("pl"):
+                    exact_extra.append(loc)
+    if exact_extra:
+        used["effective_exceptions"] = [*(used.get("effective_exceptions") or ()), {"locators": exact_extra}]
     chunker = partial(chunk_document, doc.text, meta=used, opts=opts, genre=genre, footnotes=doc.footnotes,
                       images=doc.images, appendix_of=parents, amended=amended)
     return _entry(chunker, meta, doc, known, relations)

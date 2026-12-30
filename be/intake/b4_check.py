@@ -25,6 +25,7 @@ from intake.legal_sources import has_link_flag, is_allowed_source, site_of, sour
 from intake.parts import tie_items
 from intake.replace import duplicate_items
 from intake.schemas import validate
+from intake.status_reschedule import keeps_own_end, own_dates
 from intake.status_rules import UNKNOWN, StatusResult, conclude_status, status_as_of
 
 _MISSING = "thiếu trường bắt buộc"
@@ -116,7 +117,7 @@ def _conclude(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage], catal
     def conclude(name: str | None = None) -> StatusResult:
         return conclude_status(
             status_as_of=status_as_of(inputs.today, inputs.status_override), catalog_status=catalog_status,
-            valid_from=out.meta.get("valid_from"), valid_from_provenance=out.provenance.get("valid_from"),
+            **own_dates(out.meta, out.provenance, inputs.intake["file_name"]),
             relations=[r for r in inputs.approved_relations if r["target_doc_id"] in targets],
             consolidated_through=out.meta.get("consolidated_through") or (),
             page=pages.get(name), page_file=name,
@@ -164,23 +165,20 @@ def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
                                   value=result.effective_status, source_url=url))
     else:
         proof = result.basis[0]
-        # A quote of the text's own effective date keeps its provenance as it is (it may name an agent).
-        out.provenance["status"] = (
-            dict(out.provenance["valid_from"]) if proof.kind == "valid_from"
-            else {"method": proof.method, "evidence": proof.quote, "evidence_file": proof.evidence_file})
+        out.provenance["status"] = proof.provenance()  # that of a date of the text stays as it is (may name an agent)
+        if proof.kind == "valid_to" and (opened := out.provenance["status"].get("checked_at")):  # a person's link
+            out.meta["status_checked_at"] = max([opened, *snap_dates])
         if result.status != (catalog or UNKNOWN):
             out.items.append(item(
                 "status_conflict", "status", f"{result.reason} ({mark})", severity=WARN, value=result.status,
                 catalog_value=catalog, method=proof.method, evidence=proof.quote,
                 evidence_file=proof.evidence_file))
-    if result.valid_to:
-        proof = result.valid_to_basis
+    if result.valid_to and not keeps_own_end(out.meta, out.provenance, inputs.intake["file_name"], result):
         if out.meta.get("valid_to") not in (None, result.valid_to):
             out.items.append(item("agent_conflict", "valid_to", "valid_to của B3 khác kết luận của bộ đọc",
                                   severity=WARN, value=out.meta["valid_to"]))
         out.meta["valid_to"] = result.valid_to
-        out.provenance["valid_to"] = {"method": proof.method, "evidence": proof.quote,
-                                      "evidence_file": proof.evidence_file}
+        out.provenance["valid_to"] = result.valid_to_basis.provenance()
     out.meta.setdefault("valid_to", None)
     if result.valid_to_missing and out.meta["valid_to"] is None:
         out.items.append(item("missing_required", "valid_to", "Hết hiệu lực toàn bộ nhưng chưa có ngày hết hiệu lực",

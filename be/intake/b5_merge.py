@@ -29,6 +29,7 @@ from intake.b5_fields import apply_field, apply_special_override, blank_fields, 
 from intake.b5_review import ApproveError, Review, check_human
 from intake.html_text import SourcePage
 from intake.legal_sources import has_link_flag
+from intake.status_reschedule import has_own_end, with_reviewed
 from intake.status_rules import EXPIRED
 
 _WHERE = "proposed.relations.jsonl dòng "
@@ -166,7 +167,7 @@ def _status(out: Merge, inputs: Inputs, pages: Mapping, decision: Mapping | None
         out.meta["status"], out.provenance["status"] = decision["value"], dict(decision["provenance"])
         if decision["provenance"]["method"] == "human":
             checked_at = decision["provenance"]["checked_at"]
-        if decision["value"] != EXPIRED:
+        if decision["value"] != EXPIRED and not has_own_end(out.meta, out.provenance, files.text_name):
             out.meta["valid_to"] = None
             out.provenance.pop("valid_to", None)
     elif decision and decision["action"] == "accept" and pending:
@@ -226,12 +227,14 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
             continue
         if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
-        if key == "valid_to" and decision["action"] == "override":
-            continue
         apply_field(meta, provenance, decision, entries, files, nodes, today=today,
                     blank=blank_fields(inputs.structure["issues"]),
                     catalog_number=inputs.catalog_row.get("official_number") or "")
-    still_open, by_person = _status(out, inputs, pages, review.decisions.get("status"), files, today)
+    dropped_links = frozenset(relation_id for key, relation_id in linked_rows(inputs).items()
+                              if review.decisions.get(key, {}).get("action") == "drop")
+    reviewed = replace(inputs, approved_relations=with_reviewed(inputs.approved_relations, review.add_relations,
+                                                                dropped_links))
+    still_open, by_person = _status(out, reviewed, pages, review.decisions.get("status"), files, today)
     # A `valid_to` the reviewer set stands over the one the status step derived.
     if (decision := review.decisions.get("valid_to")) and decision["action"] == "override":
         apply_field(meta, provenance, decision, by_key["valid_to"], files, nodes, today=today)
@@ -240,8 +243,6 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     meta["provenance"] = provenance
 
     new_lines, written = _relation_lines(list(lines), review, items)
-    dropped_links = frozenset(relation_id for key, relation_id in linked_rows(inputs).items()
-                              if review.decisions.get(key, {}).get("action") == "drop")
     ours = replace(inputs, approved_relations=tuple(
         r for r in inputs.approved_relations
         if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))
