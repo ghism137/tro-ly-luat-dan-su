@@ -24,7 +24,6 @@ MVP đề xuất: 001–007 và 012 cho **hợp đồng lao động**. 008–011
 
 | Spec | Câu hỏi |
 |---|---|
-| 005 | TTL phiên bao lâu; lưu trong tiến trình hay Redis? |
 | 007 | Rerank: GPU thuê (`RERANK_URL`), reranker qua API, hay bỏ rerank ở bước rà soát? |
 | 008 | Dịch vụ search có lọc domain nào, hay API vbpl.vn? |
 | 010 | Store memory (SQLite/Postgres) và có cần nhiều người dùng không? |

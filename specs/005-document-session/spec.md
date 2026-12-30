@@ -10,6 +10,12 @@
 
 Nguồn: Doc_for_v2 file 1 (UC2, Bảo mật khi tra soát), file 3 (U1–U3, S1–S5). Ảnh/scan: spec 009.
 
+## Clarifications
+
+### Session 2026-12-20 (issue #20)
+
+- Q: Tài liệu tải lên giữ bao lâu và lưu ở đâu? → A: Lưu trong tiến trình, TTL 24 giờ. Không dùng Redis (constitution VIII: đơn giản trước). Khởi động lại máy chủ thì mất phiên (FR-009).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Tải hợp đồng và xem danh sách điều khoản (Priority: P1)
@@ -72,7 +78,7 @@ khi xử lý tài liệu agent không gọi công cụ có tác dụng phụ.
 - **FR-006**: Bảng ánh xạ PII MUST chỉ nằm trong bộ nhớ phiên; log/trace chỉ lưu bản đã che hoặc hash.
 - **FR-007**: Hệ thống MUST quét PII lại ở đầu ra trước khi trả (S5).
 - **FR-008**: Nội dung tài liệu MUST được bọc trong thẻ dữ liệu trong prompt; trong luồng xử lý tài liệu không có công cụ có tác dụng phụ.
-- **FR-009**: Dữ liệu phiên MUST có TTL [NEEDS CLARIFICATION: TTL bao lâu (ví dụ 2 giờ), và lưu trong bộ nhớ tiến trình hay Redis?]
+- **FR-009**: Dữ liệu phiên MUST lưu trong bộ nhớ tiến trình, có TTL 24 giờ; không dùng Redis (chủ dự án chốt 2026-12-20, #20).
 
 ### Key Entities
 
