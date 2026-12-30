@@ -10,6 +10,12 @@
 
 Nguồn: Doc_for_v2 file 1 (UC4), file 3 (R1–R5, bước 3), file 5 (S17, nhãn "căn cứ pháp lý").
 
+## Clarifications
+
+### Session 2026-12-20 (issue #16)
+
+- Q: Rerank ở bước rà soát chạy bằng gì, vì CPU mất 80–100 giây mỗi truy vấn? → A: Chạy trên GPU của VM GCP (T4 hoặc L4), cùng embedding, gọi qua `RERANK_URL`; lỗi thì rơi về CPU. Rerank theo lô cho cả hợp đồng (FR-007).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Điều khoản trái luật (Priority: P1)
@@ -78,7 +84,7 @@ Người dùng đánh dấu giả thuyết đúng/sai; phản hồi được lư
 - **FR-005**: Rà soát MUST xét hai mốc (chủ dự án duyệt 2026-12-30): **ngày ký** cho hình thức, điều kiện giao kết và nội dung lúc ký; **ngày hỏi** cho quyền và nghĩa vụ đang thực hiện. Không xác định được ngày ký thì hỏi lại. Hợp đồng đã chấm dứt thì mốc thứ hai là ngày chấm dứt. Truy xuất và nhãn theo spec 012 FR-004; hai mốc rơi vào hai chế độ luật khác nhau thì kèm điều khoản chuyển tiếp (spec 012 FR-040).
 - **FR-009**: Mỗi giả thuyết "trái luật", "thiếu" MUST ghi mốc bị trái: lúc ký, hiện nay, hoặc cả hai. Hợp đồng lao động có nội dung khác luật hiện hành mà có lợi hơn cho người lao động MUST NOT bị báo trái luật vì lý do đó: khoản 2 Điều 220 Bộ luật Lao động 2019 cho tiếp tục thực hiện nội dung không trái luật hoặc thuận lợi hơn (chủ dự án duyệt 2026-12-30). Không chắc có lợi hơn hay không thì nêu cả hai khả năng, không tự kết luận.
 - **FR-006**: Kết quả rà soát MUST trả theo từng phần (streaming) để người dùng không chờ hết hợp đồng.
-- **FR-007**: Rà soát nhiều điều khoản MUST đạt yêu cầu độ trễ dù reranker chạy CPU [NEEDS CLARIFICATION: rerank qua GPU thuê (RERANK_URL), reranker qua API, hay bỏ rerank ở bước rà soát?]
+- **FR-007**: Rà soát nhiều điều khoản MUST đạt yêu cầu độ trễ ở SC-003 khi rerank chạy trên GPU của VM GCP, gọi qua `RERANK_URL`. MUST rerank theo lô cho cả hợp đồng, không gọi riêng từng điều khoản. Dịch vụ GPU lỗi thì rơi về CPU (chủ dự án chốt 2026-12-20, #16).
 - **FR-008**: Tính năng MUST đặt sau công tắc, mặc định tắt tới khi qua gate bước 3.
 
 ### Key Entities
