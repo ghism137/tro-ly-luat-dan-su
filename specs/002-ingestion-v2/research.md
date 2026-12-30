@@ -155,6 +155,8 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   - Nhiều quan hệ cùng Khoản: lấy ngày muộn nhất cho `valid_from`, sớm nhất cho `valid_to`; `valid_from > valid_to`
     thì chặn văn bản và báo.
   - Ghi `amended_by_ref` = các `relation_id` đã áp, kể cả khi không đặt `valid_to`.
+  - **Tạm ngưng và ngoại lệ** (chủ dự án duyệt 2026-12-30): quan hệ `suspends` không đổi `valid_from`, `valid_to`. `exceptions` của quan hệ `repeals`, `replaces` cũng không lùi `valid_to`.
+    Cả hai chỉ ghi `relation_id` vào `effect_refs` của chunk ở vị trí bị ngưng hoặc còn được áp dụng (không nêu vị trí thì mọi chunk của văn bản). Truy xuất tra quan hệ để gắn nhãn (spec 012 FR-039).
 - **Căn cứ sửa**: quy tắc cũ chỉ áp cho chunk trùng `target_locator` hoặc là con của nó. Đo trên VBHN LD-24b (154 chunk): 48 chunk có phần sửa đổi
   áp dụng từ 2027-03-01, quy tắc cũ bỏ sót 35 vì chunk gồm nhiều Khoản hoặc chỉ một điểm bị sửa; các chunk đó sẽ bị trả như đang áp dụng. Đứng riêng từng
   Khoản bị sửa: 202 chunk, số chunk dưới 250 ký tự từ 1 lên 36. Ảnh hưởng tới truy xuất chưa đo.
@@ -346,3 +348,20 @@ Chuyển sang spec 012 research R22.
   quy định tại …"; LD-52 tự ghi hết hiệu lực từ 01/3/2027 "trừ các trường hợp sau"; LD-22 cũng có một câu "trừ". Chưa gặp câu ngưng, ngừng hay đình chỉ hiệu lực nào, nhưng mẫu của code chỉ nhận chữ "ngưng"
   đứng liền trước "hiệu lực", "thi hành", "áp dụng". Cách lưu ngoại lệ theo từng đối tượng chưa làm: phải mô tả điều kiện áp dụng, không chỉ ngày và vị trí.
 - **Giới hạn**: bộ mẫu nhỏ, chưa có ca hai văn bản không cùng họ trùng chữ. Mẫu câu chốt lại sau lô T024.
+
+## R25. Thống nhất trục thời gian, tạm ngưng, ngoại lệ, "kể từ ngày ký"
+
+- **Quyết định** (chủ dự án duyệt 2026-12-30): khoảng hiệu lực ở cấp Khoản là nguồn duy nhất để xét hiệu lực; `status` chỉ để hiển thị. Cách lưu: spec 001 FR-032, FR-033, FR-034.
+  Hai mốc khi truy xuất (ngày áp dụng và ngày hỏi): spec 012 FR-004.
+- **Căn cứ pháp lý**: khoản 2 Điều 58 Luật 64/2025/QH15: văn bản áp dụng cho hành vi, sự kiện xảy ra khi văn bản đang có hiệu lực, trừ khi có quy định hiệu lực trở về trước.
+  Khoản 2 Điều 56: văn bản ngưng phải ghi rõ thời điểm ngưng và thời điểm tiếp tục có hiệu lực, nên lưu được thành khoảng ngày. Chữ của Điều 56, 58 đọc ở trang không chính thống;
+  Luật 87/2025/QH15 (PDF Công báo) không sửa hai điều này; chưa kiểm luật sửa đổi ban hành sau đó. Luật 64/2025 chưa có trong danh mục, phải đối chiếu bản chính thống khi nhập.
+- **Căn cứ đo**, 2026-12-30, 60 file docx quy phạm đã tải, đếm bằng mẫu câu:
+  - 36 văn bản có câu hết hiệu lực, bãi bỏ, thay thế kèm số hiệu, tổng 47 câu: 40 câu ở phần cuối (3 Điều cuối hoặc 10% số Điều cuối), 5 câu sau chữ ký (chú thích, phụ lục), 1 câu ở giữa,
+    1 câu ở Điều đầu tiên. Vì vậy phải quét cả văn bản, không chỉ phần đầu hoặc phần cuối.
+  - 59 văn bản ghi ngày có hiệu lực cụ thể; văn bản còn lại (LD-78) ghi "kể từ ngày ký ban hành".
+- **Giới hạn**: văn bản không tự nói nó đã bị thay về sau. Trong 133 dòng danh mục chưa rõ tình trạng, chỉ 1 dòng (CH-44) được nhắc trong các câu trên; phần lớn dòng còn lại chưa tải file.
+- **Chưa quyết**: văn bản hướng dẫn khi luật được hướng dẫn bị thay hoặc sửa. Khoản 2 Điều 57 Luật 64/2025, theo bản sửa của Luật 87/2025 (từ 2025-07-01), cho văn bản hướng dẫn hết hiệu lực
+  theo, trừ trường hợp được công bố tiếp tục có hiệu lực. Hiện quan hệ `repeals`, `replaces` không lan sang văn bản `guides`.
+- **Đã xét**: thêm giá trị `status` cho "tạm ngưng" (`status` là kết luận tại một mốc, không mang được ngày bắt đầu và kết thúc); lùi `valid_to` theo ngoại lệ (người không thuộc diện ngoại lệ sẽ
+  nhận quy định đã hết).
