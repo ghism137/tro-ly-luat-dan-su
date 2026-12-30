@@ -160,7 +160,7 @@ def _until_matches(until: str, quote: str) -> bool:
             if (re.search(r"(?:trước|kể\s+từ|từ)(?:\s+ngày)?\s*$", before, re.I)
                     and day - dt.timedelta(days=1) == target):
                 return True
-            if day == target and not re.search(r"\b(?:kể\s+)?từ(?:\s+ngày)?\s*$", before, re.I):
+            if day == target and not re.search(r"\b(?:trước|(?:kể\s+)?từ)(?:\s+ngày)?\s*$", before, re.I):
                 return True
     return False
 

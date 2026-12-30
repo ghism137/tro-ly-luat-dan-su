@@ -132,6 +132,11 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
                 merged_from[i].append(day)
             elif _closes(relation, position, in_kho):
                 closed[i].append(_day_before(day))
+        if home is own and hit:  # a position of the old text that is not there marks no chunk: say so
+            for loc in {loc for e in relation.get("exceptions") or () for loc in e["locators"] or ()}:
+                if not (loc.startswith("pl") and f"{own['doc_id']}__{loc[:4]}" in known):
+                    key = (relation["relation_id"], loc)
+                    points[key] = points.get(key, False) or bool(places.named(loc))
         for exc in relation.get("exceptions") or ():
             exc_hit = (hit if exc["locators"] is None
                        else [i for loc in exc["locators"] for i in touched(places.named(places.unit(loc)))])
@@ -141,6 +146,9 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
     for relation in suspends_on(home, relations):
         _, position = target_of(relation)
         hit = list(range(len(chunks))) if position is None else touched(places.named(places.unit(position)))
+        if hit and position and position.startswith("d") and clause_of(position) != position:
+            key = (relation["relation_id"], position)
+            points[key] = points.get(key, False) or bool(places.named(position))
         for i in hit:
             effects[i].add(relation["relation_id"])
             if seen_effects is not None:

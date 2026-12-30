@@ -13,7 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 
 from intake.b4_items import WARN, item
-from intake.b4_values import has_outer_space
+from intake.b4_values import _quoted_doc_ids, has_outer_space
 from intake.evidence import _DATE, _date_of, join_numbers, normalize, read_date, read_effective_date
 from intake.html_text import PAGE_SUSPENDED, SourcePage, read_snapshot
 from intake.legal_sources import is_allowed_source, site_of
@@ -30,9 +30,12 @@ _PHRASE = re.compile(
 _SENTENCE_END = re.compile(r"(?<=[.;!?]) ")
 _START_LEAD = re.compile(r"(?:kể\s+)?từ(?:\s+ngày)?\s*$", re.IGNORECASE)
 _END_UNTIL = re.compile(r"(?:cho\s+)?đến(?:\s+hết)?(?:\s+ngày)?\s*$", re.IGNORECASE)
+_END_BEFORE = re.compile(r"đến\s+trước(?:\s+ngày)?\s*$", re.IGNORECASE)
 _END_RESUME = re.compile(
     r"(?:tiếp\s+tục\s+(?:có\s+)?hiệu\s+lực|hết\s+(?:thời\s+hạn\s+)?(?:tạm\s+)?(?:ngưng|ngừng|đình\s+chỉ))"
     r"[^;.]*?(?:kể\s+)?từ(?:\s+ngày)?\s*$", re.IGNORECASE)
+# After the suspended texts a sentence may name the one it relies on: "ngưng hiệu lực … theo Nghị quyết số …".
+_RELIES = re.compile(r"(?<!\w)(?:theo|căn\s+cứ|quy\s+định\s+tại)(?!\w)", re.IGNORECASE)
 _SUSPENDABLE = ("con_hieu_luc", "het_hieu_luc_mot_phan")
 _AROUND = 100  # characters kept on each side of the phrase
 _SHOWN = 3
@@ -87,18 +90,25 @@ def page_items(pages: Mapping[str, SourcePage], url: str | None) -> list[dict]:
     return []
 
 
-def has_suspension_relation(relations: Iterable[Mapping], doc_id: str, original: str | None = None,
-                            *, target_only: bool = False) -> bool:
-    """True when `relations` holds a `suspends` touching `doc_id` (or `original`), or targeting it if `target_only`."""
-    targets = {doc_id, original} - {None}
-    for row in relations:
-        if row.get("type") != "suspends":
-            continue
-        if row.get("target_doc_id") in targets:
-            return True
-        if not target_only and row.get("source_doc_id") in targets:
-            return True
-    return False
+def suspended_ids(quote: str) -> set[str]:
+    """`doc_id` of the texts a quote says are suspended: those after the verb, else all it names."""
+    text = normalize(quote)
+    found: set[str] = set()
+    for sentence in _SENTENCE_END.split(text):
+        verbs = list(_PHRASE.finditer(sentence))
+        for at, verb in enumerate(verbs):
+            end = verbs[at + 1].start() if at + 1 < len(verbs) else len(sentence)
+            found |= _quoted_doc_ids(_RELIES.split(sentence[verb.end():end])[0])
+    return found or _quoted_doc_ids(text)
+
+
+def _recorded_by(entry: Mapping, relations: Iterable[Mapping], own: set[str]) -> bool:
+    """Every text B3's entry names has its own `suspends`; an entry naming none takes any that touches `own`."""
+    rows = [r for r in relations if r.get("type") == "suspends"
+            and {r.get("source_doc_id"), r.get("target_doc_id")} & own]
+    ids = suspended_ids(entry.get("evidence") or entry.get("detail") or "")
+    targets = {r.get("target_doc_id") for r in rows}
+    return bool(rows) and (not ids - own or ids - own <= targets) and (not ids & own or bool(targets & own))
 
 
 def check_human_link(proof: Mapping, today: dt.date, *, link_flagged: bool = False) -> tuple[str, str] | None:
@@ -128,7 +138,7 @@ def _scan_dates(quote: str) -> tuple[set[dt.date], set[dt.date], bool]:
         before = text[:match.start()]
         if _END_UNTIL.search(before):
             ends.add(day)
-        elif _END_RESUME.search(before):
+        elif _END_RESUME.search(before) or _END_BEFORE.search(before):
             ends.add(day - dt.timedelta(days=1))
         elif _START_LEAD.search(before):
             starts.add(day)
@@ -212,8 +222,8 @@ def settle_suspensions(items: Iterable[dict], meta: dict, inputs, relations: Ite
     external = [r for r in inputs.approved_relations if r["provenance"].get("evidence_file") not in own]
     rels = list(relations)
     all_rels = [*rels, *external]
-    susp_b3 = has_suspension_relation(rels, doc_id, original)
-    susp_page = has_suspension_relation(all_rels, doc_id, original, target_only=True)
+    own_ids = {doc_id, original} - {None}
+    susp_page = any(r.get("type") == "suspends" and r.get("target_doc_id") in own_ids for r in all_rels)
     # A suspended text is otherwise in force, so the page is no proof of any other status of the catalog.
     if susp_page and meta.get("status") in _SUSPENDABLE and "status" not in meta.get("provenance", {}):
         site = site_of(inputs.catalog_row.get("source_url")) or ""
@@ -224,7 +234,7 @@ def settle_suspensions(items: Iterable[dict], meta: dict, inputs, relations: Ite
         if checked_at:
             meta["status_checked_at"] = max(d for d in (meta.get("status_checked_at"), checked_at) if d)
     out = [i for i in items if not (
-        (i["code"] == CODE and i["key"] == KEY and susp_b3)
+        (i["code"] == CODE and i["key"] == KEY and _recorded_by(i, rels, own_ids))
         or (i["code"] == CODE and i["key"] == "status" and susp_page)
     )]
     return out, all_rels

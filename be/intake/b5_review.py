@@ -9,7 +9,7 @@ import datetime as dt
 import hashlib
 import json
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,9 +59,10 @@ def read_record(path: Path, schema: str) -> tuple[dict, str]:
 
 
 def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str,
-                 lines: Iterable[str] = ()) -> Review:
+                 lines: Iterable[str] = (), linked: Collection[str] = ()) -> Review:
     """The decisions by key: one per key, every key in the report, every `block` entry decided.
 
+    `linked`: keys of the stored relations recorded by a link, which only a `drop` removes (data-model §5).
     A `repeal_without_relation` entry needs none when `add_relations` settles it: B5 checks it again.
     """
     if review["id"] != catalog_id or report["id"] != catalog_id:
@@ -85,7 +86,8 @@ def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: 
         key = decision["key"]
         if key in decisions:
             raise ApproveError(f"hai quyết định cùng key {key!r}")
-        if key not in keys and not (decision["action"] == "override" and key in rel_keys):
+        if key not in keys and not (decision["action"] == "override" and key in rel_keys
+                                    or decision["action"] == "drop" and key in linked):
             raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
         decisions[key] = decision
     open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]

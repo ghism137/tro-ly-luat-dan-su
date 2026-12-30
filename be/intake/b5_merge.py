@@ -42,6 +42,14 @@ class Merged:
     status_by_person: bool
     pages: Mapping[str, SourcePage]
     appendices: tuple = ()  # own fields of each separate appendix to store
+    dropped: frozenset = frozenset()  # `relation_id` of the stored relations recorded by a link to remove
+
+
+def linked_rows(inputs: Inputs) -> dict[str, str]:
+    """`{key: relation_id}` of the stored relations of this document a person recorded by a link (data-model §5)."""
+    own = {inputs.intake["doc_id"], *(row.get("consolidates") for row in inputs.stored)} - {None}
+    return {line_key(r): r["relation_id"] for r in inputs.approved_relations
+            if not r["provenance"].get("evidence_file") and {r["source_doc_id"], r["target_doc_id"]} & own}
 
 
 def _noted(decision: Mapping) -> bool:
@@ -163,6 +171,11 @@ def _status(out: Merge, inputs: Inputs, pages: Mapping, decision: Mapping | None
         out.provenance["status"] = dict(proof)
         checked_at = proof["checked_at"]
     else:
+        proof = (decision or {}).get("provenance") or {}
+        if not found and not pending and proof.get("method") == "human":  # `accept`: `override` is above
+            check_human(proof, today=today, link_flagged=files.link_flagged)  # the reader's status, held to the link
+            days = (out.meta.get("status_checked_at"), proof["checked_at"])
+            out.meta["status_checked_at"] = max(d for d in days if d)
         missing = found or ([{"code": "status_unconfirmed"}] if pending else [])
         return [{"key": "status", "code": e["code"]} for e in missing], False
     snap_dates = [d for d in (inputs.snapshot_dates.get(n) for n in pages) if d]
@@ -216,8 +229,11 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     meta["provenance"] = provenance
 
     new_lines, written = _relation_lines(list(lines), review, items)
+    dropped_links = frozenset(relation_id for key, relation_id in linked_rows(inputs).items()
+                              if review.decisions.get(key, {}).get("action") == "drop")
     ours = replace(inputs, approved_relations=tuple(
-        r for r in inputs.approved_relations if r["provenance"].get("evidence_file") not in own_files))
+        r for r in inputs.approved_relations
+        if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))
     checked, relations = check_relations(ours, new_lines, merged_meta=meta, manifest=manifest, by_person=written)
 
     # Held against today's entries too, whatever the report said. A decision settles `own_expiry_missing` only when
@@ -256,7 +272,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     accepted = [{"code": errors[k]["code"], "detail": errors[k]["detail"], "reason": d["note"]}
                 for k, d in sorted(review.decisions.items()) if k in errors]
     stored, left_out = settle(inputs.intake, nodes, inputs.appendices, meta, review.decisions)
-    return Merged(meta, relations, accepted + left_out, by_person, pages, tuple(stored))
+    return Merged(meta, relations, accepted + left_out, by_person, pages, tuple(stored), dropped_links)
 
 
 def _refuse(entries: list[dict]) -> None:

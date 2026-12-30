@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,14 +61,17 @@ def as_bytes(rows: Rows) -> bytes:
     return "".join((rows[k][1] or encode_line(rows[k][0])) + "\n" for k in sorted(rows)).encode("utf-8")
 
 
-def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Rows, list[dict]]:
+def merge_relations(old: Rows, own_files: set[str], new: list[dict], dropped: Collection[str] = ()
+                    ) -> tuple[Rows, list[dict]]:
     """`(rows after the approval, the rows that were this document's own)`.
 
-    A row is this document's when its quote stands in one of its files; only those are replaced or dropped. A line
+    A row is this document's when its quote stands in one of its files; only those are replaced or dropped.
+    `dropped`: `relation_id` of the rows recorded by a link that the review drops; they go too. A line
     equal in `relation_id` to another document's row is that row, or refuses the approval when they disagree.
     """
-    mine = [r for r, _ in old.values() if r["provenance"].get("evidence_file") in own_files]
-    out = {k: v for k, v in old.items() if v[0]["provenance"].get("evidence_file") not in own_files}
+    gone = {k for k, (r, _) in old.items() if r["provenance"].get("evidence_file") in own_files or k in dropped}
+    mine = [r for k, (r, _) in old.items() if k in gone]
+    out = {k: v for k, v in old.items() if k not in gone}
     for row in new:
         kept = out.get(row["relation_id"])
         if kept is None and (other := _other_date(out, row)):
@@ -78,12 +81,16 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Ro
         if kept is None:
             before = old.get(row["relation_id"])
             out[row["relation_id"]] = before if before and before[0] == row else (row, None)
-        elif (kept[0]["effective_from"], bool(kept[0].get("partial"))) != (row["effective_from"],
-                                                                           bool(row.get("partial"))):
+        elif _said(kept[0]) != _said(row):
             raise ApproveError(
-                f"quan hệ {row['relation_id']} đã có từ văn bản khác với ngày hoặc partial khác. Đang lưu: "
+                f"quan hệ {row['relation_id']} đã có từ văn bản khác với ngày hoặc partial khác (quan hệ ghi theo "
+                "link thì drop dòng cũ trong cùng review). Đang lưu: "
                 f"{kept[0]['provenance']['evidence']!r}. Mới: {row['provenance']['evidence']!r}")
     return out, mine
+
+
+def _said(row: Mapping) -> tuple:
+    return row["effective_from"], bool(row.get("partial")), row.get("effective_to")
 
 
 def _other_date(rows: Rows, new: Mapping) -> Mapping | None:

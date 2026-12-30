@@ -18,7 +18,7 @@ from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
 from intake.b4_repeal import ENDING, repeal_items
-from intake.b4_suspension import check_human_link, suspends_date_failure
+from intake.b4_suspension import check_human_link, suspended_ids, suspends_date_failure
 from intake.b4_values import Files, _quoted_doc_ids, check_value, exception_failure
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
@@ -156,11 +156,15 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
         if not any(_names(quote, row[end], context, administrative=True) for end in ("source_doc_id", "target_doc_id")):
             return "value_mismatch", (
                 f"Câu trích không chứa số hiệu của {row['source_doc_id']} hay {row['target_doc_id']}")
+        if (not _names(quote, row["target_doc_id"], context, administrative=True)
+                and suspended_ids(quote) - {row["source_doc_id"]}):
+            return "value_mismatch", f"Câu trích nói ngưng văn bản khác, không phải {row['target_doc_id']}"
     elif not _names(quote, other, context) and not _lead_proves(row, other, context):
         return "value_mismatch", f"Câu trích không chứa số hiệu của {other}"
     target, locator = row["target_doc_id"], row["target_locator"]
-    if locator and target in (context.doc_id, context.original) and locator not in context.tree:
-        return "value_mismatch", f"Văn bản không có vị trí {locator}"
+    for end, place in ((target, locator), (row["source_doc_id"], row["source_locator"])):
+        if place and end in (context.doc_id, context.original) and place not in context.tree:
+            return "value_mismatch", f"Văn bản không có vị trí {place}"
     to_proof = row.get("effective_to_provenance")
     if to_proof is not None:
         if failure := _check_proof(to_proof, context, by_person, allow_human_link=(row_type == "suspends")):

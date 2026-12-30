@@ -243,6 +243,20 @@ def has_self_expiry(text: str, nodes: list[dict], meta: Mapping) -> bool:
                for above, span in _sentences(masked, nodes))
 
 
+def _excepted(sentence: str, targets: set[str]) -> set[str]:
+    """Which `targets` the exception is about: those named after "trừ", else before it, else every one of them.
+    Above a list ("…, trừ …:") it is about the whole list."""
+    out: set[str] = set()
+    for part in sentence.split(";"):
+        if not (found := _EXCEPT.search(part)):
+            continue
+        before, after = part[:found.start()], part[found.end():]
+        if ":" in after:
+            return targets
+        out |= _quoted_doc_ids(after) & targets or _quoted_doc_ids(before) & targets or targets
+    return out or targets
+
+
 def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relations: Iterable[Mapping],
                            *, doc_id: str, original: str | None = None) -> set[str]:
     """Keys (`place`) of `expiry_with_exception` already settled by `expiry_exceptions` or relation `exceptions`."""
@@ -260,7 +274,9 @@ def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relation
                      and r.get("source_doc_id") in own
                      and (r.get("source_locator") is None or overlaps(r["source_locator"], place))
                      and (not named or r.get("target_doc_id") in named)]  # two sentences may share a place
-        has_rel = any(r.get("exceptions") for r in rel_match)
+        having = {r["target_doc_id"] for r in rel_match if r.get("exceptions")}
+        needed = _excepted(sentence, {r["target_doc_id"] for r in rel_match}) if named else set()
+        has_rel = bool(having) and needed <= having
         if is_self and not (other_num or rel_match):
             ok = has_meta
         elif is_self and (other_num or rel_match):

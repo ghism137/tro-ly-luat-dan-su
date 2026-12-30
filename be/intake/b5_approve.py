@@ -25,7 +25,7 @@ from intake.b4_check import build_report, check_fields
 from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
-from intake.b5_merge import Merged, merge_review
+from intake.b5_merge import Merged, linked_rows, merge_review
 from intake.b5_review import (ApproveError, check_approver, check_missing_snapshot, check_review, check_source_page,
                               read_record, tidy_name)
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
@@ -123,7 +123,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
     by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     check_source_page(folder, inputs.intake, row, self_approve=self_approve)
-    review = check_review(review_record, report, report_sha, catalog_id, lines=lines)
+    review = check_review(review_record, report, report_sha, catalog_id, lines=lines, linked=linked_rows(inputs))
     _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
     doc_id = inputs.intake["doc_id"]
@@ -178,7 +178,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     meta = {**merged.meta, "verified_by": by} | ({"self_approved": True} if keys.get("self_approve") else {})
     if merged.accepted:
         meta["accepted_issues"] = merged.accepted
-    new_relations, mine = merge_relations(relations, own_files, merged.relations)
+    new_relations, mine = merge_relations(relations, own_files, merged.relations, merged.dropped)
     linked = [r for r, _ in new_relations.values()]
     old = manifest.get(doc_id, (None, None))[0]
     after = dict(manifest)
