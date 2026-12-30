@@ -9,11 +9,12 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Mapping
 
-from intake.b4_expiry_dates import build_own_items, excepted_targets, numbered_own, own_part_locators
+from intake.b4_expiry_dates import build_own_items, excepted_targets, numbered_own
+from intake.b4_expiry_parts import colon_expiry_lead, own_part_locators
 from intake.b4_items import item
 from intake.b4_merge import walk
 from intake.b4_repeal import mask, outline
-from intake.b4_repeal_text import _PAPER, EXCEPT, KIND, triggers
+from intake.b4_repeal_text import _PAPER, EXCEPT, KEPT, KIND, triggers
 from intake.b4_values import _quoted_doc_ids
 from intake.evidence import _ANY_NUMBER
 from intake.locators import overlaps
@@ -24,7 +25,7 @@ _EXCEPT = re.compile(EXCEPT.pattern, re.I)  # "Trừ" also opens a sentence or a
 _ENDED = re.compile(
     r"hết\s+hiệu\s+lực"
     r"|có\s+hiệu\s+lực(?:\s+thi\s+hành)?(?:\s+(?:(?:kể\s+)?từ|trong)[^,;.]*)?"
-    r"(?:\s*,)?\s*(?:cho\s+)?đến(?:\s+hết)?\s+(?:ngày|khi)(?!\w)", re.I)
+    r"(?:\s*,)?\s*(?:cho\s+)?đến(?:\s+hết|\s+trước)?\s+(?:ngày|khi)(?!\w)", re.I)
 _UNIT = r"(?i:điểm|khoản|điều|chương|mục|phụ\s+lục|mẫu)(?!\w)"
 _DOCUMENT = re.compile(rf"{KIND.pattern}|(?<!\w)(?i:văn\s+bản)(?!\w)")
 _A_PART = re.compile(rf"(?<!\w)(?:{_UNIT}\s+(?:số\s+)?(?:\d|[IVX]+(?!\w)|[a-zđ](?!\w)|này|đó|trên|sau)"
@@ -206,6 +207,14 @@ def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
         if any(start == 0 for start, _ in _mentions(lead, own)) and re.match(r"(?:sẽ\s+)?hết\s+hiệu\s+lực", sentence,
                                                                              re.I):
             out.add("whole")  # "Nghị định này:" then "a) Hết hiệu lực …"
+        if colon_expiry_lead(lead, _ENDED, _EXCEPT, _paper_lapses) and not _ENDED.search(sentence):
+            if not KEPT.search(sentence):
+                for clause in sentence.split(";"):
+                    if any(_subject(clause, s, e) == "part" for s, e in _mentions(clause, own)):
+                        out.add("part")
+                    elif (any(_mentions(lead, own)) and not _DOCUMENT.search(clause)
+                          and not _ANY_NUMBER.search(clause) and not _PAPER.search(clause)):
+                        out.add("part")
     return out - {None}
 
 
@@ -221,7 +230,9 @@ def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: s
         if "whole" in what:
             whole.setdefault(place, []).append(raw)
         if "part" in what:
-            locs = own_part_locators(flat, own, _ENDED, _mentions, _subject)
+            locs = own_part_locators(flat, own, _ENDED, _mentions, _subject, leads=leads,
+                                     except_re=_EXCEPT, paper_fn=_paper_lapses,
+                                     has_doc_or_paper=lambda c: bool(_DOCUMENT.search(c) or _PAPER.search(c)))
             for loc in sorted(locs):
                 by_loc.setdefault(loc, []).append(raw)
             if not locs:

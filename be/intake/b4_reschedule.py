@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -10,112 +9,55 @@ from dataclasses import dataclass, field
 from intake.b4_items import item
 from intake.b4_merge import walk
 from intake.b4_repeal import _place, _resolver, mask, outline
-from intake.b4_repeal_text import _PAPER, KIND, read
+from intake.b4_repeal_text import _PAPER, EXCEPT, KIND, read, triggers
+from intake.b4_reschedule_dates import resched_dates, reschedules_failure
 from intake.b4_retro_resched import EXAMPLE_RE
-from intake.evidence import _DATE, _date_of, join_numbers, normalize, read_effective_date
+from intake.evidence import _ANY_NUMBER
 from intake.locators import overlaps
 from intake.structure.amending import quote_spans
 
 RESCHEDULE = "reschedule_missing"
+_RESCHED_ACT = r"(?:kéo\s+dài|gia\s+hạn|lùi|hoãn|dời|điều\s+chỉnh|rút\s+ngắn|thay\s+đổi|sửa\s+đổi)"
+_AGENCY = (
+    r"(?:Chính\s+phủ|Thủ\s+tướng(?:\s+Chính\s+phủ)?|Quốc\s+hội|Ủy\s+ban(?:\s+thường\s+vụ\s+Quốc\s+hội)?"
+    r"|Bộ\s+trưởng|Hội\s+đồng\s+nhân\s+dân|Ủy\s+ban\s+nhân\s+dân|(?:cơ\s+quan|người)\s+có\s+thẩm\s+quyền)"
+)
 _AUTH_GRANT = re.compile(
-    r"\b(?:trường\s+hợp|nếu)\b[^;.]*?\b(?:quyết\s+định|kéo\s+dài|gia\s+hạn|lùi|hoãn|điều\s+chỉnh|rút\s+ngắn)\b"
-    r"|\b(?:có\s+quyền|được\s+quyền|thẩm\s+quyền|có\s+thể|được\s+phép|giao\s+chính\s+phủ"
-    r"|quy\s+định(?:\s+việc)?|xem\s+xét|đề\s+nghị|trình)\b"
-    r"[^;.]*?\b(?:kéo\s+dài|gia\s+hạn|lùi|hoãn|điều\s+chỉnh|rút\s+ngắn)\b", re.I)
+    rf"\b(?:trường\s+hợp|nếu)\b[^;.]*?\b(?:quyết\s+định|{_RESCHED_ACT})\b"
+    rf"|\b(?:có\s+quyền|được\s+quyền|thẩm\s+quyền|có\s+thể|được\s+phép|giao\s+chính\s+phủ"
+    rf"|quy\s+định(?:\s+chi\s+tiết)?(?:\s+về)?\s+việc|xem\s+xét)\b[^;.]*?\b{_RESCHED_ACT}\b"
+    rf"|(?<!của\s)\b{_AGENCY}[^,;.]*?\b(?:được|có\s+thể|quyết\s+định|quy\s+định|xem\s+xét)\b"
+    rf"[^;.]*?\b{_RESCHED_ACT}\b",
+    re.I,
+)
+_TARGET_NOUN = (
+    r"(?:thời\s+(?:điểm|hạn|gian)|ngày|việc)\s*"
+    r"(?:(?:có\s+)?hiệu\s+lực(?:\s+thi\s+hành)?|áp\s+dụng|thực\s+hiện|thi\s+hành)"
+    r"|hiệu\s+lực(?:\s+thi\s+hành)?"
+)
+_ACTIVE_VERB = r"(?:điều\s+chỉnh|thay\s+đổi|lùi|hoãn|dời|gia\s+hạn|kéo\s+dài|rút\s+ngắn)"
+_AMEND_EFF = r"sửa\s+đổi\s+(?:thời\s+(?:điểm|hạn|gian)|ngày)\s*(?:có\s+)?hiệu\s+lực(?:\s+thi\s+hành)?"
 _RESCHED_CUE = re.compile(
-    r"(?:điều\s+chỉnh|thay\s+đổi|sửa\s+đổi|lùi|hoãn|dời)\s+(?:thời\s+(?:điểm|hạn|gian)|ngày)?\s*(?:có\s+)?hiệu\s+lực"
-    r"|(?:gia\s+hạn|kéo\s+dài|rút\s+ngắn)\s+(?:thời\s+(?:hạn|gian)\s+"
-    r"(?:có\s+hiệu\s+lực|áp\s+dụng|thực\s+hiện|thi\s+hành)|hiệu\s+lực(?:\s+thi\s+hành)?)"
-    r"|(?:tiếp\s+tục\s+(?:được\s+)?(?:áp\s+dụng|thực\s+hiện)"
-    r"|(?<!hết\s)có\s+hiệu\s+lực(?:\s+thi\s+hành)?\s+(?:kể\s+từ|từ|đến(?:\s+hết)?)\s+ngày)", re.I)
+    rf"(?:{_ACTIVE_VERB})\s+(?:{_TARGET_NOUN})|{_AMEND_EFF}"
+    rf"|(?:{_TARGET_NOUN})[^;.]*?\b(?:được|bị)\s+(?:{_ACTIVE_VERB}|sửa\s+đổi)\b",
+    re.I,
+)
+_CONT_CUE = re.compile(
+    r"(?:(?:được\s+)?tiếp\s+tục\s+(?:được\s+)?(?:áp\s+dụng|thực\s+hiện|thi\s+hành)|tiếp\s+tục\s+có\s+hiệu\s+lực)",
+    re.I,
+)
 _RESCHED_TITLE = re.compile(
     r"(?:sửa\s+đổi|bổ\s+sung)[^;.]*?\b(?:điều|khoản)\b[^;.]*?\bhiệu\s+lực(?:\s+thi\s+hành)?\b", re.I)
 _AMEND_OPEN = re.compile(r"(?:sửa\s+đổi|bổ\s+sung)[^;.]*?như\s+sau\s*:", re.I)
 _QUOTE_SELF_EFF = re.compile(
     rf"(?:{KIND.pattern}|(?<!\w)(?i:điều|khoản|văn\s+bản))\s+này\s+"
     r"(?:có\s+hiệu\s+lực|hết\s+hiệu\s+lực|được\s+(?:áp\s+dụng|gia\s+hạn|kéo\s+dài))", re.I)
-_NEW_START = re.compile(
-    r"(?:(?:sang|thành|thay\s+bằng|là)(?:\s+ngày)?|lùi[^,;.]*?(?:đến|sang|tới|về)(?:\s+ngày)?)"
-    r"\s*$|(?<!hết\s)(?:có\s+hiệu\s+lực(?:\s+thi\s+hành)?|bắt\s+đầu\s+(?:có\s+hiệu\s+lực|áp\s+dụng))"
-    r"(?:\s+(?:kể|từ))?(?:\s+ngày)?\s*$", re.I)
-_NEW_END = re.compile(r"(?:cho\s+)?đến(?:\s+hết)?(?:\s+ngày)?\s*$", re.I)
-_END_BEFORE = re.compile(
-    r"(?:đến\s+trước|hết\s+hiệu\s+lực(?:\s+một\s+phần)?[^;.]*?(?:kể\s+)?từ)(?:\s+ngày)?\s*$", re.I)
-_LUI_EFF = re.compile(r"(?:lùi|hoãn|dời|điều\s+chỉnh|thay\s+đổi|sửa\s+đổi)[^;.]*?hiệu\s+lực", re.I)
-_TO_SANG = re.compile(r"^\s*(?:sang|thành)\b", re.I)
-_TO_UNTIL = re.compile(r"^\s*(?:cho\s+)?đến\b", re.I)
+_PREAMBLE_DATED = re.compile(r"^\s*(?:kể\s+)?từ\s+ngày\s+[^,;]*?(?<!hết\s)\bcó\s+hiệu\s+lực\s*,\s*", re.I)
 _DATED_SUB = re.compile(
     r"\b(?:từ|trước|sau)\s+(?:ngày|khi|thời\s+điểm)\s+[^,;]*?(?<!hết\s)\bcó\s+hiệu\s+lực"
     r"|\b(?:khi|nếu)\b[^;.]*?\bthì\b", re.I)
+_SUSPEND = re.compile(r"(?:ngưng|ngừng|đình\s+chỉ)\s+(?:việc\s+)?(?:hiệu\s+lực|thi\s+hành|áp\s+dụng)", re.I)
 _SHOWN = 300
-
-
-def _flat(masked: str, span: tuple[int, int]) -> str:
-    return " ".join(masked[span[0]:span[1]].split())
-
-
-def _resched_dates(quote: str, source_number: str | None) -> tuple[set[dt.date], set[dt.date], bool]:
-    """Return `(new_starts, new_ends, has_bad_date)` stated for the target in a `reschedules` quote."""
-    text = join_numbers(normalize(quote))
-    starts, ends, bad = set(), set(), False
-    src_day = read_effective_date(quote, source_number) if source_number else None
-    for match in _DATE.finditer(text):
-        day = _date_of(match)
-        if day is None:
-            bad = True
-            continue
-        before, after = text[:match.start()], text[match.end():]
-        if _TO_SANG.match(after) or (_TO_UNTIL.match(after) and _LUI_EFF.search(before)):
-            continue
-        if _NEW_END.search(before):
-            if "hết" not in before[-20:].casefold() and _LUI_EFF.search(before):
-                starts.add(day)
-            else:
-                ends.add(day)
-        elif _END_BEFORE.search(before):
-            ends.add(day - dt.timedelta(days=1))
-        elif _NEW_START.search(before):
-            if src_day is not None and day == src_day and source_number and re.search(
-                    re.escape(normalize(source_number)) + r"[^;.]*$", before):
-                continue
-            starts.add(day)
-    return starts, ends, bad
-
-
-def reschedules_failure(row: Mapping, quote: str, source_number: str | None, source_from: str | None,
-                        human_link: bool) -> str | None:
-    """Validate `effective_from`, `new_valid_from`, `new_valid_to` of a `reschedules` relation (FR-036)."""
-    try:
-        eff_from = dt.date.fromisoformat(row["effective_from"])
-    except (TypeError, ValueError):
-        return "effective_from không phải ngày có thật"
-    nvf, nvt = row.get("new_valid_from"), row.get("new_valid_to")
-    if nvf is None and nvt is None:
-        return "reschedules cần ít nhất một trong new_valid_from, new_valid_to"
-    try:
-        nvf_day = dt.date.fromisoformat(nvf) if nvf is not None else None
-        nvt_day = dt.date.fromisoformat(nvt) if nvt is not None else None
-    except (TypeError, ValueError):
-        return "new_valid_from hoặc new_valid_to không phải ngày có thật"
-    if nvf_day and nvt_day and nvt_day < nvf_day:
-        return "new_valid_to trước new_valid_from"
-    src_day = read_effective_date(quote, source_number) if source_number else None
-    if src_day is not None:
-        if src_day != eff_from:
-            return "effective_from khác ngày hiệu lực của văn bản quyết định ghi trong câu trích"
-    elif source_from is not None:
-        if source_from != row["effective_from"]:
-            return "effective_from khác valid_from của văn bản quyết định (source)"
-    elif not human_link:
-        return "Chưa có valid_from đã kiểm của văn bản quyết định (source)"
-    starts, ends, bad = _resched_dates(quote, source_number)
-    if bad:
-        return "Câu trích chứa ngày không có thật"
-    if nvf_day is not None and (nvf_day not in starts or len(starts) != 1):
-        return "new_valid_from không khớp ngày hiệu lực mới trong câu trích"
-    if nvt_day is not None and (nvt_day not in ends or len(ends) != 1):
-        return "new_valid_to không khớp ngày kết thúc mới trong câu trích"
-    return None
 
 
 @dataclass
@@ -128,6 +70,10 @@ class _ReschedClaim:
     dates: set[str] = field(default_factory=set)
 
 
+def _flat(masked: str, span: tuple[int, int]) -> str:
+    return " ".join(masked[span[0]:span[1]].split())
+
+
 def _quote_body(text: str, start: int, end: int) -> str:
     """If a replacement quote `“...”` opens in `[start, end]` or right after `end`, return its inner text."""
     for a, b in quote_spans(text)[0]:
@@ -136,13 +82,58 @@ def _quote_body(text: str, start: int, end: int) -> str:
     return ""
 
 
+def _paper_in_resched(seg: str, match: re.Match[str]) -> bool:
+    """True when the subject or object of `match` is a permit, certificate, or contract rather than a text."""
+    if _PAPER.match(seg.lstrip()):
+        return True
+    before = seg[:match.start()]
+    if "," in before and _PAPER.match(before.rsplit(",", 1)[1].lstrip()):
+        return True
+    num = _ANY_NUMBER.search(match[0])
+    head = match[0][:num.start()] if num else match[0]
+    if _PAPER.search(head):
+        return True
+    num_after = _ANY_NUMBER.search(seg, match.end())
+    tail = seg[match.end():num_after.start()] if num_after else seg[match.end():]
+    return bool(re.match(rf"\s*(?:của|đối\s+với)?\s*{_PAPER.pattern}", tail))
+
+
+def _resched_match(seg: str, has_end_date: bool) -> re.Match[str] | None:
+    if _DATED_SUB.search(_PREAMBLE_DATED.sub("", seg)) or _PAPER.match(seg.lstrip()):
+        return None
+    match = _RESCHED_CUE.search(seg) or _RESCHED_TITLE.search(seg)
+    if not match and has_end_date:
+        match = _CONT_CUE.search(seg)
+    if not match or _paper_in_resched(seg, match):
+        return None
+    if triggers(seg) and (exc := EXCEPT.search(seg)) and exc.start() < match.start():
+        return None
+    return match
+
+
+def _lead_resched_dates(lead: str) -> tuple[bool, set[str]]:
+    if (not lead.rstrip(" §”\"").endswith(":") or EXAMPLE_RE.match(lead)
+            or _AUTH_GRANT.search(lead) or _SUSPEND.search(lead)):
+        return False, set()
+    s_d, e_d, _ = resched_dates(lead, None)
+    match = _resched_match(lead, bool(e_d))
+    if not match:
+        return False, set()
+    exc = list(EXCEPT.finditer(lead))
+    if exc and exc[-1].start() > match.end():
+        return False, set()
+    return True, {d.isoformat() for d in (s_d | e_d)}
+
+
 def _scan_resched_claims(text: str, nodes: list[dict], own: set[str], resolve) -> list[_ReschedClaim]:
     masked = mask(text)
     claims: list[_ReschedClaim] = []
     for art in (n for n in walk(nodes) if n.get("level") == "dieu"):
         art_docs: dict[str, str] = {}
+        above: list[tuple[float, tuple[int, int]]] = []
         skip_example = False
         for level, spans, leading in outline(masked, art["char_start"], art["char_end"]):
+            above = [entry for entry in above if entry[0] < level]
             if level == 0.5 and skip_example:
                 skip_example = False
             para = _flat(masked, (spans[0][0], spans[-1][1])) if spans else ""
@@ -153,6 +144,9 @@ def _scan_resched_claims(text: str, nodes: list[dict], own: set[str], resolve) -
                 continue
             if level <= 0:
                 art_docs = {}
+            lead_info = [_lead_resched_dates(_flat(masked, s)) for _, s in above]
+            lead_dates = next((d for ok, d in reversed(lead_info) if ok), set())
+            has_lead = any(ok for ok, _ in lead_info)
             for span in spans:
                 sentence = _flat(masked, span)
                 if EXAMPLE_RE.match(sentence) or _AUTH_GRANT.search(sentence) or _PAPER.match(sentence):
@@ -165,21 +159,27 @@ def _scan_resched_claims(text: str, nodes: list[dict], own: set[str], resolve) -
                     qbody = _quote_body(text, span[0], span[1])
                     if qbody and not EXAMPLE_RE.search(qbody) and _QUOTE_SELF_EFF.search(qbody):
                         for doc, num in (docs_here or art_docs).items():
-                            s_d, e_d, _ = _resched_dates(qbody, None)
+                            s_d, e_d, _ = resched_dates(qbody, None)
                             dates = {d.isoformat() for d in (s_d | e_d)}
                             claims.append(_ReschedClaim(doc, num, _place(span[0], nodes), span[0], span[1], dates))
                     continue
                 for seg in sentence.split(";"):
-                    if _DATED_SUB.search(seg) or _PAPER.match(seg.lstrip()):
+                    s_d, e_d, _ = resched_dates(seg, None)
+                    dates = {d.isoformat() for d in (s_d | e_d)}
+                    match = _resched_match(seg, bool(e_d or (has_lead and lead_dates)))
+                    under_lead = (has_lead and not match and not triggers(seg) and not _SUSPEND.search(seg)
+                                  and not _PAPER.match(seg.lstrip())
+                                  and not _DATED_SUB.search(_PREAMBLE_DATED.sub("", seg)))
+                    if not match and not under_lead:
                         continue
-                    if not (_RESCHED_CUE.search(seg) or _RESCHED_TITLE.search(seg)):
-                        continue
-                    found = [(doc, m.number) for m in read(seg) if m.role == "target"
+                    roles = ("target", "kept") if match and match.re is _CONT_CUE else ("target",)
+                    found = [(doc, m.number) for m in read(seg) if m.role in roles
                              and (doc := resolve(m.number)) and doc not in own]
                     for doc, num in found:
-                        s_d, e_d, _ = _resched_dates(seg, None)
-                        dates = {d.isoformat() for d in (s_d | e_d)}
-                        claims.append(_ReschedClaim(doc, num, _place(span[0], nodes), span[0], span[1], dates))
+                        claims.append(_ReschedClaim(
+                            doc, num, _place(span[0], nodes), span[0], span[1], dates or lead_dates))
+            if leading:
+                above.append((level, spans[-1]))
     return claims
 
 
@@ -240,4 +240,3 @@ def extra_document_items(inputs, context, relations: list[dict], stored: list[di
                                 inputs.approved_relations, doc_id=context.doc_id, original=context.original,
                                 catalog_rows=all_cats, merged_meta=merged_meta, manifest=context.manifest)
     return out
-

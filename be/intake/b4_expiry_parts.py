@@ -1,0 +1,43 @@
+"""Helpers for locating own-document parts in expiry clauses and colon lists (FR-016 ý 12)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection
+
+from intake.b4_repeal_text import KEPT, parts_of
+from intake.evidence import _ANY_NUMBER
+
+
+def colon_expiry_lead(lead: str, ended_re: re.Pattern[str], except_re: re.Pattern[str], paper_fn) -> bool:
+    """True when `lead` ends with `:` and states expiry (not a permit/contract, and not ending in `, trừ …:`)."""
+    if not lead.rstrip(" §”\"").endswith(":"):
+        return False
+    ended = list(ended_re.finditer(lead))
+    if not ended or any(paper_fn(lead[:m.start()]) for m in ended):
+        return False
+    excepts = list(except_re.finditer(lead))
+    return not (excepts and excepts[-1].start() > ended[-1].end())
+
+
+def own_part_locators(flat: str, own: Collection, ended_re: re.Pattern[str], mentions_fn, subject_fn, *,
+                      leads: Collection[str] = (), except_re: re.Pattern[str] | None = None,
+                      paper_fn=None, has_doc_or_paper=None) -> set[str]:
+    """Return locators of parts of `own` whose expiry is stated in `flat` or inherited from `leads`."""
+    out = {loc for clause in flat.split(";") for verb in ended_re.finditer(clause)
+           for s, e in mentions_fn(clause[:verb.start()], own)
+           if subject_fn(clause[:verb.start()], s, e) == "part"
+           for loc in parts_of(clause[:s]) if loc != "?"}
+    if not ended_re.search(flat) and not KEPT.search(flat) and except_re and paper_fn:
+        matching_leads = [l for l in leads if colon_expiry_lead(l, ended_re, except_re, paper_fn)]
+        if matching_leads:
+            lead_self = any(any(mentions_fn(l, own)) for l in matching_leads)
+            for clause in flat.split(";"):
+                mentions = list(mentions_fn(clause, own))
+                for s, e in mentions:
+                    if subject_fn(clause, s, e) == "part":
+                        out |= {loc for loc in parts_of(clause[:s]) if loc != "?"}
+                if (not mentions and lead_self and has_doc_or_paper and not has_doc_or_paper(clause)
+                        and not _ANY_NUMBER.search(clause)):
+                    out |= {loc for loc in parts_of(clause) if loc != "?"}
+    return out

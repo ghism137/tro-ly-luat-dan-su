@@ -7,7 +7,6 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_items import WARN, item
-from intake.b4_repeal_text import parts_of
 from intake.evidence import (_AFTER_APPLY, _AFTER_EFFECT, _DATE, _date_of, join_numbers, normalize, read_date,
                              read_effective_date)
 from intake.ids import doc_id_from_number
@@ -23,7 +22,7 @@ _START_LEAD = re.compile(
 _FROM_ONLY = re.compile(r"(?:^|[:,])\s*(?:kể\s+)?từ(?:\s+ngày)?\s*$", re.I)
 _TO_UNTIL = re.compile(r"^\s*(?:,?\s*(?:cho\s+)?đến(?:\s+hết)?\s+(?:ngày\s+)?\d)")
 _ENDS_LATER = re.compile(r"^[^;.]*\bhết\s+hiệu\s+lực\b", re.I)
-_PERIOD_END = re.compile(r"(?:cho\s+)?đến(?:\s+hết)?\s+(?:ngày|khi)\b|hết\s+hiệu\s+lực", re.I)
+_PERIOD_END = re.compile(r"(?:cho\s+)?đến(?:\s+hết|\s+trước)?\s+(?:ngày|khi)\b|hết\s+hiệu\s+lực", re.I)
 _MINUS_ONE = re.compile(r"(?:trước|(?:kể\s+)?từ)(?:\s+ngày)?\s*$", re.I)
 _EXPIRY_BEFORE = re.compile(r"hết\s+hiệu\s+lực[^;.]*$", re.I)
 
@@ -173,11 +172,40 @@ def build_own_items(whole: Mapping[str, list[str]], by_loc: Mapping[str, list[st
     return out
 
 
-def own_part_locators(flat: str, own: Collection, ended_re: re.Pattern[str], mentions_fn, subject_fn) -> set[str]:
-    return {loc for clause in flat.split(";") for verb in ended_re.finditer(clause)
-            for s, e in mentions_fn(clause[:verb.start()], own)
-            if subject_fn(clause[:verb.start()], s, e) == "part"
-            for loc in parts_of(clause[:s]) if loc != "?"}
+def _read_end_date(sentence: str) -> dt.date | None:
+    starts, ends, bad = scan_effect_dates(sentence)
+    if bad:
+        return None
+    if ends:
+        return next(iter(ends)) if len(ends) == 1 else None
+    if starts:
+        return None
+    day = read_date(sentence)
+    if day is None:
+        return None
+    norm = normalize(sentence)
+    for match in _DATE.finditer(norm):
+        if _date_of(match) == day and _MINUS_ONE.search(norm[:match.start()]):
+            return day - dt.timedelta(days=1)
+    return day
+
+
+def _entry_settles_sentence(entry: Mapping, loc: str, sentence: str) -> bool:
+    v_to = entry.get("valid_to")
+    if v_to is None:
+        return False
+    locs = [p for p in entry.get("locators") or () if contains(p, loc)]
+    if not locs:
+        return False
+    if any(contains(loc, p) for p in locs):  # exact position: its date was already checked elsewhere
+        return True
+    end_day = _read_end_date(sentence)
+    if end_day is None:
+        return True
+    try:
+        return dt.date.fromisoformat(v_to) <= end_day
+    except ValueError:
+        return False
 
 
 def part_expiry_items(by_loc: Mapping[str, list[str]], unplaced: Mapping[str, list[str]], meta: Mapping,
@@ -188,8 +216,7 @@ def part_expiry_items(by_loc: Mapping[str, list[str]], unplaced: Mapping[str, li
                 f"ghi được: {' | '.join(f'“{s}”' for s in sentences)}. Cần xem", severity=WARN, kind="document")
            for place, sentences in unplaced.items()]
     for loc, sentences in by_loc.items():
-        if any(e.get("valid_to") is not None and any(contains(p, loc) for p in e.get("locators") or ())
-               for e in exceptions):
+        if all(any(_entry_settles_sentence(e, loc, s) for e in exceptions) for s in sentences):
             continue
         listed = " | ".join(f"“{s}”" for s in dict.fromkeys(sentences))
         out.append(item(

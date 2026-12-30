@@ -7,7 +7,6 @@ the changed relation lines, and what they still find stops the approval.
 from __future__ import annotations
 
 import datetime as dt
-import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
@@ -26,13 +25,13 @@ from intake.b4_retro_resched import RETROACTIVE, check_retroactive_vs_valid_from
 from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS, settle_suspensions
 from intake.b4_values import Files
 from intake.b5_fields import apply_field, apply_special_override, blank_fields, check_override
+from intake.b5_relation_lines import relation_lines
 from intake.b5_review import ApproveError, Review, check_human
 from intake.html_text import SourcePage
 from intake.legal_sources import has_link_flag
 from intake.status_reschedule import has_own_end, with_reviewed
 from intake.status_rules import EXPIRED
 
-_WHERE = "proposed.relations.jsonl dòng "
 _UNPLACED = "amendment_without_position"
 _STATUS_CODES = ("status_conflict", "status_unconfirmed")
 _FROM_META = "Meta ghép không đạt schema"
@@ -94,60 +93,10 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
     return False  # stale_input and anything new: only running the earlier step again helps
 
 
-def _relation_lines(lines: list[str], review: Review, items: list[dict]) -> tuple[list[str], set[int]]:
-    """The lines after the decisions, and the numbers (from 1) of those a reviewer wrote."""
-    out: list[str | None] = list(lines)
-    written: set[int] = set()
-    rows: dict[int, dict] = {}
-    for at, line in enumerate(lines):
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            rows[at] = row
-    for key, decision in review.decisions.items():
-        entries = [e for e in items if e["key"] == key and e["kind"] == "relation"]
-        action = decision["action"]
-        has_rel = bool(entries) or (action == "override" and any(line_key(r) == key for r in rows.values()))
-        if not has_rel or action == "accept":
-            continue
-        if key.startswith(_WHERE):
-            found = [int(key.removeprefix(_WHERE)) - 1]
-        else:
-            found = [at for at, row in rows.items() if line_key(row) == key]
-        if not found or (action == "override" and not isinstance(decision["value"], Mapping)):
-            raise ApproveError(f"{action} {key}: không có dòng quan hệ để sửa, hoặc value không phải một quan hệ "
-                               "(thêm quan hệ mới bằng add_relations)")
-        for at in found:
-            out[at] = None
-        if action == "override":
-            existing = rows.get(found[0], {})
-            if set(decision["value"]) == {"exceptions"}:
-                if existing.get("type") not in ("repeals", "replaces"):
-                    raise ApproveError(f"override {key}: chỉ thêm exceptions cho quan hệ repeals hoặc replaces")
-                added_exc = decision["value"].get("exceptions")
-                if not isinstance(added_exc, list) or not added_exc or not all(
-                        isinstance(item, Mapping) for item in added_exc):
-                    raise ApproveError(f"override {key}: exceptions phải là danh sách khác rỗng")
-                enriched = [{**item, "provenance": dict(item.get("provenance") or decision["provenance"])}
-                            for item in added_exc]
-                row = {**existing, "exceptions": [*(existing.get("exceptions") or []), *enriched]}
-            else:
-                row = {**existing, **decision["value"], "provenance": dict(decision["provenance"])}
-            out[found[0]] = json.dumps(row, ensure_ascii=False)
-            written.add(found[0])
-    kept, numbers = [], set()
-    for at, line in enumerate(out):
-        if line is None or not line.strip():
-            continue
-        kept.append(line)
-        if at in written:
-            numbers.add(len(kept))
-    for row in review.add_relations:
-        kept.append(json.dumps(row, ensure_ascii=False))
-        numbers.add(len(kept))
-    return kept, numbers
+def _held_settled(entry: Mapping, decision: Mapping, meta: Mapping, shown: set) -> bool:
+    if entry["code"] == RETROACTIVE:
+        return decision.get("action") == "drop" and _noted(decision)
+    return _settled(entry, decision, meta) and (entry["code"] != OWN or (entry["key"], entry["code"]) in shown)
 
 
 def _status(out: Merge, inputs: Inputs, pages: Mapping, decision: Mapping | None, files: Files,
@@ -242,7 +191,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
         raise ApproveError(bad_retro[0]["detail"])
     meta["provenance"] = provenance
 
-    new_lines, written = _relation_lines(list(lines), review, items)
+    new_lines, written = relation_lines(list(lines), review, items)
     ours = replace(inputs, approved_relations=tuple(
         r for r in inputs.approved_relations
         if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))
@@ -263,8 +212,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
                                          original=meta.get("consolidates"))
     today_ = [e for e in today_ if not (e["code"] == EXCEPTION and e["key"] in settled_exc)]
     held = [e for e in today_ if e["severity"] == BLOCK
-            and not (_settled(e, review.decisions.get(e["key"], {"action": None}), meta)
-                     and (e["code"] != OWN or (e["key"], e["code"]) in shown))]
+            and not _held_settled(e, review.decisions.get(e["key"], {"action": None}), meta, shown)]
 
     check = Merge(meta=meta, provenance=provenance)
     catalog_checks(check, inputs)
@@ -292,7 +240,16 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     return Merged(meta, relations, accepted + left_out, by_person, pages, tuple(stored), dropped_links)
 
 
+def _format_refusal(entry: Mapping) -> str:
+    if entry["code"] == RETROACTIVE:
+        detail = entry.get("detail", "")
+        dates = detail.split("(", 1)[1].split(")", 1)[0] if "(" in detail and ")" in detail else detail
+        return (f"{entry['key']} ({entry['code']}: còn thiếu {dates}; ghi thêm mục vào proposed.meta.json "
+                "rồi chạy lại B4, hoặc drop kèm note)")
+    return f"{entry['key']} ({entry['code']})"
+
+
 def _refuse(entries: list[dict]) -> None:
     if entries:
-        listed = sorted({f"{e['key']} ({e['code']})" for e in entries})
+        listed = sorted({_format_refusal(e) for e in entries})
         raise ApproveError("còn mục block chưa được xử lý: " + "; ".join(listed))

@@ -139,7 +139,6 @@ class ReviewTests(b5.DataCase):
         self.approved("LD-02")
         self.assertEqual(sorted(r["type"] for r in self.lines("relations.jsonl")), ["replaces", "reschedules"])
 
-    @unittest.expectedFailure  # B5 takes any override at the key as settling every date still missing there
     def test_one_retroactive_entry_does_not_settle_two_dates(self):
         said = "Chế độ A được thực hiện từ ngày 01/01/2099; chế độ B được thực hiện từ ngày 01/3/2099."
         self.item(extra=(said,))
@@ -148,7 +147,6 @@ class ReviewTests(b5.DataCase):
 
 
 class OwnExpiryTests(unittest.TestCase):
-    @unittest.expectedFailure  # an entry of the whole Điều, ending on another day, clears the sentence of its Khoản
     def test_entry_of_the_parent_does_not_settle_an_earlier_end_of_a_clause(self):
         got = ready(article("1. Khoản 1 Điều 1 của Nghị định này hết hiệu lực kể từ ngày 01/7/2099."))
         meta = {"doc_id": OWN_DOC, "effective_exceptions": [
@@ -156,13 +154,11 @@ class OwnExpiryTests(unittest.TestCase):
         self.assertEqual([i["key"] for i in expiry_items(got.text, got.structure["nodes"], meta) if i["code"] == OWN],
                          ["effective_exceptions|d1k1"])
 
-    @unittest.expectedFailure  # positions listed after a colon are not seen
     def test_clauses_listed_after_a_colon_are_asked_one_by_one(self):
         found = own_keys("1. Kể từ ngày 01/01/2100, các quy định sau đây hết hiệu lực:",
                          "a) Khoản 1 Điều 5 của Nghị định này;", "b) Khoản 2 Điều 5 của Nghị định này.")
         self.assertEqual(found, ["effective_exceptions|d5k1", "effective_exceptions|d5k2"])
 
-    @unittest.expectedFailure  # "có hiệu lực đến trước ngày X" is not read as an end
     def test_in_force_until_before_a_day_is_an_end(self):
         said = ("Nghị định này có hiệu lực đến trước ngày 01/01/2100.",
                 "Khoản 1 Điều 1 của Nghị định này có hiệu lực đến trước ngày 01/01/2100.")
@@ -177,7 +173,6 @@ class RetroactiveTests(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertEqual(retro_keys("1. " + said), [])
 
-    @unittest.expectedFailure  # "cấp", "đóng", "làm việc", "tham gia" before the date drop the whole sentence
     def test_allowances_contributions_and_workers_are_still_retroactive(self):
         said = ("Chế độ phụ cấp quy định tại Nghị định này được hưởng từ ngày 01/01/2099.",
                 "Chế độ trợ cấp quy định tại Nghị định này được thực hiện từ ngày 01/01/2099.",
@@ -186,16 +181,13 @@ class RetroactiveTests(unittest.TestCase):
                 "Chế độ đối với người tham gia bảo hiểm được thực hiện từ ngày 01/01/2099.")
         self.assertEqual([s for s in said if retro_keys("1. " + s) != ["d1k1"]], [])
 
-    @unittest.expectedFailure  # another decree number near the date drops the sentence
     def test_a_sentence_naming_the_amended_decree_is_still_retroactive(self):
         self.assertEqual(retro_keys(f"1. Mức hưởng tại Điều 1 {A} được thực hiện từ ngày 01/01/2099."), ["d1k1"])
 
-    @unittest.expectedFailure  # the verb in the lead and the day in each point are never joined
     def test_days_listed_after_a_colon_are_retroactive(self):
         self.assertTrue(retro_keys("1. Các chế độ sau đây được thực hiện:", "a) Chế độ A từ ngày 01/01/2099;",
                                    "b) Chế độ B từ ngày 01/3/2099."))
 
-    @unittest.expectedFailure  # a sentence about what was already done before is asked (note needed to drop it)
     def test_a_transition_about_a_past_event_is_not_asked(self):
         said = ("Người đã được hưởng chế độ từ ngày 01/01/2099 thì không tính lại.",
                 "Đơn vị đã áp dụng thang lương từ ngày 01/01/2099 thì tiếp tục thực hiện.")
@@ -213,34 +205,29 @@ class RescheduleTests(unittest.TestCase):
     def missed(self, *said: str) -> list[str]:
         return [s for s in said if moved_keys("1. " + s) != [f"d1k1|{A_ID}"]]
 
-    @unittest.expectedFailure  # the passive voice is not read
     def test_passive_wordings_are_a_change_of_day(self):
         self.assertEqual(self.missed(
             f"Thời hạn áp dụng {A} được kéo dài đến hết ngày 31/12/2099.",
             f"Thời điểm có hiệu lực của {A} được lùi đến ngày 01/01/2100.",
             f"{A} được tiếp tục áp dụng đến hết ngày 31/12/2099."), [])
 
-    @unittest.expectedFailure  # other words for the same act are not in the cue
     def test_other_nouns_are_a_change_of_day(self):
         self.assertEqual(self.missed(
             f"Kéo dài thời hạn hiệu lực của {A} đến hết ngày 31/12/2099.",
             f"Kéo dài việc áp dụng {A} đến hết ngày 31/12/2099.",
             f"Lùi thời điểm áp dụng {A} đến ngày 01/01/2100."), [])
 
-    @unittest.expectedFailure  # words before the verb are taken for an authority grant or a dated clause
     def test_a_preamble_to_the_sentence_does_not_hide_the_change(self):
         self.assertEqual(self.missed(
             f"Theo đề nghị của Chính phủ, kéo dài thời hạn áp dụng {A} đến hết ngày 31/12/2099.",
             f"Kể từ ngày Nghị định này có hiệu lực, kéo dài thời hạn áp dụng {A} đến hết ngày 31/12/2099.",
             f"Đối với quy định tại Điều 1 của {A}, lùi thời điểm có hiệu lực đến ngày 01/01/2100."), [])
 
-    @unittest.expectedFailure  # texts listed after a colon are not seen
     def test_texts_listed_after_a_colon_each_need_a_relation(self):
         found = moved_keys("1. Lùi thời điểm có hiệu lực thi hành của các văn bản sau đây đến ngày 01/01/2100:",
                            f"a) {A};", f"b) {B}.")
         self.assertEqual([key.split("|")[1] for key in found], [A_ID, B_ID])
 
-    @unittest.expectedFailure  # a plain statement and a grant of power are asked (note needed to drop them)
     def test_stating_a_day_or_granting_power_is_not_a_change(self):
         said = (f"{A} có hiệu lực thi hành từ ngày 01/01/2099.",
                 f"Chính phủ được điều chỉnh thời điểm có hiệu lực của {A}.")

@@ -62,7 +62,6 @@ class CheckChunkT084Tests(BuildCase):
         self.assertEqual(set(self._days(result).values()), {(_BASE, None)})
         self.assertEqual(set(self._days(result, _OTHER).values()), {("2099-09-01", None)})
 
-    @unittest.expectedFailure  # the general day copied into the part-end entry overrides the rescheduled start
     def test_a_part_with_only_its_own_end_follows_the_new_start(self):
         for new_from in ("2099-08-01", "2099-01-15"):
             with self.subTest(new_from=new_from):
@@ -70,7 +69,6 @@ class CheckChunkT084Tests(BuildCase):
                 days = self._days(self.build(doc, relations=[_resched("2099-02-01", new_from=new_from)]))
                 self.assertEqual(days["d2k2"], (new_from, "2099-12-31"))
 
-    @unittest.expectedFailure  # a change of the whole text is applied, then reported as "target not found"
     def test_a_change_of_the_whole_text_raises_no_warning(self):
         result = self.build(self.add(_DOC, docx(*_LINES)), relations=[_resched("2099-02-01", new_from="2099-08-01")])
         self.assertEqual(set(self._days(result).values()), {("2099-08-01", None)})

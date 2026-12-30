@@ -50,15 +50,27 @@ def apply_whole_reschedules(rescheds: list[dict], starts: list[str], ends: list[
     return base_vf
 
 
+def _exc_start(entry: dict, meta_valid_from: str) -> str | None:
+    """An exception with `valid_to` and `valid_from == meta.valid_from` only states an end; keep whole start."""
+    if entry.get("valid_to") is not None and entry["valid_from"] == meta_valid_from:
+        return None
+    return entry["valid_from"]
+
+
 def apply_position_dates(
     own: dict, home: dict, known: dict[str, dict], places: Positions, touched: Callable[[list[dict]], list[int]],
     rescheds: list[dict], starts: list[str], ends: list[str | None], base_vf: str, seen_resched: set[str],
 ) -> tuple[list[str], list[str]]:
     """Apply `effective_exceptions` (with optional `valid_to`) and position-specific `reschedules`."""
-    exceptions = [(loc, e["valid_from"], e.get("valid_to"))
+    if starts:
+        seen_resched.update(
+            r["relation_id"] for r in rescheds
+            if target_of(r)[1] is None and (r.get("new_valid_from") is not None or r.get("new_valid_to") is not None)
+        )
+    exceptions = [(loc, _exc_start(e, own["valid_from"]), e.get("valid_to"))
                   for e in own.get("effective_exceptions") or [] for loc in e["locators"]]
     if home is not own:  # the parent document may date its appendix, which is filed on its own
-        exceptions += [(loc, e["valid_from"], e.get("valid_to"))
+        exceptions += [(loc, _exc_start(e, home["valid_from"]), e.get("valid_to"))
                        for e in home.get("effective_exceptions") or [] for loc in e["locators"]
                        if loc.startswith("pl") and places.named(loc)]
     by_pos: dict[str, tuple[str | None, str | None, list[str]]] = {}
@@ -72,7 +84,7 @@ def apply_position_dates(
             [*ids, rel["relation_id"]],
         )
     # Least specific first; at the same position, `reschedules` (tag=1) overrides `effective_exceptions` (tag=0).
-    ops = [(depth(loc), not is_range(loc), 0, v_from, loc, v_from, v_to, ())
+    ops = [(depth(loc), not is_range(loc), 0, v_from or "", loc, v_from, v_to, ())
            for loc, v_from, v_to in exceptions]
     ops += [(depth(pos), not is_range(pos), 1, "", pos, nvf, nvt, tuple(ids))
             for pos, (nvf, nvt, ids) in by_pos.items()]
@@ -85,7 +97,7 @@ def apply_position_dates(
         if tag == 0:
             if not units and not filed_apart:
                 missing.append(loc)
-                if v_from > base_vf:
+                if v_from is not None and v_from > base_vf:
                     late_candidates.append(loc)
         elif units or filed_apart:
             seen_resched.update(ids)
