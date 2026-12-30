@@ -41,13 +41,19 @@ _REFERS = re.compile(r"(?<!\w)(?i:theo|tại|của|với|về|thi\s+hành|hướ
 _ADVERBS = re.compile(r"(?:(?<!\w)(?:sẽ|cũng|đã|đương\s+nhiên|mặc\s+nhiên|tự\s+động|tự|chính\s+thức"
                       r"|(?:được|bị)\s+(?:coi|xem)\s+là)\s*)+$")
 # Between the text and "hết hiệu lực": another thing said about it, after which the verb may have another subject.
-_PREDICATE = re.compile(r"có\s+hiệu\s+lực|(?<!\w)(?:được|bị|thay\s+thế|bãi\s+bỏ)(?!\w)")
+_PREDICATE = re.compile(r"có\s+hiệu\s+lực|(?<!\w)(?:được|bị|thay\s+thế|bãi\s+bỏ)(?!\w)"
+                        # "Nghị định này quy định trường hợp quyết định xử phạt hết hiệu lực"
+                        r"|^\s*(?:quy\s+định|hướng\s+dẫn)\s+(?:về\s+)?(?:(?:các|những)\s+)?"
+                        r"(?:trường\s+hợp|thời\s+điểm|điều\s+kiện|việc)(?!\w)")
 _GOES_ON = re.compile(r"(?:,|(?<!\w)(?:và|nhưng|rồi|thì|sau\s+đó|đồng\s+thời))\s*$")
 _YEAR = re.compile(r"\d{4}\s*$")  # "… đến ngày 01/3/2100 hết hiệu lực"; after a number it dates that other text
 # A part after ";" that opens with the verb: its subject is that of the sentence.
 _NO_SUBJECT = re.compile(r"\s*(?:(?:và|sau\s+đó|đồng\s+thời)\s+)?(?:(?:sẽ|cũng)\s+)?hết\s+hiệu\s+lực", re.I)
 _NEW_SUBJECT = re.compile(r"(?:,|(?<!\w)và(?!\w))\s*(?:(?:các|những|mọi|toàn\s+bộ)\s+)?(?:(?i:quy\s+định|hợp\s+đồng"
                           rf"|giấy|chứng|thẻ|thỏa\s+ước|văn\s+bản)(?!\w)|{_UNIT}|{KIND.pattern})")
+
+# "Trong trường hợp đó, hợp đồng … hết hiệu lực": the clause before the subject.
+_INTRODUCTORY = re.compile(r"\s*(?:trong|trừ|khi|nếu|đối\s+với|sau|trước|(?:kể\s+)?từ|trường\s+hợp|theo)(?!\w)", re.I)
 
 
 def _sentences(masked: str, nodes: list[dict]):
@@ -67,7 +73,7 @@ def _sentences(masked: str, nodes: list[dict]):
 
 
 def _flat(masked: str, span: tuple[int, int]) -> str:
-    return masked[span[0]:span[1]].replace("\n", " ")
+    return " ".join(masked[span[0]:span[1]].split())
 
 
 def _words(text: str, spans) -> str:
@@ -87,6 +93,15 @@ def _names(sentence: str) -> bool:
     return bool(_DOCUMENT.search(sentence) or _ANY_NUMBER.search(sentence) or _A_PART.search(sentence))
 
 
+def _paper_lapses(before: str) -> bool:
+    """`before` the verb: its subject is a permit or a contract, at the start or after an introductory clause."""
+    if _PAPER.match(before):
+        return True
+    first, *others = before.split(",")
+    return bool(others and _INTRODUCTORY.match(first) and _PAPER.match(others[-1].lstrip())
+                and not any(_DOCUMENT.match(clause.lstrip()) for clause in others))
+
+
 def _ends(sentence: str) -> bool:
     """One of the ";" parts ends a text or a part of one; a permit or a contract that lapses is neither."""
     named = bool(_DOCUMENT.search(sentence) or _ANY_NUMBER.search(sentence))
@@ -94,7 +109,7 @@ def _ends(sentence: str) -> bool:
         for verb in triggers(segment):
             word = verb[0].casefold()
             if word.startswith("hết"):
-                if _names(sentence) and not _PAPER.match(segment):
+                if _names(sentence) and not _paper_lapses(segment[:verb.start()]):
                     return True
             elif word.startswith("bãi") or re.search(r"(?<!\w)(?:được|bị)\s+$", segment[:verb.start()]):
                 if _names(sentence):

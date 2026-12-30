@@ -85,7 +85,6 @@ class ExceptionDetectionTests(unittest.TestCase):
         text = article("1. Nghị định này hết hiệu lực kể từ ngày 01/3/2100", "trừ trường hợp quy định tại Điều 5.")
         self.assertEqual(_keys(EXCEPTION, text), ["d1k1"])
 
-    @unittest.expectedFailure  # b4_repeal._lines không nối dòng khi dòng sau mở bằng số ngày sau "ngày"
     def test_line_wrap_after_ngay_before_digit_date(self):
         text = article(f"1. {A} hết hiệu lực từ ngày", "01/3/2100, trừ trường hợp đang giải quyết.")
         self.assertEqual(_keys(EXCEPTION, text), ["d1k1"])
@@ -114,7 +113,6 @@ class ExceptionFalsePositiveTests(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertEqual(_keys(EXCEPTION, article("1. " + sentence)), [])
 
-    @unittest.expectedFailure  # b4_expiry._flat không gộp khoảng trắng kép khi thay \n nên EXCEPT sót "khấu  trừ"
     def test_deduction_words_across_line_wrap_or_double_space(self):
         text = article(f"1. Bãi bỏ {A} về việc khấu\n  trừ thuế.")
         self.assertEqual(_keys(EXCEPTION, text), [])
@@ -135,7 +133,6 @@ class ExceptionFalsePositiveTests(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertEqual(_keys(EXCEPTION, article("1. " + sentence)), [])
 
-    @unittest.expectedFailure  # b4_expiry._ends chỉ dùng _PAPER.match ở đầu đoạn nên sót khi có mệnh đề dẫn
     def test_contract_and_license_after_introductory_clause(self):
         for sentence in (
             "Trong trường hợp đó, hợp đồng lao động hết hiệu lực, trừ trường hợp quy định tại Điều 5.",
@@ -164,7 +161,6 @@ class OwnExpiryTests(unittest.TestCase):
         self.assertEqual(_keys(OWN, article("1. Nghị định số 05/2099/ND-CP hết hiệu lực từ ngày 01/3/2100.")),
                          ["valid_to"])
 
-    @unittest.expectedFailure  # b4_repeal._lines không nối dòng khi dòng sau mở bằng số ngày sau "ngày"
     def test_own_expiry_line_wrap_after_ngay_before_digit_date(self):
         text = article("1. Nghị định này từ ngày", "01/3/2100 hết hiệu lực.")
         self.assertEqual(_keys(OWN, text), ["valid_to"])
@@ -187,7 +183,6 @@ class OwnExpiryTests(unittest.TestCase):
         self.assertEqual(_keys(OWN, article("1. Nghị định này hết hiệu lực từ ngày 01/3/2100."),
                                meta={"doc_id": OWN_DOC, "valid_to": "2100-02-28"}), [])
 
-    @unittest.expectedFailure  # b4_expiry._subject chỉ loại _PAPER, báo nhầm "quyết định xử phạt"
     def test_own_expiry_false_positive_for_regulated_decision(self):
         sentence = "Nghị định này quy định trường hợp quyết định xử phạt hết hiệu lực."
         self.assertEqual(_keys(OWN, article("1. " + sentence)), [])
