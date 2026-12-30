@@ -55,6 +55,7 @@ class BuildResult:
     dropped: list[Dropped] = field(default_factory=list)  # repeats of another document, not in `chunks` (FR-007)
     repeated: list[list[str]] = field(default_factory=list)  # chunk_ids of equal text in one document, all kept
     cross_family_groups: int = 0  # content_hash groups shared across unrelated document families (FR-007)
+    folder: Path | None = None  # `van_ban/` that was read
     manifest: Manifest = field(default_factory=Manifest)  # for the report, as are the next two
     built: set[str] = field(default_factory=set)  # doc_id of the manifest lines that gave chunks
     dated: list[dict] = field(default_factory=list)  # `chunks` before deduplication
@@ -66,7 +67,8 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     """Chunks of `folder` (default `docs_dir()`) in manifest order. Raises `FileNotFoundError` without a manifest."""
     folder = Path(folder) if folder is not None else docs_dir()
     manifest = load_manifest(folder)
-    out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked, manifest=manifest)
+    out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked, folder=folder,
+                      manifest=manifest)
     out.warnings = [{"code": "manifest", "detail": text} for text in manifest.warnings]
     known = {meta["doc_id"]: meta for meta in manifest.documents}
     amending = {r["source_doc_id"] for r in manifest.relations if r["type"] in ("amends", "supplements")}
