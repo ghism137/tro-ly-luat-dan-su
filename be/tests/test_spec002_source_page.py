@@ -103,7 +103,6 @@ class NameAndPriorityTests(RuleCase):
 
 class EmptyPageTests(RuleCase):
     # FR-011: the page is there so another person can check what the reviewer saw; an empty file shows nothing.
-    @unittest.expectedFailure
     def test_an_empty_page_is_not_a_saved_page(self):
         self.make(snapshots={PAGE: ""})
         self.rejected(REASON)

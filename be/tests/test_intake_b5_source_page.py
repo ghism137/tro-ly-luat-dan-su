@@ -77,6 +77,10 @@ class SourcePageRuleTests(b5.DataCase):
                 self.assertTrue(result.changed)
                 self.assertTrue(self.meta()["self_approved"])
 
+    def test_priority_in_lower_case_counts(self):
+        self.setup_item(priority="p0", snapshots=None)
+        self.refused_self()
+
     def test_stray_html_not_listed_in_intake_is_still_refused(self):
         self.setup_item(priority="P0", snapshots=None)
         (self.folder("LD-01") / PAGE).write_text(HTML, encoding="utf-8")
@@ -87,6 +91,7 @@ class SourcePageRuleTests(b5.DataCase):
         (self.folder("LD-01") / PAGE).unlink()
         message = self.refused_self()
         self.assertIn(PAGE, message)
+        self.assertNotIn("nhờ người khác duyệt", message)  # another reviewer is stopped too
 
         self.setUp()
         self.setup_item(priority="P0", snapshots={PAGE: HTML, PAGE_2: HTML})
