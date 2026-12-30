@@ -27,6 +27,11 @@ Nguồn: Doc_for_v2 file 1 (OCR + VLM, H4), file 3 (O1–O3, E5).
 - Q: Văn bản quy phạm dạng scan có thuộc spec này không? → A: Có (FR-009).
 - Q: Người duyệt đối chiếu văn bản quy phạm dạng scan tới mức nào? → A: Hai model đọc độc lập; người chỉ xem chỗ khác nhau và toàn bộ số, ngày, số hiệu, số Điều/Khoản, bảng. Chấp nhận rủi ro hai model cùng sai một chữ ở phần còn lại (FR-009).
 
+### Session 2026-12-29 (issue #22)
+
+- Q: Văn bản luật dạng scan đọc bằng gì? → A: Tìm bản có chữ trên nguồn chính thống trước (FR-010). Không có thì dùng hai công cụ khác loại: một OCR truyền thống và một model đọc ảnh (VLM). Văn bản công khai nên được dùng OpenAI vision (FR-009).
+- Q: Chọn công cụ cụ thể thế nào? → A: Bằng phép thử có đáp án do người lập (User Story 5, FR-011 đến FR-013).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Tải ảnh hợp đồng và rà soát như file chữ (Priority: P1)
@@ -57,6 +62,35 @@ Mỗi con số bị spec 006 nghi sai hiển thị kèm vùng ảnh gốc để 
 
 Có số CER, CER chữ số, chi phí và thời gian của ít nhất hai phương án tự host, lấy OpenAI vision làm mốc, trên cùng tập ảnh giả lập.
 
+### User Story 4 - Nhập văn bản luật dạng scan (Priority: P1)
+
+Văn bản luật chỉ có bản scan được chuyển thành chữ, đối chiếu với ảnh rồi vào kho như văn bản khác.
+
+**Why this priority**: Đo ngày 2026-12-29: 25 trong 73 PDF lao động cần OCR, khoảng 906 trang, trong đó có 1 file P0 và 13 file P1. Thiếu chúng thì câu trả lời thiếu căn cứ.
+
+**Independent Test**: Một văn bản scan ngắn đi hết quy trình; so bản chữ cuối với ảnh từng từ.
+
+**Acceptance Scenarios**:
+
+1. **Given** văn bản scan có bản docx trên nguồn chính thống, **When** chuẩn bị nhập, **Then** dùng bản docx, không OCR.
+2. **Given** hai công cụ đọc khác nhau ở một chữ, **When** người duyệt chưa xem chỗ đó, **Then** văn bản không được duyệt.
+3. **Given** hai công cụ đọc giống nhau một mức tiền, **When** người duyệt chưa xem con số đó, **Then** văn bản không được duyệt.
+4. **Given** file 47 trang có 2 trang là ảnh, **When** xử lý, **Then** chỉ 2 trang đó qua OCR, 45 trang còn lại trích chữ bằng code.
+
+---
+
+### User Story 5 - Thử để chọn công cụ OCR cho văn bản luật (Priority: P1)
+
+Chủ dự án có bảng số đo của từng công cụ và từng cặp công cụ trên cùng bộ trang, đủ để chọn cặp dùng cho User Story 4.
+
+**Independent Test**: Chạy phần chấm điểm trên dữ liệu tự tạo có lỗi cài sẵn; mọi chỉ số ra đúng số đã biết.
+
+**Acceptance Scenarios**:
+
+1. **Given** hai công cụ cùng đọc sai một chữ giống nhau, **When** chấm điểm, **Then** chỗ đó được đếm là lỗi lọt của cặp.
+2. **Given** VLM viết thêm một câu không có trong ảnh, **When** chấm điểm, **Then** câu đó được đếm là chữ thêm.
+3. **Given** danh sách công cụ và chi phí dự kiến chưa được duyệt, **When** tới bước chạy, **Then** không gọi model nào.
+
 ### Edge Cases
 
 - Model tự host không sẵn sàng (VM tắt, lỗi): với ảnh người dùng, báo chưa đọc được và cho thử lại; không tự chuyển sang API ngoài.
@@ -76,7 +110,23 @@ Có số CER, CER chữ số, chi phí và thời gian của ít nhất hai phư
 - **FR-006**: Ảnh tài liệu người dùng MUST NOT gửi tới API ngoài, kể cả khi model tự host lỗi. OpenAI vision chỉ nhận ảnh giả lập, mẫu công khai hoặc đã ẩn danh. Ảnh tài liệu người dùng MUST NOT gửi tới API có máy chủ tại Trung Quốc (constitution VI).
 - **FR-007**: PII MUST được che ngay sau khi có chữ, trước mọi lời gọi API ngoài, và được quét lại trong câu trả lời trả cho người dùng, bằng cùng cơ chế che của spec 005 (FR-005, FR-007).
 - **FR-008**: Văn bản giải đáp vướng mắc dạng scan (spec 001 FR-026, spec 002 FR-023) MUST được OCR giữ ngắt trang, rồi người duyệt đối chiếu từng từ với bản scan trước khi nhập. Đây là văn bản công khai nên FR-006 không áp dụng.
-- **FR-009**: Văn bản quy phạm dạng `scan`, `scan_co_chu`, `loi_font`, và các trang scan của file `lan_lon` (spec 002 FR-013, FR-025) MUST được OCR giữ ngắt trang, bảng ở dạng bảng Markdown, rồi đi tiếp từ B2 với `text_source = ocr` (chủ dự án duyệt 2026-12-26). FR-006 không áp dụng vì là văn bản công khai. Bản chữ MUST được đối chiếu trước khi B5 duyệt, theo hai bước (chủ dự án chốt 2026-12-26): hai model khác họ đọc độc lập, không thấy kết quả của nhau, rồi máy so hai bản; người xem trên bản scan **mọi chỗ hai bản khác nhau** và **toàn bộ** số, ngày, số hiệu, số Điều/Khoản/điểm và bảng, kể cả khi hai bản giống nhau. Kết quả xem được ghi lại theo từng chỗ. Còn chỗ chưa xem thì MUST NOT duyệt. Văn bản giải đáp vẫn đối chiếu từng từ (FR-008).
+- **FR-009**: Văn bản quy phạm dạng `scan`, `scan_co_chu`, `loi_font`, và các trang scan của file `lan_lon` (spec 002 FR-013, FR-025) MUST được OCR giữ ngắt trang, bảng ở dạng bảng Markdown, rồi đi tiếp từ B2 với `text_source = ocr` (chủ dự án duyệt 2026-12-26). FR-006 không áp dụng vì là văn bản công khai; VLM ở đây có thể là OpenAI vision. Bản chữ MUST được đối chiếu trước khi B5 duyệt, theo hai bước (chủ dự án chốt 2026-12-26): hai công cụ khác loại, một OCR truyền thống và một VLM (chủ dự án chốt 2026-12-29), đọc độc lập, không thấy kết quả của nhau, rồi máy so hai bản; người xem trên bản scan **mọi chỗ hai bản khác nhau** và **toàn bộ** số, ngày, số hiệu, số Điều/Khoản/điểm và bảng, kể cả khi hai bản giống nhau. Kết quả xem được ghi lại theo từng chỗ. Còn chỗ chưa xem thì MUST NOT duyệt. Văn bản giải đáp vẫn đối chiếu từng từ (FR-008).
+
+- **FR-010**: Trước khi OCR một văn bản luật, người tải MUST tìm bản docx hoặc PDF có lớp chữ của đúng văn bản đó trên nguồn chính thống (spec 001) và ghi kết quả tìm. Tìm được thì dùng bản đó, không OCR. Bản hợp nhất không thay được văn bản gốc.
+- **FR-011**: Bộ trang thử MUST gồm hai phần, dùng chung cho mọi công cụ:
+  - **Vòng 1, lọc**: khoảng 20 trang của PDF có lớp chữ, kết xuất thành ảnh rồi làm mờ, nghiêng nhẹ. Đáp án là chữ trích bằng code, nên không cần người gõ. Vòng này chỉ để loại công cụ kém, không dùng để chọn, vì ảnh sạch hơn bản scan thật.
+  - **Vòng 2, chọn**: khoảng 10 trang scan thật của văn bản P0, P1, có trang chữ thường, trang bảng, trang mờ hoặc nghiêng, trang có dấu đóng đè chữ. Đáp án do người gõ hoặc sửa theo ảnh và một người khác soát lại. Người lập đáp án MUST NOT thấy kết quả của công cụ đang thử.
+- **FR-012**: Phép thử MUST có ít nhất một OCR truyền thống và hai VLM, trong đó có một VLM open-weight; phần nào chưa chạy được vì thiếu GPU thì ghi rõ là chưa thử. Danh sách công cụ, số trang và chi phí dự kiến MUST được chủ dự án duyệt trước khi chạy. Mỗi lần chạy ghi tên và phiên bản công cụ, cấu hình, prompt, thời gian, chi phí. Với mỗi công cụ, báo cáo:
+  - tỷ lệ ký tự sai (CER), tính riêng cho chữ thường, dấu tiếng Việt và chữ số;
+  - số lỗi ở số hiệu, ngày, số Điều/Khoản/điểm;
+  - số dòng bị bỏ sót và số chữ thêm không có trong ảnh;
+  - tỷ lệ ô bảng đúng cả nội dung lẫn vị trí.
+
+  Với mỗi cặp công cụ khác loại, báo cáo thêm:
+  - **lỗi lọt**: chỗ cả hai sai giống nhau mà FR-009 không bắt người xem, tức là lỗi sẽ vào kho;
+  - số chỗ người phải xem trên mỗi trang.
+- **FR-013**: Cặp công cụ MUST chọn theo kết quả vòng 2, xét lần lượt: ít lỗi lọt nhất, ít chỗ phải xem nhất, chi phí thấp nhất. Chủ dự án chốt cặp được chọn. Khoảng 10 trang chỉ đủ để so các phương án, không đủ để bảo đảm chất lượng, nên văn bản đầu tiên qua OCR (dưới 15 trang) MUST được đối chiếu từng từ để đếm lỗi lọt thật. Có lỗi lọt thì dừng, chủ dự án quyết trước khi OCR văn bản tiếp theo.
+- **FR-014**: Bảng do OCR đọc ra MUST là bản đề xuất. Người duyệt so từng ô với ảnh, kể cả khi hai công cụ đọc giống nhau. Còn ô chưa xem thì MUST NOT duyệt.
 
 ### Key Entities
 
@@ -89,9 +139,15 @@ Có số CER, CER chữ số, chi phí và thời gian của ít nhất hai phư
 
 - **SC-001**: CER và CER chữ số đo được trên tập ảnh có nhãn; mục tiêu CER chữ số ≤ 1%.
 - **SC-002**: 100% con số bị nghi sai từ tài liệu scan có vùng ảnh hiển thị.
+- **SC-003**: Có bảng số đo theo FR-012 cho mọi công cụ và cặp công cụ đã thử trên cùng bộ trang vòng 2, kèm quyết định chọn của chủ dự án ở issue #22.
+- **SC-004**: Văn bản đầu tiên qua OCR có 0 lỗi lọt khi đối chiếu từng từ với ảnh.
+- **SC-005**: 100% văn bản luật có `text_source = ocr` đã duyệt có đủ kết quả xem cho mọi chỗ FR-009 và FR-014 yêu cầu.
 
 ## Assumptions
 
-- Mức ưu tiên P1 trong file 3; làm ở bước 4, sau tra soát và rà soát.
+- Lịch chia hai phần (chủ dự án duyệt 2026-12-29, `docs/plan.md` mục 7):
+  - Văn bản luật (User Story 4, 5; FR-008 đến FR-014): bước 1, cùng ingestion. Phụ thuộc spec 002, không phụ thuộc spec 005. Chưa có VM GPU thì vẫn thử được bằng OCR truyền thống và OpenAI vision.
+  - Tài liệu người dùng (User Story 1 đến 3): bước 4, sau tra soát và rà soát, vì cần che PII (spec 005) và model tự host.
 - Cơ chế che PII có thể tách thành hệ thống riêng dùng chung cho mọi luồng; spec này chỉ gọi, không thiết kế.
-- Tập ảnh đánh giá do nhóm tự chụp từ hợp đồng tự soạn.
+- Tập ảnh hợp đồng để đánh giá (SC-001) do nhóm tự chụp từ hợp đồng tự soạn. Bộ trang thử văn bản luật (FR-011) là tập khác.
+- Bộ trang thử, đáp án và kết quả chạy để ở `Data/xu_ly/thu_nghiem/`, ngoài repo. Repo chỉ có code chấm điểm, test bằng dữ liệu tự tạo và bảng số đo.
