@@ -14,6 +14,12 @@ R13, R14, R22 chuyển từ `specs/002-ingestion-v2/research.md` ngày 2026-12-2
   luôn rỗng); lọc sau khi lấy top-k (thiếu kết quả khi văn bản cũ chiếm hết top-k); ghi `valid_to = 9999-12-31` thay
   null (giá trị giả trong kho, trái constitution V).
 
+- **Sửa 2026-12-30** (chủ dự án duyệt, FR-004): bộ lọc trên chạy cho từng mốc. `as_of` bằng ngày hỏi thì vẫn là hai truy vấn. `as_of` khác ngày hỏi thì thêm một truy vấn ở ngày hỏi;
+  gộp theo `chunk_id`, nhãn tính bằng code từ `valid_from`, `valid_to` và hai mốc (data-model §13). Cận trên của nhóm `sap_hieu_luc` là `max(ngày hỏi + UPCOMING_MONTHS, as_of)`.
+  Bộ lọc của Qdrant chỉ thấy ngày hết hiệu lực chung, nên phần `ngoai_le` lấy bằng truy vấn riêng: chunk có `effect_refs` hoặc `expiry_exceptions`, đã qua `valid_to`.
+- **Đã xét** (2026-12-30): chỉ tìm ở `as_of` (sai nhãn khi hỏi về tương lai, và không liên hệ được với hiện tại khi hỏi về quá khứ); quy mốc tương lai xa về một mốc gần (không cần: giữa hai lần
+  thay đổi luật thì kết quả ở mọi ngày như nhau).
+
 ## R14. VBHN và văn bản gốc không cùng chiếm top-k
 
 - **Quyết định**: payload có `consolidates` (doc_id văn bản gốc nếu chunk thuộc VBHN). Sau khi lấy kết quả, nếu có chunk

@@ -35,6 +35,12 @@ SC-008 có ở cả hai spec: phần dữ liệu ở 002, phần truy xuất ở
 
 - Q: Tách spec 002 ở đâu? → A: Ở file chunk đã sinh ra. Từ file tải tay tới file chunk là spec 002; từ file chunk tới kết quả truy xuất là spec này (chủ dự án duyệt).
 
+### Session 2026-12-30 (issue #93, #97, #120)
+
+- Q: Hiệu lực xét theo trục thời gian nào? → A: Khoảng hiệu lực của từng chunk, so với hai mốc: **ngày áp dụng** (`as_of`, ngày xảy ra việc được hỏi) và **ngày hỏi** (hôm nay theo giờ Việt Nam, do code cấp). `status`, ngày ban hành, ngày ký VBHN không dùng để xét (chủ dự án duyệt).
+- Q: Ngày áp dụng khác ngày hỏi thì sao? → A: Tìm ở cả hai mốc rồi gắn nhãn (FR-004, data-model §13). Bản trước chỉ tìm ở `as_of`: hỏi về tháng 6/2027 vào ngày 15/01/2027 thì luật có hiệu lực từ 01/03/2027 bị gắn "đang hiệu lực", còn luật đang áp dụng hôm nay không được trả (chủ dự án duyệt).
+- Q: Câu hỏi có nhiều ngày? → A: Mỗi việc một ngày áp dụng, theo bảng ở data-model §14 (chủ dự án duyệt; bảng chờ người có chuyên môn pháp lý duyệt).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Không trích dẫn quy định hết hiệu lực (Priority: P1)
@@ -52,13 +58,17 @@ nào của văn bản cũ trong top-k; với `as_of` trước ngày thay thì c�
 **Acceptance Scenarios**:
 
 1. **Given** NĐ 12/2022 có `valid_to = 2026-09-09`, **When** truy xuất với `as_of = 2026-12-20`, **Then** không trả đoạn nào của NĐ 12/2022.
-2. **Given** cùng câu hỏi với `as_of = 2025-06-01`, **When** truy xuất, **Then** đoạn của NĐ 12/2022 được phép xuất hiện.
+2. **Given** cùng câu hỏi với `as_of = 2025-06-01`, **When** truy xuất ngày 2026-12-20, **Then** đoạn của NĐ 12/2022 được phép xuất hiện, nhãn `da_het_hieu_luc` kèm ngày 2026-09-09.
 3. **Given** một Điều đang áp dụng và bản sửa đổi của nó có `valid_from = 2027-03-01`, **When** truy xuất ngày 2027-01-01 với `as_of` là hôm đó, **Then** trả cả hai: bản đang áp dụng nhãn `dang_hieu_luc`, bản sửa đổi nhãn `sap_hieu_luc` kèm ngày 2027-03-01.
 4. **Given** quy định có `valid_from` muộn hơn ngày hỏi quá 12 tháng, **When** truy xuất với `as_of` là ngày hỏi, **Then** không trả đoạn đó.
 5. **Given** ba văn bản cùng khớp câu hỏi, `status` lần lượt là `con_hieu_luc`, `het_hieu_luc_mot_phan`, `chua_xac_dinh`, đều có `valid_from` trước `as_of`, **When** truy xuất, **Then** cả ba được xét như nhau, không văn bản nào bị loại hay hạ điểm vì `status`.
-6. **Given** ngày hỏi là 2027-01-15 và quy định có `valid_from = 2026-01-01`, **When** truy xuất với `as_of = 2025-06-01`, **Then** không trả đoạn đó, nhóm `sap_hieu_luc` rỗng.
+6. **Given** ngày hỏi là 2027-01-15 và quy định có `valid_from = 2026-01-01`, **When** truy xuất với `as_of = 2025-06-01`, **Then** đoạn đó chỉ được trả với nhãn `chi_ap_dung_hien_nay`, không phải căn cứ cho việc xảy ra ngày 2025-06-01; nhóm `sap_hieu_luc` rỗng.
 7. **Given** một Điều ngắn của VBHN có hai Khoản, là hai chunk vì quan hệ đã duyệt chỉ sửa Khoản 2 từ 2027-03-01 (spec 002 FR-031), **When** truy xuất ngày 2027-01-01, **Then** Khoản 1 nhãn `dang_hieu_luc`, Khoản 2 nhãn `sap_hieu_luc` kèm ngày.
 8. **Given** VBHN có Khoản 2 đã sửa, áp dụng từ 2027-03-01, và kho không có văn bản nào chứa chữ đang áp dụng của Khoản đó, **When** truy xuất ngày 2027-01-01, **Then** chunk Khoản 2 được trả với nhãn `sap_hieu_luc` và cờ `thieu_ban_hien_hanh`.
+9. **Given** quy định A có `valid_to = 2027-02-28`, quy định B thay A có `valid_from = 2027-03-01`, **When** truy xuất ngày 2027-01-15 với `as_of = 2027-06-01`, **Then** trả A nhãn `se_het_hieu_luc` kèm ngày 2027-02-28 và B nhãn `sap_hieu_luc` kèm ngày 2027-03-01; không chunk nào trong hai mang nhãn `dang_hieu_luc`.
+10. **Given** quy định có `valid_from = 2028-07-01`, **When** truy xuất ngày 2027-01-15 với `as_of = 2028-12-12`, **Then** quy định đó được trả, nhãn `sap_hieu_luc`, dù cách ngày hỏi hơn 12 tháng.
+11. **Given** văn bản hết hiệu lực từ 2027-03-01 "trừ trường hợp …", **When** truy xuất ngày 2027-04-01, **Then** phần còn áp dụng được trả với nhãn `ngoai_le` kèm nguyên văn điều kiện.
+12. **Given** một Khoản bị tạm ngưng từ 2027-02-01 và chưa có ngày kết thúc, **When** truy xuất ngày 2027-04-01, **Then** Khoản đó được trả với nhãn `tam_ngung`, không mang nhãn `dang_hieu_luc`.
 
 ---
 
@@ -133,7 +143,7 @@ Một chunk án lệ khớp kéo theo cả gói: thẻ án lệ, Nội dung án 
 ### Functional Requirements
 
 - **FR-003**: Payload Qdrant MUST chứa các trường cần lọc và trích dẫn: hiệu lực, định danh, nguồn, article_title, groups, contract_types.
-- **FR-004**: Truy xuất MUST nhận tham số `as_of` và trả hai nhóm, mỗi chunk kèm `hieu_luc` và `valid_from`: `dang_hieu_luc` (`valid_from ≤ as_of`, `valid_to` rỗng hoặc `≥ as_of`) và `sap_hieu_luc` (`as_of < valid_from ≤` ngày hỏi + 12 tháng; ngày hỏi là ngày chạy truy vấn). Nhóm `sap_hieu_luc` chỉ có khi `as_of` là ngày hỏi hoặc sau đó; hỏi về quá khứ thì nhóm này rỗng (chủ dự án chốt 2026-12-25, #93). Nhóm `sap_hieu_luc` có số lượng riêng, không chiếm chỗ của nhóm `dang_hieu_luc`. Chunk của văn bản gốc còn dùng dù đã bị sửa một phần (spec 002 research R12) MUST được trả kèm chunk của quy định sửa đổi, khi quy định đó thuộc một trong hai nhóm. Chunk đã hết hiệu lực tại `as_of` không được trả. `status` MUST NOT là điều kiện lọc hay trừ điểm: `con_hieu_luc`, `het_hieu_luc_mot_phan`, `chua_xac_dinh` ngang nhau (spec 001 FR-029).
+- **FR-004**: Truy xuất MUST nhận hai mốc: `as_of` (ngày áp dụng) và ngày hỏi (ngày chạy truy vấn theo giờ Việt Nam, do code cấp, test thay được). Một chunk có hiệu lực tại một mốc khi `valid_from ≤` mốc và `valid_to` rỗng hoặc `≥` mốc. `as_of` khác ngày hỏi thì MUST tìm ở **cả hai mốc** (chủ dự án duyệt 2026-12-30). Mỗi chunk trả về kèm `hieu_luc` (nhãn theo bảng ở data-model §13), `valid_from`, `valid_to`. Nhóm `sap_hieu_luc` gồm chunk có `valid_from` sau ngày hỏi, tới mốc muộn hơn trong hai mốc: ngày hỏi + 12 tháng, và `as_of`; hỏi về quá khứ thì nhóm này rỗng (chủ dự án chốt 2026-12-25, #93; sửa 2026-12-30). Mỗi nhóm nhãn có số lượng riêng, nhóm khác không chiếm chỗ của nhóm áp dụng cho ngày được hỏi. Chunk của văn bản gốc còn dùng dù đã bị sửa một phần (spec 002 research R12) MUST được trả kèm chunk của quy định sửa đổi, khi quy định đó thuộc một trong các nhóm trên. Chunk không thuộc nhóm nào thì không được trả, trừ phần ngoại lệ ở FR-039. `status` MUST NOT là điều kiện lọc hay trừ điểm: `con_hieu_luc`, `het_hieu_luc_mot_phan`, `chua_xac_dinh` ngang nhau (spec 001 FR-029).
 - **FR-007**: VBHN và văn bản gốc MUST NOT cùng chiếm top-k cho cùng một quy định; văn bản sửa đổi và VBHN đã gộp nó cũng vậy. Cùng một quy định được xét theo **vị trí giao nhau** (định nghĩa: spec 002 research R14), không đòi `locator` trùng hệt (chủ dự án duyệt 2026-12-26). Văn bản gốc và VBHN cùng có trong index; chọn theo hiệu lực tại thời điểm hỏi (research R14, data-model §12).
 - **FR-009**: Bước lập chỉ mục MUST ghi vào collection mới (ví dụ `legal_chunks_v2`) với checksum, không thay đổi collection cũ.
 - **FR-010**: Hệ thống MUST lấy được danh sách quy định theo loại hợp đồng (`contract_types`) và `as_of`, từ dữ liệu đã duyệt ở spec 002 FR-010. Danh sách không lặp một quy định hai lần (chủ dự án duyệt 2026-12-26); mỗi mục trả kèm `loai`, `muc_do`. Lấy bằng lọc payload, không qua embedding.
@@ -141,6 +151,9 @@ Một chunk án lệ khớp kéo theo cả gói: thẻ án lệ, Nội dung án 
 - **FR-021**: Chunk án lệ MUST ghi vào collection riêng (ví dụ `precedent_chunks_v2`), không trộn với văn bản quy phạm; truy xuất án lệ MUST trả cả gói của án lệ khớp (thẻ, Nội dung án lệ, Nhận định, Quyết định; Nội dung vụ án khi cần so tình tiết) và câu trả lời MUST ghi rõ đó là án lệ, phần nào là Nội dung án lệ. Bản án công bố (spec 002 FR-024) dùng chung collection này và xếp sau án lệ.
 - **FR-035**: Khi kho không có chunk nào mang chữ đang áp dụng ở vị trí giao nhau với một chunk `sap_hieu_luc` của quan hệ `amends` hoặc `replaces`, chunk đó MUST mang cờ `thieu_ban_hien_hanh` (chủ dự án duyệt 2026-12-26). Nội dung bổ sung mới (`supplements`) không có bản trước nên không mang cờ. Cách nêu trong câu trả lời: spec 004. Cảnh báo trong báo cáo nhập: spec 002 FR-035.
 - **FR-036**: Bước lập chỉ mục MUST chỉ nhận file chunk do spec 002 sinh. Chunk không đạt `chunk.schema.json`, hoặc có `doc_id` không có trong `manifest.jsonl`, thì dừng trước khi ghi, không ghi một phần (constitution V). Lập chỉ mục lại một văn bản MUST xóa mọi chunk cũ của `doc_id` đó trước khi ghi, để không sót mảnh của lần chia trước.
+- **FR-040**: Khi luật áp dụng ở `as_of` khác luật áp dụng ở ngày hỏi (có chunk mang nhãn `da_het_hieu_luc`, `chi_ap_dung_hien_nay`, `se_het_hieu_luc`, hoặc `sap_hieu_luc` với `valid_from ≤ as_of`), kết quả MUST kèm điều khoản chuyển tiếp (`provision_roles` có `chuyen_tiep`, spec 002 FR-030) của văn bản thay thế hoặc sửa đổi, tìm theo quan hệ trong `relations.jsonl`, không theo độ giống nghĩa. Có số lượng riêng, không chiếm chỗ của nhóm khác (chủ dự án duyệt 2026-12-30, #97).
+- **FR-038**: Mỗi việc trong câu hỏi MUST có một `as_of` riêng, chọn theo loại việc ở data-model §14; mỗi `as_of` một lượt truy xuất. Câu hỏi không có yếu tố thời gian thì `as_of` là ngày hỏi và câu trả lời nói rõ điều đó. Việc đã xảy ra mà không xác định được ngày thì hỏi lại, không tự lấy hôm nay (constitution III). Bảng ở §14 MUST được người có chuyên môn pháp lý duyệt trước khi bật; chưa duyệt thì câu trả lời nêu ngày đã dùng để người hỏi kiểm (chủ dự án duyệt 2026-12-30, #97).
+- **FR-039**: Phần còn áp dụng của văn bản đã hết hiệu lực (spec 001 FR-033) MUST được trả với nhãn `ngoai_le`, kèm nguyên văn `condition` và `until`; quá `until` thì không trả. Chunk đang bị ngưng tại mốc xét (spec 001 FR-032) MUST mang nhãn `tam_ngung` thay cho nhãn khác, kèm ngày bắt đầu và kết thúc. Tra hai loại này qua `effect_refs` của chunk và `expiry_exceptions` của meta (chủ dự án duyệt 2026-12-30, #117, #120).
 
 ### Key Entities
 
@@ -154,12 +167,14 @@ Một chunk án lệ khớp kéo theo cả gói: thẻ án lệ, Nội dung án 
 - **SC-003**: Trên bộ câu hỏi văn bản đã bị thay (E8), tỷ lệ trích văn bản hết hiệu lực (stale rate) với `as_of` hôm nay bằng 0.
 - **SC-004**: Độ phủ Điều top-5 trên bộ golden retrieval lao động (câu đủ ý) không giảm so với baseline (43/45 trước v2). Đo cả dense và dense + sparse, thêm bộ câu ngắn của spec 003 FR-009; bộ câu ngắn chưa có baseline nên lần đầu chỉ ghi số đo (#98).
 - **SC-008**: 100% truy xuất án lệ trả đủ gói.
+- **SC-009**: Trên bộ câu hỏi có yếu tố thời gian (hiện tại, quá khứ, tương lai gần, tương lai xa, nhiều ngày, ngoại lệ, tạm ngưng; `as_of` và đáp án do người lập), 100% chunk trả về mang đúng nhãn, và 0 chunk không áp dụng ở `as_of` mang nhãn của quy định áp dụng ở `as_of`.
 
 ## Chưa quyết
 
-Hai việc dưới đây thuộc truy xuất, chủ dự án chưa chốt; không tự chọn khi làm task:
+Ba việc dưới đây thuộc truy xuất, chủ dự án chưa chốt; không tự chọn khi làm task:
 
-- **#97, thời gian trong câu hỏi**: lấy `as_of` từ câu hỏi thế nào, câu hỏi có nhiều ngày thì ngày nào quyết định, mốc tương lai xa hơn 12 tháng, khi nào hỏi lại. Spec này chỉ nhận `as_of` đã xác định.
+- **#97, thời gian trong câu hỏi**: bước nào đọc ngày và loại việc từ câu hỏi (code, LLM, hay cả hai), và cách báo thay đổi sắp tới của đúng quy định được trích. Mốc nào áp dụng cho việc nào, mốc xa hơn 12 tháng, khi nào hỏi lại: đã quyết ở FR-004, FR-038.
+- **Văn bản hướng dẫn của luật đã bị thay hoặc sửa**: xem spec 002 research R25. Chưa chốt thì truy xuất chưa xử lý riêng.
 - **#95, thông tư và nghị định đứng trước luật**: trả luật kèm văn bản hướng dẫn, giới hạn số chunk mỗi văn bản, hay chỉ rerank.
 
 ## Assumptions
