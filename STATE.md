@@ -47,7 +47,7 @@ Nhật ký:
 
 **Cập nhật:** 2026-12-30 · **Nhánh:** `ide/fix-parser-luat-moi` · **Handoff:** [2026-12-30-01](docs/handoffs/2026-12-30-01-parser-new-rules.md)
 
-- **Đang dở:** T073, T075, T076, T077, T078 viết và kiểm xong, đã ghép `main` sau PR #121, #122, #123; chờ push và mở PR. B3 chưa chạy bằng model thật.
+- **Đang dở:** T073, T075, T076, T077, T078 viết và kiểm xong, đã ghép `main` sau PR #121, #122, #123; PR #125 chờ chủ dự án merge. B3 chưa chạy bằng model thật.
 - **Tiếp theo:** nhánh vào `main` rồi mở nhánh mới viết T079 → T080 → T084 → T085 theo spec sửa ở PR #123: báo kế hoạch dùng model và chờ duyệt. Đề nghị T024 chạy sau T085, vì LD-15b có câu áp dụng trở về trước (T084), còn LD-15b, LD-31 hướng dẫn luật đã sửa (T085); chờ chủ dự án chốt.
 - **Chờ người khác:** người lập đáp án T074; phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục), thiếu thì B1 dừng.
 
@@ -109,7 +109,7 @@ Nhật ký:
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
-| `parser` | T073, T075–T078 | Cho phép push `ide/fix-parser-luat-moi` và mở PR (chỉ chủ dự án merge) |
+| `parser` | PR #125 (T073, T075–T078) | Xem và merge (chỉ chủ dự án merge); xác nhận một ca thử T073 đã đổi kỳ vọng |
 | `parser` | T076, T078 | Còn ba câu ở [handoff 2026-12-30-01](docs/handoffs/2026-12-30-01-parser-new-rules.md) mục 5: bản lưu trang nguồn bị xóa; "có hiệu lực đến hết ngày …" cho cả văn bản; câu tự hết hiệu lực trong VBHN |
 | `parser` | T024 | Chạy lô thử sau T085, thay vì không chờ như handoff 2026-12-30-02? |
 | `parser` | T085, spec 002 FR-041 | Văn bản chỉ ghi hướng dẫn "một số điều" của luật, không nêu Điều nào, thì cả văn bản có thành chờ xác nhận không? |
@@ -131,9 +131,9 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-30 17:08, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-30 17:53, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 41 issue mở · P0 mở 9 · chờ quyết 17 · quá hạn 0 · 0 PR mở · 15 worktree trên máy này
+**Sức khỏe:** CI main xanh · 41 issue mở · P0 mở 9 · chờ quyết 17 · quá hạn 0 · 2 PR mở · 16 worktree trên máy này
 
 ### Mục đang mở
 
@@ -147,10 +147,11 @@ Nhật ký:
 | `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −43 | — | — | — |
 | `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −43 | — | — | — |
 | `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai | — | 0/0 | +0 / −44 | — | — | — |
-| `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 5/70 | +30 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-luat-moi/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 5/70 | +31 / −0 | [#125](https://github.com/ghism137/tro-ly-luat-dan-su/pull/125) | đang chạy | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-luat-moi/specs/002-ingestion-v2/tasks.md) |
 | `ide/fix-spec-001-002-review` | fix-spec-001-002-review | — | 0/0 | +0 / −22 | — | — | — |
 | `ide/fix-spec-009-ocr` | fix-spec-009-ocr | — | 0/0 | +0 / −19 | — | — | — |
 | `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −73 | — | — | — |
+| `ide/fix-spec-quyet-dinh-2012` | fix-spec-quyet-dinh-2012 | — | 0/0 | +4 / −0 | [#124](https://github.com/ghism137/tro-ly-luat-dan-su/pull/124) | xanh | — |
 | `ide/fix-spec-r5-pdf` | fix-spec-r5-pdf | — | 0/0 | +0 / −19 | — | — | — |
 | `ide/fix-spec-truc-thoi-gian` | fix-spec-truc-thoi-gian | — | 0/0 | +0 / −9 | — | — | — |
 | `ide/fix-sua-doi-ngung-trich` | fix-sua-doi-ngung-trich | — | 0/0 | +0 / −28 | — | — | — |
