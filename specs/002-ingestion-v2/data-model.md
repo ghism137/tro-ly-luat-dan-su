@@ -31,7 +31,7 @@ Không file nào trong cây này được commit vào repo (#17, research R10).
 | `proposed.meta.json` | B3 (agent) | Đề xuất trường còn thiếu, `not_found`, `conflicts` | `contracts/proposed-meta.schema.json` |
 | `proposed.relations.jsonl` | B3 (agent) | Quan hệ đề xuất, chưa có `relation_id` | `contracts/proposed-relation.schema.json` |
 | `report.json`, `report.md` | B4 | Kết quả kiểm, hàng đợi duyệt | `contracts/report.schema.json` |
-| `review.json` | Người (B5) | Quyết định cho từng mục bị gắn cờ | `contracts/review.schema.json` |
+| `review.json` | Người (B5) | Quyết định cho từng mục bị gắn cờ (cách ghi mục còn thiếu: §4) | `contracts/review.schema.json` |
 | `approval.json` | B5 | Nhật ký một lần duyệt: người duyệt, hash đầu vào, giá trị cũ của các dòng bị đổi, `done`. Lần duyệt dừng giữa chừng thì chạy lại `approve` cho cùng kết quả; chưa xong thì chưa duyệt được mã khác (chủ dự án duyệt 2026-12-27) | — (nội bộ của B5) |
 
 ### Trạng thái
@@ -103,7 +103,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `agent_conflict` | Mục `conflicts` do B3 ghi | warn |
 | `missing_required` | Trường bắt buộc vẫn trống sau B1–B3 (gồm `valid_from` văn bản không ghi rõ; `official_number`, `issued_date` khi file để trống, spec 001 FR-014; `valid_to` khi `status = het_hieu_luc_toan_bo`, spec 001 FR-029; `status` trống trong danh mục thì coi là `chua_xac_dinh`, không chặn): người duyệt điền theo `source_url` | block |
 | `status_conflict` | Bộ đọc kết luận `status` khác danh mục (FR-027): lấy kết luận của bộ đọc, ghi cả hai giá trị và câu trích. Căn cứ của bộ đọc trái nhau: không kết luận, giữ danh mục | warn; căn cứ trái nhau: block |
-| `status_unconfirmed` | `status` lấy từ danh mục, bộ đọc không kết luận được, giá trị khác `chua_xac_dinh`; hết khi `review.json` có quyết định, B5 ghi `method = human`, `source_url`, `checked_at` và `status_checked_at` = ngày duyệt | block |
+| `status_unconfirmed` | `status` lấy từ danh mục, bộ đọc không kết luận được, giá trị khác `chua_xac_dinh`; hết khi `review.json` có quyết định, B5 ghi `method = human`, `source_url`, `checked_at`; `status_checked_at` bằng `checked_at` đó (ngày người duyệt mở link), không phải ngày duyệt (spec 001 FR-034) | block (chủ dự án duyệt 2026-12-30) |
 | `partial_repeal_without_relation` | `het_hieu_luc_mot_phan` không có quan hệ nhắm vào vị trí cụ thể (spec 001 FR-018) | warn |
 | `amendment_without_relation` | VBHN có chú thích ghi một vị trí hoặc cụm từ "được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ", "được bỏ" mà chưa có quan hệ nhắm vào vị trí đó (`target_doc_id` là `consolidates` của VBHN; vị trí là đơn vị nhỏ nhất chứa dấu `[^n]`, hoặc đơn vị cha của nó; dấu ở tên Chương, Mục: Điều đầu tiên dưới tên đó, hoặc mọi Điều khi chú thích nói về cả Chương, Mục). Chú thích chỉ chép lại căn cứ hoặc điều khoản thi hành thì không tính (FR-016) | block |
 | `repeal_without_relation` | Văn bản có câu làm văn bản khác, hoặc một phần của nó, hết hiệu lực, kèm số hiệu, mà chưa có quan hệ `repeals`, `replaces` tương ứng (FR-016 ý 7). `kind = document`; `key` là `locator\|doc_id` của văn bản bị bãi bỏ; `detail` nêu câu và số hiệu; mỗi số hiệu một mục. Hết khi `review.json` thêm quan hệ (`add_relations`), hoặc `drop` kèm `note` không rỗng; `accept`, `override` không dùng được. Câu chỉ nêu tên, không có số hiệu: `checklist` | block; `checklist`: warn (chủ dự án duyệt 2026-12-29) |
@@ -121,6 +121,11 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `signer_missing` | Không đọc được người ký (spec 001 FR-030) | warn |
 | `structure_error` | Mỗi mục trong `errors` của `structure.json`; `kind = document`, `key` là `code\|detail` của lỗi. Hết khi `review.json` có `accept` kèm `note` không rỗng cho đúng mục đó; `override`, `drop` không dùng được. Lỗi ở file phụ lục riêng: `key` là `plNN\|code\|detail`; phụ lục không dùng được: `code` của lỗi là `appendix_unusable` (FR-034) | block |
 | `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10 | theo mục |
+
+**Người duyệt ghi mục còn thiếu** bằng `override` tại đúng `key` của mục trong `report.json` (chủ dự án duyệt 2026-12-30):
+- Mục của meta (`expiry_exceptions`, `retroactive`, `effective_exceptions`): `key` của mục bị chặn, `value` là một mục của trường đó, `provenance` của quyết định là căn cứ của mục. Các mục đã có được giữ.
+- Trường của một quan hệ có sẵn (`exceptions`, `unaffected_by`): `key` của quan hệ, `value` chỉ chứa trường đó; dòng quan hệ giữ `provenance` cũ, `provenance` của quyết định là căn cứ của mục được thêm.
+- Quan hệ còn thiếu (`suspends`, `reschedules`, `guides`, `ends_guidance`, `continues`): vẫn thêm bằng `add_relations`.
 
 ## 5. B5: ghi kết quả
 
