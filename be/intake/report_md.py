@@ -20,7 +20,10 @@ from intake.schemas import validate
 VALUE_LIMIT = 300
 EVIDENCE_LIMIT = 2000  # the longest quote the data contract allows (that of `consolidated_through`)
 
-_LINK_CODES = {"source_mismatch", "missing_required", "status_conflict", "status_unconfirmed", "suspension"}
+_LINK_CODES = {"source_mismatch", "missing_required", "status_conflict", "status_unconfirmed", "suspension",
+               "own_expiry_missing"}
+# A decision on these covers every sentence their detail quotes, so none is cut off.
+_WHOLE_DETAIL = {"expiry_with_exception", "own_expiry_missing"}
 _OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)
 _KINDS = {"field": "trường", "relation": "quan hệ", "document": "cả văn bản"}
 _RELATIONS = {"amends": "sửa đổi", "supplements": "bổ sung", "repeals": "bãi bỏ", "replaces": "thay thế",
@@ -72,7 +75,8 @@ def _quote(source: dict) -> str:
 
 
 def _item(item: dict, meta: dict) -> list[str]:
-    lines = [f"- {_code(item['key'], limit=None)} ({_KINDS[item['kind']]}): {_code(item['detail'])}"]
+    limit = None if item["code"] in _WHOLE_DETAIL else VALUE_LIMIT
+    lines = [f"- {_code(item['key'], limit=None)} ({_KINDS[item['kind']]}): {_code(item['detail'], limit)}"]
     if "value" in item:
         lines.append(f"  - Giá trị: {_code(item['value'])}")
     if "catalog_value" in item:

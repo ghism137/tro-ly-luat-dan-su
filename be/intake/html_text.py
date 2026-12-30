@@ -15,10 +15,10 @@ from intake.evidence import normalize, read_date
 _LABELS = {"status": "Tình trạng hiệu lực", "valid_from": "Ngày có hiệu lực", "valid_to": "Ngày hết hiệu lực"}
 # Label table per `source_site` (codes of config/legal_sources.json). A site not listed here has no readable label.
 SITE_LABELS = {site: _LABELS for site in ("vbpl", "phapluat", "vanban_chinhphu", "congbao")}
-_STATUS_PHRASES = {
-    "còn hiệu lực", "chưa có hiệu lực", "hết hiệu lực", "hết hiệu lực một phần", "hết hiệu lực toàn bộ",
-    "ngưng hiệu lực", "ngưng hiệu lực một phần", "ngưng hiệu lực toàn bộ",
-}
+_STATUS_PHRASES = {"còn hiệu lực", "chưa có hiệu lực", "hết hiệu lực", "hết hiệu lực một phần", "hết hiệu lực toàn bộ"}
+# "Ngưng hiệu lực" and the wordings that mean the same as a printed status (spec 002 FR-016 ý 9).
+PAGE_SUSPENDED = re.compile(r"(?:tạm\s+)?(?:ngưng|ngừng|đình\s+chỉ)(?:\s+việc)?\s+(?:hiệu\s+lực|thi\s+hành|áp\s+dụng)"
+                            r"(?:\s+(?:một\s+phần|toàn\s+bộ))?", re.IGNORECASE)
 _DATE_ONLY = re.compile(r"(?:ngày \d{1,2} tháng \d{1,2} năm \d{4}|\d{1,2}/\d{1,2}/\d{4})", re.IGNORECASE)
 _HIDDEN = {"script", "style", "template", "noscript", "title"}
 _CELLS = {"td", "th"}
@@ -86,7 +86,7 @@ class _Page(HTMLParser):
 
 def _is_value(field: str, value: str) -> bool:
     if field == "status":
-        return value.casefold() in _STATUS_PHRASES
+        return value.casefold() in _STATUS_PHRASES or bool(PAGE_SUSPENDED.fullmatch(value))
     return bool(_DATE_ONLY.fullmatch(value)) and read_date(value) is not None
 
 
