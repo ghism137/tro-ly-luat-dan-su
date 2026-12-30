@@ -62,11 +62,11 @@ Văn bản nên có trong bộ kiểm, mỗi dạng ít nhất một:
 
 | Dạng | Văn bản đã biết |
 |---|---|
-| Áp dụng từ trước ngày có hiệu lực | LD-99, LD-102; LD-15 (chỉ một nhóm người) |
+| Áp dụng từ trước ngày có hiệu lực | LD-99, LD-102; LD-15 và VBHN của nó LD-15b (chỉ một nhóm người) |
 | Một vị trí hết trước cả văn bản | LD-12; LD-98 (hết theo sự kiện, không có ngày) |
 | Văn bản khác đổi ngày hiệu lực | DD-17 (chưa tải file) |
 | Tạm ngưng | LD-42 (cần OCR, spec 009) |
 | Hết hiệu lực có ngoại lệ | LD-52 (tự hết), LD-105 (làm văn bản khác hết) |
-| Hướng dẫn của văn bản đã đổi | LD-02 và LD-03 (Luật 52/2026/QH16 sửa Bộ luật Lao động); LD-102 (hướng dẫn LD-99, đã bị Nghị định 374/2025/NĐ-CP thay) |
+| Hướng dẫn của văn bản đã đổi | LD-02 và LD-03 (Luật 52/2026/QH16 sửa Bộ luật Lao động); LD-102 (hướng dẫn LD-99, đã bị Nghị định 374/2025/NĐ-CP thay); LD-15b và LD-31 (không liệt kê Điều được hướng dẫn) |
 
 Thêm ít nhất ba văn bản không có trong bảng, chọn trước khi chạy.

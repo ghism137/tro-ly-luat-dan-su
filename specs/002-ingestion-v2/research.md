@@ -186,7 +186,7 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
     - `retroactive` không đổi `valid_from`; chunk ở vị trí đó có thêm `applies_from`. Quy định cũ giữ nguyên `valid_to`, vì người ngoài diện ở `condition` vẫn theo quy định cũ.
       VBHN đã gộp văn bản sửa đổi không nhận `applies_from`: chunk của chính văn bản sửa đổi mang nó, và khác nhãn nên không bị bỏ khi truy xuất (spec 012 FR-007).
     - `ends_guidance` đặt `valid_to = effective_from − 1 ngày` cho phần hướng dẫn, như `repeals`. `continues` không đổi ngày; có `effective_to` thì đó là `valid_to`. Chưa có quyết định thì không đổi
-      ngày, chỉ ghi `guidance_pending` (FR-041). Cả ba áp cả cho VBHN của văn bản hướng dẫn.
+      ngày, chỉ ghi `guidance_pending` (FR-041). Cả ba áp cả cho VBHN của văn bản hướng dẫn. `guidance_pending` tính sau cùng, vì cần `valid_from` đã áp quan hệ của từng chunk (FR-041 ý 2).
 - **Căn cứ sửa**: quy tắc cũ chỉ áp cho chunk trùng `target_locator` hoặc là con của nó. Đo trên VBHN LD-24b (154 chunk): 48 chunk có phần sửa đổi
   áp dụng từ 2027-03-01, quy tắc cũ bỏ sót 35 vì chunk gồm nhiều Khoản hoặc chỉ một điểm bị sửa; các chunk đó sẽ bị trả như đang áp dụng. Đứng riêng từng
   Khoản bị sửa: 202 chunk, số chunk dưới 250 ký tự từ 1 lên 36. Ảnh hưởng tới truy xuất chưa đo.
@@ -378,7 +378,7 @@ Chuyển sang spec 012 research R22.
 - **Đã xét**: chỉ cảnh báo khi thiếu quan hệ (dễ bị bỏ qua vì báo cáo đã có nhiều cảnh báo); để LLM tự kiểm lại (cùng nguồn lỗi với B3); khử trùng theo chữ giữa mọi văn bản
   (mất căn cứ của văn bản bị bỏ chunk); bỏ hẳn Khoản sửa luật khác khỏi kho (mất câu trả lời cho thời điểm trước ngày hết hiệu lực).
 - **Ngoại lệ, tự hết hiệu lực, từ cùng nghĩa với "ngưng"** (FR-016 ý 9, 11, 12): quét chữ của 55 file docx lao động ngày 2026-12-29. LD-105 có câu bãi bỏ nghị định khác "trừ trường hợp
-  quy định tại …"; LD-52 tự ghi hết hiệu lực từ 01/3/2027 "trừ các trường hợp sau"; LD-22 cũng có một câu "trừ". Chưa gặp câu ngưng, ngừng hay đình chỉ hiệu lực nào, nhưng mẫu của code chỉ nhận chữ "ngưng"
+  quy định tại …"; LD-52 tự ghi hết hiệu lực từ 01/3/2027 "trừ các trường hợp sau"; LD-22 cũng có một câu "trừ", nhưng nằm trong chú thích, trích câu bãi bỏ Luật Giáo dục nghề nghiệp số 74/2014/QH13 của luật khác, nên không bị chặn (ý 14 chỉ cảnh báo); ca mẫu của `expiry_with_exception` là LD-52, LD-105 (ghi rõ 2026-12-30). Chưa gặp câu ngưng, ngừng hay đình chỉ hiệu lực nào, nhưng mẫu của code chỉ nhận chữ "ngưng"
   đứng liền trước "hiệu lực", "thi hành", "áp dụng". Cách lưu ngoại lệ theo từng đối tượng chưa làm: phải mô tả điều kiện áp dụng, không chỉ ngày và vị trí.
 - **Giới hạn**: bộ mẫu nhỏ, chưa có ca hai văn bản không cùng họ trùng chữ. Mẫu câu chốt lại sau lô T024.
 
@@ -426,11 +426,18 @@ Chuyển sang spec 012 research R22.
   - Trở về trước: 59 file docx, 50 file đọc được ngày có hiệu lực. Ở Điều hiệu lực, chuyển tiếp và ba Điều cuối có 3 câu, cả 3 đúng (LD-15, LD-99, LD-102); quét mọi Điều bằng mẫu rộng hơn ra 14 câu, 10 câu là ví dụ.
   - Hết riêng: LD-12 cho khoản 8 Điều 69 có hiệu lực đến hết 2025-12-31; LD-98 có một điểm hết theo sự kiện, không có ngày. Đổi ngày: Luật 43/2024/QH15 (DD-17, chưa tải) đưa Luật Đất đai 2024 lên 2024-08-01.
   - Mẫu tự hết: LD-52 ghi hết hiệu lực từ 2027-03-01. `be/intake/status_rules.py` chưa xét `valid_to` của chính văn bản, nên R19 có thêm một dòng.
+  - Văn bản chỉ ghi "một số điều" (thêm 2026-12-30, phiên `parser` nêu): LD-15b và LD-31 hướng dẫn Luật An toàn, vệ sinh lao động, luật này bị sửa từ 2025-07-01 và 2027-03-01. Tính cả văn bản thì mọi chunk phải chờ xác nhận
+    (108 và 64) và mỗi văn bản có 39 thay đổi phải quyết. Xét theo Điều luật được dẫn trực tiếp thì còn 4 và 24 chunk, 7 và 6 thay đổi (số của phiên `parser`, dò bằng mẫu câu). Đọc lại chữ thấy các số này còn thiếu
+    LD-15b Điều 2, 5 và LD-31 Điều 14: chúng dẫn cả "Mục 3" của Chương III, có Điều 43, 44, 49, 53 đã bị sửa từ 2025-07-01. Số chunk sau khi tính Mục chưa đo.
+  - Điều không dẫn luật: 33 trong 47 Điều của LD-15b, 11 trong 18 Điều của LD-31 (chưa trừ Điều hiệu lực, chuyển tiếp, trách nhiệm). Danh sách dài nên đòi một lần xác nhận, không chỉ cảnh báo.
+  - Văn bản hướng dẫn ra sau khi luật đổi: theo danh mục, LD-38 có hiệu lực từ 2025-07-01, LD-120 từ 2027-02-01, đều liên quan luật đổi từ 2025-07-01. Không xét `valid_from` thì cả hai bị gắn "có thể đã hết".
 - **Chọn không kéo theo khi chỉ bổ sung hoặc thay cụm từ**: luật coi "được sửa đổi, bổ sung" là hết hiệu lực một phần (điểm b khoản 1 Điều 67), nhưng chữ mà văn bản hướng dẫn dựa vào vẫn còn. Vẫn đếm riêng để người duyệt xem khi cần.
 - **Đã xét**:
   - Máy tự đặt `valid_to` cho phần hướng dẫn: sai khi cơ quan đã công bố tiếp tục; phần nào hết theo phải đọc nội dung mới biết.
   - Coi văn bản hướng dẫn vẫn còn hiệu lực tới khi thấy câu bãi bỏ (như hiện nay): trái khoản 2 Điều 67.
   - Dùng lại `repeals` cho phần hướng dẫn hết theo: câu trả lời sẽ nói sai là "bị bãi bỏ".
+  - Văn bản không liệt kê Điều thì tính cả văn bản: an toàn nhưng nhãn không còn phân biệt được gì. Chỉ xét Điều được dẫn, không nêu Điều còn lại: bỏ sót mà không ai biết.
+  - Dùng `unaffected_by` cho phần hướng dẫn đã sửa theo luật mới: ghi sai sự thật, vì thay đổi có chạm phần đó.
   - Lùi `valid_from` theo ngày áp dụng trở về trước: câu trích không còn khớp giá trị, và người ngoài diện bị áp quy định mới.
   - Sửa ngày trong meta khi văn bản khác đổi ngày hiệu lực: câu trích của chính văn bản không còn khớp (spec 001 FR-015).
   - Tài liệu tìm hiểu về thời hạn hiệu lực trong `Doc_for_v2` (2026-12-30): lấy ý lưu hiệu lực trở về trước, đổi ngày, hết riêng từng khoản và bộ câu hỏi trước, sau ngày đổi. Không lấy: tìm ngày bằng biểu thức chính quy thay cho
