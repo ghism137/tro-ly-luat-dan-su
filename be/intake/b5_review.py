@@ -108,32 +108,64 @@ def check_approver(by: str, assignee: str, self_approve: bool = False, *, crawle
     return tidy_name(by)
 
 
-def _snapshot_ok(folder: Path, name: str) -> bool:
-    """A page someone can still read: an empty file proves nothing."""
-    return bool(name) and Path(name).name == name and name not in (".", "..") and "\\" not in name \
-        and (folder / name).is_file() and bool((folder / name).read_bytes().strip())
+def _snapshot_problems(folder: Path, intake: Mapping) -> list[str]:
+    """Issues with source pages named in `intake.json`: missing, empty, or sha256 mismatch against B1."""
+    names = intake.get("source_snapshot") or ()
+    hashes = intake.get("source_snapshot_sha256")
+    has_hashes = isinstance(hashes, Mapping)
+    problems = []
+    for name in names:
+        if not name or Path(name).name != name or name in (".", "..") or "\\" in name:
+            problems.append(f"tên file không hợp lệ: {name}")
+            continue
+        path = folder / name
+        if not path.is_file():
+            problems.append(f"bị mất: {name}")
+            continue
+        data = path.read_bytes()
+        if not data.strip():
+            problems.append(f"rỗng: {name}")
+            continue
+        if has_hashes:
+            expected = hashes.get(name)
+            if expected is None:
+                problems.append(f"thiếu mã băm trong intake.json: {name}")
+            elif hashlib.sha256(data).hexdigest() != expected:
+                problems.append(f"khác mã băm đã ghi ở B1: {name}")
+    if has_hashes:
+        for extra in sorted(set(hashes) - set(names)):
+            problems.append(f"thừa mã băm không có trong source_snapshot: {extra}")
+    return problems
 
 
 def check_source_page(folder: Path, intake: Mapping, row: Mapping, *, self_approve: bool) -> None:
-    """P0 self-approval requires a saved source page in `xu_ly/{id}/` (spec 001 FR-011, FR-013; spec 002 FR-017)."""
-    if not self_approve or (row.get("priority") or "").strip().upper() != "P0":
-        return
+    """Any recorded source page must still match B1's file for every reviewer; P0 self-approval also requires one
+    (spec 001 FR-011, FR-013; spec 002 FR-017)."""
     names = intake.get("source_snapshot") or ()
-    missing = [n for n in names if not _snapshot_ok(folder, n)]
-    if not names or missing:
-        why = f"không thấy hoặc rỗng: {', '.join(missing)}" if missing else "thiếu bản lưu trong intake.json"
-        # A page B1 recorded and that is gone stops every reviewer: only a new B1 run settles it.
-        other = "" if missing else ", hoặc nhờ người khác duyệt"
+    problems = _snapshot_problems(folder, intake)
+    is_p0_self = self_approve and (row.get("priority") or "").strip().upper() == "P0"
+    if problems:
+        prefix = (
+            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/"
+            if is_p0_self
+            else f"bản lưu trang nguồn của {intake['id']} trong xu_ly/{intake['id']}/ không dùng được"
+        )
         raise ApproveError(
-            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/ ({why}): "
-            f"lưu trang nguồn vào nhap/ rồi chạy lại từ B1{other}")
+            f"{prefix} ({'; '.join(problems)}): "
+            f"đặt lại đúng file cũ vào xu_ly/{intake['id']}/, không còn file cũ thì chạy lại từ B1"
+        )
+    if is_p0_self and not names:
+        raise ApproveError(
+            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/ "
+            "(thiếu bản lưu trong intake.json): lưu trang nguồn vào nhap/ rồi chạy lại từ B1, "
+            "hoặc nhờ người khác duyệt"
+        )
 
 
 def check_missing_snapshot(folder: Path, catalog_path: Path, catalog_id: str, by: str, intake: Mapping,
                            self_approve: bool) -> None:
-    """Fail with the P0 source-page reason before `prepare` raises `FileNotFoundError` on a deleted snapshot."""
-    names = intake.get("source_snapshot") or ()
-    if not self_approve or intake.get("id") != catalog_id or not any(not _snapshot_ok(folder, n) for n in names):
+    """Fail with the source-page reason before `prepare` raises `FileNotFoundError` or `inputs_sha256` mismatch."""
+    if intake.get("id") != catalog_id or not _snapshot_problems(folder, intake):
         return
     if not catalog_path.is_file():
         return

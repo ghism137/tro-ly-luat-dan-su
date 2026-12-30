@@ -146,13 +146,12 @@ class LaterApprovalTests(RuleCase):
         self.decide()
         self.rejected(REASON)
 
-    # FR-013: the page is not mandatory for another reviewer; the refusal even advises that way out.
-    @unittest.expectedFailure
-    def test_another_reviewer_can_approve_after_the_page_is_deleted(self):
+    # FR-017: a page recorded in intake.json that goes missing stops every reviewer.
+    def test_no_reviewer_can_approve_after_the_page_is_deleted(self):
         self.make(snapshots={PAGE: HTML})
         (self.folder("LD-01") / PAGE).unlink()
-        self.assertIn("nhờ người khác duyệt", self.rejected(REASON))
-        self.assertTrue(self.run_as("m2", False).changed)
+        self.assertNotIn("nhờ người khác duyệt", self.rejected(REASON))
+        self.rejected(PAGE, by="m2", self_approve=False)
 
 
 class DocumentShapeTests(RuleCase):

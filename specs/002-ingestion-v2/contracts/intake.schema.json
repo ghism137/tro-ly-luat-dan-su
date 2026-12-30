@@ -265,6 +265,18 @@
         "pattern": "__nguon(-[0-9]+)?\\.html$"
       }
     },
+    "source_snapshot_sha256": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Mã băm sha256 trên byte của từng bản lưu trang nguồn (FR-017)",
+      "propertyNames": {
+        "pattern": "__nguon(-[0-9]+)?\\.html$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
     "saved_from_url": {
       "oneOf": [
         {
