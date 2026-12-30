@@ -44,7 +44,8 @@
           "source_doc_id",
           "yeu_to_quyet_dinh",
           "signers",
-          "effective_exceptions"
+          "effective_exceptions",
+          "expiry_exceptions"
         ]
       },
       "properties": {
@@ -73,6 +74,19 @@
             }
           },
           "description": "Mỗi mục tự mang provenance nên không có provenance chung (spec 001 FR-031)"
+        },
+        "expiry_exceptions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {
+              "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/document-meta.schema.json#/properties/expiry_exceptions"
+            }
+          },
+          "description": "Mỗi mục tự mang provenance nên không có provenance chung (spec 001 FR-033)"
         },
         "consolidated_through": {
           "type": "object",

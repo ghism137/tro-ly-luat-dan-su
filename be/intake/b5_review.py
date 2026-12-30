@@ -9,12 +9,14 @@ import datetime as dt
 import hashlib
 import json
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from intake.b4_expiry import EXCEPTION
 from intake.b4_items import BLOCK
 from intake.b4_repeal import CODE as REPEAL
+from intake.b4_suspension import CODE as SUSPENSION
 from intake.catalog import read_catalog
 from intake.legal_sources import is_allowed_source
 from intake.schemas import validate
@@ -56,7 +58,8 @@ def read_record(path: Path, schema: str) -> tuple[dict, str]:
     return record, hashlib.sha256(data).hexdigest()
 
 
-def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str) -> Review:
+def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str,
+                 lines: Iterable[str] = ()) -> Review:
     """The decisions by key: one per key, every key in the report, every `block` entry decided.
 
     A `repeal_without_relation` entry needs none when `add_relations` settles it: B5 checks it again.
@@ -67,15 +70,27 @@ def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: 
         raise ApproveError("report_sha256 không khớp report.json hiện tại, cần duyệt lại")
     decisions: dict[str, dict] = {}
     keys = {entry["key"] for entry in report["items"]}
+    rel_keys: set[str] = set()
+    if lines:
+        from intake.b4_relations import line_key
+
+        for raw in lines:
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rel_keys.add(line_key(row))
     for decision in review["decisions"]:
         key = decision["key"]
         if key in decisions:
             raise ApproveError(f"hai quyết định cùng key {key!r}")
-        if key not in keys:
+        if key not in keys and not (decision["action"] == "override" and key in rel_keys):
             raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
         decisions[key] = decision
     open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]
-                    if e["severity"] == BLOCK and e["code"] != REPEAL and e["key"] not in decisions})
+                    if e["severity"] == BLOCK and e["code"] not in (REPEAL, SUSPENSION, EXCEPTION)
+                    and e["key"] not in decisions})
     if open_:
         raise ApproveError("mục block chưa có quyết định: " + "; ".join(open_))
     return Review(decisions, list(review.get("add_relations", ())))

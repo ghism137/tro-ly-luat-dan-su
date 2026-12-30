@@ -18,12 +18,13 @@ from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
 from intake.b4_repeal import ENDING, repeal_items
-from intake.b4_values import Files, _quoted_doc_ids, check_value
+from intake.b4_suspension import check_human_link, suspends_date_failure
+from intake.b4_values import Files, _quoted_doc_ids, check_value, exception_failure
 from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
-from intake.evidence import contains_number, contains_quote, join_numbers, normalize
+from intake.evidence import _ANY_NUMBER, contains_number, contains_quote, join_numbers, normalize
 from intake.html_text import read_snapshot
-from intake.ids import relation_id
+from intake.ids import doc_id_from_number, relation_id
 from intake.legal_sources import has_link_flag, site_of
 from intake.locators import position_unknown
 from intake.schemas import validate
@@ -31,11 +32,14 @@ from intake.status_affected import own_file_names
 from intake.status_rules import PARTLY
 
 _CHANGES = ("amends", "supplements", "repeals", "replaces")
+_DATED = (*_CHANGES, "suspends")
+_PERSON_METHODS = ("file_text", "source_page", "agent")
 
 
 class _Context:
     def __init__(self, inputs: Inputs, meta: Mapping, manifest: Iterable[Mapping]):
         self.doc_id, self.meta, self.manifest = inputs.intake["doc_id"], meta, list(manifest)
+        self.today = inputs.today
         self.is_vbhn = inputs.intake["doc_type"] == "vbhn"
         self.original = meta.get("consolidates") if self.is_vbhn else None
         rows = [*inputs.catalog_rows, inputs.catalog_row]
@@ -71,25 +75,39 @@ def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
         return source, ""
     if context.is_vbhn and target == context.original:
         return source, ""
-    # The body of a consolidated text repeals for the text it consolidates (FR-016), never from a footnote.
+    # The body of a consolidated text repeals or suspends for the text it consolidates (FR-016), never from a footnote.
     proof = row["provenance"]
-    if (context.is_vbhn and source == context.original and row["type"] in ENDING and target != context.doc_id
-            and proof.get("evidence_file") == context.files.text_name
+    if (context.is_vbhn and source == context.original and row["type"] in (*ENDING, "suspends")
+            and target != context.doc_id and proof.get("evidence_file") == context.files.text_name
             and contains_quote(context.files.text, proof.get("evidence") or "")):
         return target, ""
     return None, "Quan hệ không gắn với văn bản đang xét (hoặc chưa kiểm được consolidates)"
 
 
-def _names(text: str, doc_id: str, context: _Context) -> bool:
+def _names(text: str, doc_id: str, context: _Context, *, administrative: bool = False) -> bool:
+    """`administrative`: the text need not be in the catalog, so its number may lack the year (spec 001 FR-036)."""
     number = context.numbers.get(doc_id)
-    return bool(number and contains_number(text, number)) or doc_id in _quoted_doc_ids(text)
+    if (number and contains_number(text, number)) or doc_id in _quoted_doc_ids(text):
+        return True
+    if not administrative:
+        return False
+    parts = doc_id.split("_")
+    year = int(parts[1]) if len(parts) >= 3 and parts[1].isdigit() else None
+    for match in _ANY_NUMBER.finditer(join_numbers(normalize(text))):
+        for candidate in (None, year):
+            try:
+                if doc_id_from_number(match[0], year=candidate) == doc_id:
+                    return True
+            except ValueError:
+                continue
+    return False
 
 
 def _lead_proves(row: Mapping, other: str, context: _Context) -> bool:
     """FR-016 (a): a quote of `text.md` of the document under review, read under its titles and lead-ins."""
     proof = row["provenance"]
     if (row["source_doc_id"] not in (context.doc_id, context.original)
-            or proof["evidence_file"] != context.files.text_name
+            or proof.get("evidence_file") != context.files.text_name
             or not contains_quote(context.files.text, proof["evidence"])):
         return False
     return lead_names(proof["evidence"], row["source_locator"], context.files.text, context.nodes,
@@ -110,35 +128,60 @@ def _from_preamble(row: Mapping, number: str | None, context: _Context) -> str |
     source, proof = row["source_doc_id"], row["provenance"]
     if (not context.is_vbhn or not number or source == context.doc_id
             or any(entry.get("doc_id") == source for entry in context.manifest)
-            or proof["evidence_file"] != context.files.text_name
+            or proof.get("evidence_file") != context.files.text_name
             or not any(contains_quote(note, proof["evidence"]) for note in context.files.notes)):
         return None
     return preamble_date(context.preamble, number)
 
 
+def _check_proof(proof: Mapping, context: _Context, by_person: bool, *,
+                 allow_human_link: bool) -> tuple[str, str] | None:
+    if by_person and allow_human_link and proof.get("method") == "human" and not proof.get("evidence_file"):
+        return check_human_link(proof, context.today, link_flagged=context.files.link_flagged)
+    method = proof.get("method") if by_person and proof.get("method") in _PERSON_METHODS else "agent"
+    return check_value("relation", None, proof, context.files, method=method)
+
+
 def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str] | None:
-    # A line a reviewer wrote may also say the quote was read from the file, not proposed by an agent.
-    method = "file_text" if by_person and row["provenance"].get("method") == "file_text" else "agent"
-    failure = check_value("relation", None, row["provenance"], context.files, method=method)
-    if failure:
+    proof, row_type = row["provenance"], row["type"]
+    human_link = (by_person and row_type == "suspends" and proof.get("method") == "human"
+                  and not proof.get("evidence_file"))
+    if failure := _check_proof(proof, context, by_person, allow_human_link=(row_type == "suspends")):
         return failure
     other, why = _other_side(row, context)
     if other is None:
         return "value_mismatch", why
-    quote = row["provenance"]["evidence"]
-    if not _names(quote, other, context) and not _lead_proves(row, other, context):
+    quote = proof["evidence"]
+    if human_link:
+        if not any(_names(quote, row[end], context, administrative=True) for end in ("source_doc_id", "target_doc_id")):
+            return "value_mismatch", (
+                f"Câu trích không chứa số hiệu của {row['source_doc_id']} hay {row['target_doc_id']}")
+    elif not _names(quote, other, context) and not _lead_proves(row, other, context):
         return "value_mismatch", f"Câu trích không chứa số hiệu của {other}"
     target, locator = row["target_doc_id"], row["target_locator"]
     if locator and target in (context.doc_id, context.original) and locator not in context.tree:
         return "value_mismatch", f"Văn bản không có vị trí {locator}"
+    to_proof = row.get("effective_to_provenance")
+    if to_proof is not None:
+        if failure := _check_proof(to_proof, context, by_person, allow_human_link=(row_type == "suspends")):
+            return failure
+    for exc in row.get("exceptions") or ():
+        raw_method = exc["provenance"].get("method")
+        exc_m = raw_method if by_person and raw_method in _PERSON_METHODS else "agent"
+        if failure := exception_failure(exc, context.files, context.tree, method=exc_m,
+                                       target_in_tree=(target in (context.doc_id, context.original))):
+            return failure
     if row["effective_from"] is None:
-        return ("schema", "Loại quan hệ này bắt buộc có effective_from") if row["type"] in _CHANGES else None
+        return ("schema", "Loại quan hệ này bắt buộc có effective_from") if row_type in _DATED else None
     source = row["source_doc_id"]
     meta = _source_meta(source, context)
     named = next((n for n in NUMBER.findall(join_numbers(normalize(quote))) if _quoted_doc_ids(n) == {source}), None)
     number = context.numbers.get(source) or meta.get("official_number") or named
-    why = date_failure(row["effective_from"], quote, number,
-                       source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context))
+    source_from = source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context)
+    if row_type == "suspends":
+        why = suspends_date_failure(row, quote, number, source_from, to_proof["evidence"] if to_proof else None)
+    else:
+        why = date_failure(row["effective_from"], quote, number, source_from)
     return ("value_mismatch", why) if why else None
 
 
@@ -236,7 +279,7 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
         items.append(item("partial_repeal_without_relation", "status",
                           "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
     own = own_file_names((inputs.intake, *inputs.stored))  # its stored rows are replaced by the lines above
-    stored = [r for r in inputs.approved_relations if r["provenance"]["evidence_file"] not in own]
+    stored = [r for r in inputs.approved_relations if r["provenance"].get("evidence_file") not in own]
     items += repeal_items(inputs.text, context.nodes, context.files.text_name, [*relations, *stored],
                           doc_id=context.doc_id, original=context.original, consolidated=context.is_vbhn,
                           catalog_rows=(*inputs.catalog_rows, inputs.catalog_row))

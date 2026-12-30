@@ -1,4 +1,4 @@
-"""Chunk every document of `van_ban/` that the manifest lists (spec 002 T012; FR-001, FR-008, FR-033, FR-034, data-model §6).
+"""Chunk every document of `van_ban/` in manifest order (spec 002 T012; FR-001, FR-008, FR-033, FR-034).
 
     build(opts) -> BuildResult
 
@@ -32,7 +32,7 @@ from .v2_dedupe import Dropped, dedupe, duplicate_files
 from .v2_manifest import BlockedLine, Manifest, load_manifest
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
-from .v2_validity import Entry, apply, relations_on, target_of
+from .v2_validity import Entry, apply, relations_on, suspends_on, target_of
 
 _OTHER_TASKS = ("an_le", "ban_an", "giai_dap", "bieu_mau")  # judicial documents and forms have their own chunkers
 _APPENDIX_NUMBER = re.compile(r"__pl([0-9]{2})$")
@@ -150,12 +150,15 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
     used = {**meta, "text_source": text_source, "doc_id": meta["parent_doc_id"] if appendix else meta["doc_id"]}
     home = known[meta["parent_doc_id"]] if appendix else meta
     amended = []
-    for relation in relations_on(home, relations):
-        amended.append(target_of(relation)[1])
-        try:
-            depth(amended[-1] or "mo-dau")
-        except ValueError as error:  # the schema lets through a reversed range
-            raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
+    for relation in [*relations_on(home, relations), *suspends_on(home, relations)]:
+        locs = [target_of(relation)[1], *(loc for exc in relation.get("exceptions") or ()
+                                           for loc in exc.get("locators") or ())]
+        for loc in locs:
+            amended.append(loc)
+            try:
+                depth(loc or "mo-dau")
+            except ValueError as error:  # the schema lets through a reversed range
+                raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
     chunker = partial(chunk_document, doc.text, meta=used, opts=opts, genre=genre, footnotes=doc.footnotes,
                       images=doc.images, appendix_of=parents, amended=amended)
     return _entry(chunker, meta, doc, known, relations)

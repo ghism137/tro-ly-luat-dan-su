@@ -27,7 +27,8 @@
         "repeals",
         "replaces",
         "guides",
-        "consolidates"
+        "consolidates",
+        "suspends"
       ]
     },
     "source_doc_id": {
@@ -72,31 +73,212 @@
         }
       ]
     },
+    "effective_to": {
+      "oneOf": [
+        {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ngày ngưng cuối cùng của quan hệ suspends (tính cả ngày đó; null = chưa có ngày kết thúc) (FR-032)"
+    },
+    "effective_to_provenance": {
+      "$ref": "common.schema.json#/$defs/provenance",
+      "required": [
+        "evidence"
+      ],
+      "description": "Căn cứ riêng của effective_to khi lấy từ văn bản khác (FR-032)"
+    },
+    "exceptions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ngoại lệ của quan hệ repeals hoặc replaces (FR-033)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "locators",
+          "condition",
+          "until",
+          "provenance"
+        ],
+        "properties": {
+          "locators": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/locator"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "until": {
+            "oneOf": [
+              {
+                "$ref": "common.schema.json#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provenance": {
+            "$ref": "common.schema.json#/$defs/provenance",
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    },
     "provenance": {
       "$ref": "common.schema.json#/$defs/provenance",
       "required": [
-        "evidence",
-        "evidence_file"
+        "evidence"
       ]
     }
   },
-  "if": {
-    "properties": {
-      "type": {
-        "enum": [
-          "amends",
-          "supplements",
-          "repeals",
-          "replaces"
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "amends",
+              "supplements",
+              "repeals",
+              "replaces",
+              "suspends"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "effective_from": {
+            "$ref": "common.schema.json#/$defs/date"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "exceptions"
         ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "repeals",
+              "replaces"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "effective_to"
+            ]
+          },
+          {
+            "required": [
+              "effective_to_provenance"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "suspends"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "type": {
+              "const": "suspends"
+            },
+            "provenance": {
+              "properties": {
+                "method": {
+                  "const": "human"
+                }
+              },
+              "required": [
+                "method"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "provenance"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to_provenance"
+        ],
+        "properties": {
+          "effective_to_provenance": {
+            "not": {
+              "properties": {
+                "method": {
+                  "const": "human"
+                }
+              },
+              "required": [
+                "method"
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "effective_to_provenance": {
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
       }
     }
-  },
-  "then": {
-    "properties": {
-      "effective_from": {
-        "$ref": "common.schema.json#/$defs/date"
-      }
-    }
-  }
+  ]
 }

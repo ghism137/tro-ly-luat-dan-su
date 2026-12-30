@@ -16,12 +16,13 @@ CODES: dict[str, tuple[str, str]] = {
     "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
     "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
     "missing_required": ("Thiếu trường bắt buộc", "Mở link, tìm giá trị và điền vào, kèm địa chỉ trang đã xem."),
-    "suspension": ("Ngưng hiệu lực", "Chưa có cách lưu tình trạng ngưng nên chưa duyệt được: không `accept`, "
-                   "`override` được. Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì "
-                   "`drop` kèm `note` nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
-    "expiry_with_exception": ("Hết hiệu lực có ngoại lệ \"trừ\"", "Kho chưa lưu được ngoại lệ: ngày hết hiệu lực vẫn "
-                              "áp cho cả văn bản. Chỉ `accept` kèm `note` nêu phần nào còn áp dụng và cho ai; một "
-                              "quyết định gỡ mọi câu cùng key, đọc hết trước. Không `drop`, `override` được."),
+    "suspension": ("Ngưng hiệu lực", "Thêm quan hệ `suspends` bằng `add_relations`; không `accept`, `override` được. "
+                   "Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì `drop` kèm `note` "
+                   "nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
+    "expiry_with_exception": ("Hết hiệu lực có ngoại lệ \"trừ\"", "Ghi ngoại lệ bằng `override` (`expiry_exceptions` "
+                              "trên chính văn bản, hoặc `exceptions` tại khóa quan hệ `repeals`/`replaces`), thêm quan "
+                              "hệ có `exceptions` (`add_relations`), hoặc `drop` kèm `note` khi câu không phải ngoại "
+                              "lệ. Không `accept` được."),
     "own_expiry_missing": ("Văn bản tự ghi ngày hết hiệu lực mà chưa có valid_to", "`override` điền `valid_to` (ngày "
                            "cuối còn hiệu lực) kèm `provenance`, hoặc `drop` kèm `note` khi câu không nói vậy. Không "
                            "`accept` được."),

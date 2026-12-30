@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 
 from intake.b4_check import same_number
 from intake.b4_merge import walk
-from intake.b4_values import Files, check_value, has_outer_space
+from intake.b4_values import Files, check_value, exception_failure, has_outer_space
 from intake.b5_review import ApproveError, check_human
 from intake.evidence import read_effective_date
 
@@ -15,7 +15,7 @@ from intake.evidence import read_effective_date
 # `precedent`, `judgment` and `guidance` are left out: B4 has no check of their content to hold an override to.
 EDITABLE = frozenset({
     "official_number", "issued_date", "issuer", "signers", "official_title", "short_name", "valid_from", "valid_to",
-    "status", "consolidates", "consolidated_through", "parent_doc_id", "effective_exceptions",
+    "status", "consolidates", "consolidated_through", "parent_doc_id", "effective_exceptions", "expiry_exceptions",
 })
 BY_PERSON = frozenset({"status", "valid_from", "valid_to"})  # FR-014: may be checked by link instead of a quote
 BY_PERSON_IF_BLANK = ("official_number", "issued_date")  # FR-014: by link only when the file left them empty
@@ -78,8 +78,25 @@ def _check_exception(key: str, decision: Mapping, files: Files, nodes: list) -> 
     return {**value, "provenance": dict(proof)}
 
 
+def check_expiry_exception(key: str, decision: Mapping, files: Files, nodes: list) -> dict:
+    """Validate an `expiry_exceptions` item added via `override` on `expiry_with_exception`/`expiry_exceptions[i]`."""
+    value, proof = decision["value"], decision["provenance"]
+    if (not isinstance(value, Mapping) or not {"locators", "condition"} <= set(value)
+            or not set(value) <= {"locators", "condition", "until", "provenance"}):
+        raise ApproveError(f"override {key}: cần value {{locators, condition, until}}")
+    item_proof = dict(value.get("provenance") or proof)
+    if item_proof.get("method") == "human":
+        raise ApproveError(f"override {key}: ngoại lệ hết hiệu lực cần câu trích trong file, không dùng method=human")
+    entry = {"locators": value["locators"], "condition": value["condition"],
+             "until": value.get("until"), "provenance": item_proof}
+    tree = {node["locator"] for node in walk(nodes)}
+    if failure := exception_failure(entry, files, tree, method=item_proof["method"], target_in_tree=True):
+        raise ApproveError(f"override {key}: {failure[0]}: {failure[1]}")
+    return entry
+
+
 def _without(meta: dict, name: str, old: object) -> None:
-    if name == "effective_exceptions":
+    if name in ("effective_exceptions", "expiry_exceptions"):
         kept = [entry for entry in meta.get(name, ()) if entry != old]
         meta.pop(name, None)
         if kept:
@@ -103,14 +120,19 @@ def apply_field(meta: dict, provenance: dict, decision: Mapping, entries: list, 
             return  # the value was never merged
         raise ApproveError(f"{action} {key}: trường này do code ghi, không sửa trong review.json ({sorted(codes)})")
     if indexed:
-        if name not in ("effective_exceptions", "yeu_to_quyet_dinh") or (action == "override" and name[0] == "y"):
+        if name not in ("effective_exceptions", "expiry_exceptions", "yeu_to_quyet_dinh") or (
+                action == "override" and name[0] == "y"):
             raise ApproveError(f"{action} {key}: chưa hỗ trợ, hãy sửa proposed.meta.json rồi chạy lại B4")
-        new = _check_exception(key, decision, files, nodes) if action == "override" else None
+        if action == "override":
+            new = (_check_exception(key, decision, files, nodes) if name == "effective_exceptions"
+                   else check_expiry_exception(key, decision, files, nodes))
+        else:
+            new = None
         _without(meta, name, old)
         if new:
             meta.setdefault(name, []).append(new)
-    elif action == "override" and name == "effective_exceptions":
-        raise ApproveError(f"override {key}: sửa từng mục theo key effective_exceptions[i]")
+    elif action == "override" and name in ("effective_exceptions", "expiry_exceptions"):
+        raise ApproveError(f"override {key}: sửa từng mục theo key {name}[i]")
     elif action == "drop":
         # A rejected value leaves alone the proven one another step put in the same field.
         if codes <= REJECTED and all("value" not in e or e["value"] != meta.get(name) for e in entries):

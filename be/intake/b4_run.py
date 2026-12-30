@@ -64,6 +64,7 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
         proposed=_json(proposed) if proposed.exists() else None,
         snapshots={name: (folder / name).read_text(encoding="utf-8-sig", errors="replace") for name in names},
         approved_relations=tuple(relations), appendices=b4_appendix.load(folder, intake),
+        snapshot_dates={n: day[:10] for n, day in intake.get("source_snapshot_saved_at", {}).items() if n in names},
     )
 
 

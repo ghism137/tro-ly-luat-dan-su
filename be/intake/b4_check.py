@@ -2,7 +2,7 @@
 
 Pure: every input is a record already read (`intake.b4_run` reads them). Relations are checked elsewhere (T019) and
 given to `build_report`. The run date enters only through `today`, which sets the `STATUS_AS_OF` mark (R19).
-`status_checked_at` is the day the files were received, not the run day (research R9); B5 writes the day of approval.
+`status_checked_at` is the later of the reviewer's link check or saved source page date, else `None` (spec 001 FR-034).
 """
 
 from __future__ import annotations
@@ -12,10 +12,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from intake.b4_appendix import appendix_items
-from intake.b4_expiry import expiry_items
+from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
-from intake.b4_suspension import page_items, text_items
+from intake.b4_suspension import page_items, settle_suspensions, text_items
 from intake.b4_values import Files, has_outer_space, unlisted_numbers
 from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
@@ -51,6 +51,7 @@ class Inputs:
     status_override: str | None = None
     appendices: tuple = ()  # separate appendix files (`b4_appendix`)
     stored: tuple = ()  # this document's rows of `van_ban/manifest.jsonl` (`replace`)
+    snapshot_dates: Mapping[str, str] = field(default_factory=dict)  # saved source page -> YYYY-MM-DD
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,8 @@ def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
     url = inputs.catalog_row.get("source_url") or None
     mark = f"mốc STATUS_AS_OF = {result.status_as_of}"
     out.meta["status"] = result.effective_status
-    out.meta["status_checked_at"] = inputs.intake["retrieved_at"][:10]
+    snap_dates = [d for d in (inputs.snapshot_dates.get(n) for n in pages) if d]
+    out.meta["status_checked_at"] = max(snap_dates) if snap_dates else None
     pending = result.status is None and result.effective_status != UNKNOWN
     if suspended := page_items(pages, url):
         out.items += suspended  # instead of `status_conflict`: such a page always leaves the status open
@@ -276,7 +278,12 @@ def build_report(inputs: Inputs, *, relation_items: Iterable[dict] = (), relatio
                  check: FieldCheck | None = None) -> dict:
     """`report.json`. `relation_items` and `relations` come from the relation checks (T019); `passed` counts all."""
     check = check or check_fields(inputs)
-    items = sort_items([*check.items, *relation_items])
+    checked_relations = sorted((dict(r) for r in relations), key=lambda r: r["relation_id"])
+    base_items, all_rels = settle_suspensions(check.items, check.merged_meta, inputs, checked_relations)
+    settled_exc = settled_exception_keys(inputs.text, inputs.structure["nodes"], check.merged_meta, all_rels,
+                                         doc_id=inputs.intake["doc_id"], original=check.merged_meta.get("consolidates"))
+    base_items = [i for i in base_items if not (i["code"] == EXCEPTION and i["key"] in settled_exc)]
+    items = sort_items([*base_items, *relation_items])
     report = {
         "id": inputs.intake["id"],
         "doc_id": inputs.intake["doc_id"],
@@ -284,7 +291,7 @@ def build_report(inputs: Inputs, *, relation_items: Iterable[dict] = (), relatio
         "passed": not any(i["severity"] == BLOCK for i in items),
         "items": items,
         "merged_meta": check.merged_meta,
-        "relations": sorted((dict(r) for r in relations), key=lambda r: r["relation_id"]),
+        "relations": checked_relations,
     }
     errors = validate("report.schema.json", report)
     if errors:

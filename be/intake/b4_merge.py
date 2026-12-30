@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 
 from intake.b4_items import WARN, item, proof_extra
 from intake.b4_suspension import is_suspension
-from intake.b4_values import Files, check_value, has_outer_space
+from intake.b4_values import Files, check_value, exception_failure, has_outer_space
 from intake.evidence import contains_quote, read_effective_date
 from intake.schemas import validate
 
@@ -61,6 +61,8 @@ def merge_b3(out: Merge, proposed: Mapping, files: Files, nodes: list[dict], doc
         value, proof = entry["value"], entry.get("provenance")
         if name == "effective_exceptions":
             _exceptions(out, value, files, nodes)
+        elif name == "expiry_exceptions":
+            _expiry_exceptions(out, value, files, nodes)
         elif name == "yeu_to_quyet_dinh":
             _holdings(out, value, files, nodes, doc_type)
         elif value is None:
@@ -106,6 +108,21 @@ def _exceptions(out: Merge, entries: list, files: Files, nodes: list[dict]) -> N
             _agent_value(out, key, entry, proof)
     if kept:
         out.meta["effective_exceptions"] = kept
+
+
+def _expiry_exceptions(out: Merge, entries: list, files: Files, nodes: list[dict]) -> None:
+    locators = {node["locator"] for node in walk(nodes)}
+    kept = []
+    for i, entry in enumerate(entries or []):
+        key, proof = f"expiry_exceptions[{i}]", entry["provenance"]
+        failure = exception_failure(entry, files, locators, method="agent", target_in_tree=True)
+        if failure:
+            _reject(out, key, entry, proof, failure)
+        else:
+            kept.append(entry)
+            _agent_value(out, key, entry, proof)
+    if kept:
+        out.meta["expiry_exceptions"] = kept
 
 
 def _holdings(out: Merge, entries: list, files: Files, nodes: list[dict], doc_type: str) -> None:

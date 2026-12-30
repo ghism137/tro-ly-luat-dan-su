@@ -67,8 +67,8 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Ro
     A row is this document's when its quote stands in one of its files; only those are replaced or dropped. A line
     equal in `relation_id` to another document's row is that row, or refuses the approval when they disagree.
     """
-    mine = [r for r, _ in old.values() if r["provenance"]["evidence_file"] in own_files]
-    out = {k: v for k, v in old.items() if v[0]["provenance"]["evidence_file"] not in own_files}
+    mine = [r for r, _ in old.values() if r["provenance"].get("evidence_file") in own_files]
+    out = {k: v for k, v in old.items() if v[0]["provenance"].get("evidence_file") not in own_files}
     for row in new:
         kept = out.get(row["relation_id"])
         if kept is None and (other := _other_date(out, row)):
@@ -131,7 +131,8 @@ def _apply(row: dict, result: StatusResult, day: str) -> dict:
         provenance["status"] = dict(provenance["valid_from"])
     else:
         provenance["status"] = {"method": proof.method, "evidence": proof.quote, "evidence_file": proof.evidence_file}
-    out = {**row, "status": result.status, "status_checked_at": day, "provenance": provenance}
+    out = {**row, "status": result.status, "status_checked_at": row.get("status_checked_at"),
+           "provenance": provenance}
     if result.status == EXPIRED:
         end = result.valid_to_basis
         out["valid_to"] = result.valid_to

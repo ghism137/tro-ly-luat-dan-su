@@ -36,8 +36,94 @@
     "effective_from": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_from"
     },
+    "effective_to": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_to"
+    },
+    "effective_to_provenance": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_to_provenance"
+    },
+    "exceptions": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/exceptions"
+    },
     "provenance": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/provenance"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "exceptions"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "repeals",
+              "replaces"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "effective_to"
+            ]
+          },
+          {
+            "required": [
+              "effective_to_provenance"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "suspends"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "type": {
+              "const": "suspends"
+            },
+            "provenance": {
+              "properties": {
+                "method": {
+                  "const": "human"
+                }
+              },
+              "required": [
+                "method"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "provenance"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

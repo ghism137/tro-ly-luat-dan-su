@@ -16,7 +16,7 @@ from intake.catalog import read_catalog, row_doc_id
 from intake.check_catalog import STATUS
 from intake.html_text import read_snapshot
 from intake.legal_sources import site_of
-from intake.status_rules import EXPIRED, UNKNOWN, StatusResult, conclude_status
+from intake.status_rules import _CHANGING, EXPIRED, UNKNOWN, StatusResult, conclude_status
 
 _COURT = ("an_le", "ban_an", "giai_dap")
 _APPENDIX_ID = re.compile(r"__pl[0-9]{2}$")
@@ -110,7 +110,7 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
     if current not in STATUS:
         return Outcome(current, reason="status trong danh mục không hợp lệ")
     targets = {doc_id, row.get("consolidates") if row else None} - {None}
-    hits = [r for r in relations if r["target_doc_id"] in targets]
+    hits = [r for r in relations if r["target_doc_id"] in targets and r["type"] in _CHANGING]
     pages = pages_of()
 
     def conclude(name: str | None = None) -> StatusResult:

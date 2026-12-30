@@ -61,15 +61,15 @@ class ExceptionAndOwnExpiryFlowTests(ExpiryFlowCase):
         for bad in (
             {"key": "d2", "action": "accept"},
             {"key": "d2", "action": "accept", "note": ""},
-            {"key": "d2", "action": "accept", "note": " \t\n "},
-            {"key": "d2", "action": "drop", "note": NOTE},
+            {"key": "d2", "action": "accept", "note": NOTE},
+            {"key": "d2", "action": "drop"},
             {"key": "d2", "action": "override", "value": "x", "provenance": b5.human(), "note": NOTE},
         ):
             with self.subTest(bad=bad):
                 self.decide(bad)
                 self.refused("d2")
 
-        self.decide({"key": "d2", "action": "accept", "note": NOTE})
+        self.decide({"key": "d2", "action": "drop", "note": NOTE})
         self.assertTrue(self.approve().changed)
         snap = self.files()
         self.assertFalse(self.approve().changed)
@@ -131,15 +131,17 @@ class CombinedCodesAndRepealFlowTests(ExpiryFlowCase):
         self.assertEqual(self.blocks(), {(SUSP, "suspends"), (EXC, "d2"), (OWN, "valid_to"),
                                          ("status_unconfirmed", "status")})
         drop_susp = {"key": "suspends", "action": "drop", "note": "chỉ nêu trình tự ngưng"}
-        acc_exc = {"key": "d2", "action": "accept", "note": NOTE}
+        ov_exc = {"key": "d2", "action": "override",
+                  "value": {"locators": None, "condition": "trừ trường hợp quy định tại Điều 5", "until": None},
+                  "provenance": _quote(BOTH)}
         ov_own = _override(evidence=BOTH)
 
-        for subset in ((drop_susp, acc_exc), (drop_susp, ov_own), (acc_exc, ov_own)):
+        for subset in ((drop_susp, ov_exc), (drop_susp, ov_own), (ov_exc, ov_own)):
             with self.subTest(subset=[d["key"] for d in subset]):
                 self.decide(*subset)
                 self.refused("block")
 
-        self.decide(drop_susp, acc_exc, ov_own)
+        self.decide(drop_susp, ov_exc, ov_own)
         self.assertTrue(self.approve().changed)
         after = self.files()
         self.assertFalse(self.approve().changed)
@@ -151,7 +153,7 @@ class CombinedCodesAndRepealFlowTests(ExpiryFlowCase):
             other.item(extra=(BOTH,), check=False)
             other.set_conflicts([{"field": "suspends", "detail": "Ngưng hiệu lực Điều 1",
                                   "evidence": [f.quote(f.EFFECT)]}])
-            other.decide(drop_susp, acc_exc, ov_own)
+            other.decide(drop_susp, ov_exc, ov_own)
             self.assertTrue(other.approve().changed)
             for rel_path in (f"van_ban/lao_dong/nghi_dinh/{b5.file_name(NUM)}.meta.json", "van_ban/manifest.jsonl"):
                 self.assertEqual(other.files()[rel_path], after[rel_path])
@@ -167,7 +169,9 @@ class CombinedCodesAndRepealFlowTests(ExpiryFlowCase):
                      if action == "override" else {"note": NOTE})
             with self.subTest(action=action):
                 self.review(decisions=[{"key": "status", "action": action, **extra},
-                                       {"key": "d2", "action": "accept", "note": NOTE},
+                                       {"key": "d2", "action": "override", "value": {
+                                           "locators": None, "condition": "trừ trường hợp quy định tại Điều 5",
+                                           "until": None}, "provenance": _quote(BOTH)},
                                        _override(evidence=BOTH)])
                 self.refused(SUSP)
 
@@ -180,11 +184,15 @@ class CombinedCodesAndRepealFlowTests(ExpiryFlowCase):
         rel = b5.relation("repeals", NUM, REPEAL_EXC, NUM, target_doc_id=OLD_DOC, source_locator="d2")
 
         self.decide({"key": "d2", "action": "accept", "note": NOTE})
+        self.refused("d2")
+        self.decide({"key": "d2", "action": "drop", "note": NOTE})
         self.refused(REPEAL)
         self.decide(added=[rel])
         self.refused("d2")
 
-        self.decide({"key": "d2", "action": "accept", "note": NOTE}, added=[rel])
+        rel_with_exc = {**rel, "exceptions": [{"locators": None, "condition": "trừ trường hợp quy định tại Điều 5",
+                                               "until": None, "provenance": _quote(REPEAL_EXC)}]}
+        self.decide(added=[rel_with_exc])
         self.assertTrue(self.approve().changed)
         [saved] = self.lines("relations.jsonl")
         self.assertEqual((saved["type"], saved["target_doc_id"], saved["effective_from"]),
@@ -199,7 +207,9 @@ class CombinedCodesAndRepealFlowTests(ExpiryFlowCase):
                   proposed={"consolidates": {"value": DOC, "provenance": b5.quote(original, VBHN)},
                             "consolidated_through": {"value": [NEW_DOC], "provenance": b5.quote(original, VBHN)}})
         self.assertEqual(self.blocks("LD-03"), {(EXC, "d2"), (OWN, "valid_to"), ("status_unconfirmed", "status")})
-        self.decide({"key": "d2", "action": "accept", "note": NOTE},
+        self.decide({"key": "d2", "action": "override",
+                     "value": {"locators": None, "condition": "trừ trường hợp quy định tại Điều 5", "until": None},
+                     "provenance": b5.quote(BOTH, VBHN, "file_text")},
                     {"key": "valid_to", "action": "override", "value": LAST_DAY,
                      "provenance": b5.quote(BOTH, VBHN, "file_text")},
                     catalog_id="LD-03")

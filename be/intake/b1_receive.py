@@ -111,7 +111,7 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
             files[f"{base}.pdf"] = original.path.read_bytes()
         appendices, extra = b1_appendix.build(mine, checks, base, out, previous, same_inputs, convert)
         files |= extra
-        snapshots, snapshot_hashes, saved_from = [], {}, None
+        snapshots, snapshot_hashes, saved_at, saved_from = [], {}, {}, None
         received = received_files(mine, chosen, original, {a["inbox_name"] for a in appendices})
         kept_pages = {e["inbox_name"] for e in received if e["role"] == "source_snapshot"}
         for file in sorted((f for f in mine.files if f.name in kept_pages), key=lambda f: f.order):
@@ -119,6 +119,7 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
             raw = file.path.read_bytes()
             files[name] = raw
             snapshot_hashes[name] = hashlib.sha256(raw).hexdigest()
+            saved_at[name] = retrieved_at(file.path)
             page = read_snapshot(raw.decode("utf-8", errors="replace"), row["source_site"])
             saved_from = saved_from or page.saved_from_url
             snapshots.append(name)
@@ -131,6 +132,7 @@ def _build(mine: Row, others: list[Row], checks: dict, out: Path, convert: Conve
         }
         if snapshot_hashes:
             item["source_snapshot_sha256"] = snapshot_hashes
+            item["source_snapshot_saved_at"] = saved_at
         if len(copies) > 1:
             item["file_parts"] = [{"file_name": name, "file_sha256": hashlib.sha256(part).hexdigest()}
                                   for name, part in copies[1:]]

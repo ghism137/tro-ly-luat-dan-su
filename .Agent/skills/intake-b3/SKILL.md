@@ -74,6 +74,7 @@ Chỉ đề xuất các trường sau; các trường còn lại do code (B1/B2)
 | `short_name` | Tên gọi ngắn thường dùng | Ví dụ "Bộ luật Lao động 2019", tối thiểu 3 ký tự. `evidence` là tên đầy đủ |
 | `valid_from` | Điều về hiệu lực thi hành; VBHN: phần mở đầu; hoặc "Ngày có hiệu lực" trên trang nguồn đã lưu | Câu trích có đúng một ngày hiệu lực, đứng sau "hiệu lực …", "thi hành từ" hoặc "áp dụng từ". Văn bản không ghi rõ ngày: đưa vào `not_found`. Nhiều mốc: lấy mốc của câu chung "Luật này có hiệu lực…", các mốc khác ghi vào `effective_exceptions`. VBHN: xem dưới bảng |
 | `effective_exceptions` | Điều về hiệu lực thi hành: câu ghi một số Điều/Khoản/điểm có hiệu lực từ ngày khác | `value` là mảng `{"locators", "valid_from", "provenance"}`, mỗi mục tự mang câu trích (một ngày hiệu lực), không ghi `provenance` chung. Mọi `locators` phải có trong `structure.json`. Không có thì bỏ trường. Ngày không viết thành số: đưa vào `not_found` |
+| `expiry_exceptions` | Câu văn bản nói chính nó hết hiệu lực, có phần "trừ …" | Xem mục "Ngoại lệ và ngày tự hết hiệu lực". Không có thì bỏ trường |
 | `signers` | **Chỉ khi** `structure.json` không có: khối chữ ký cuối văn bản | Mảng họ tên, không kèm chức vụ. Không đọc được thì bỏ trường, không đoán |
 | `valid_to` | Trang nguồn đã lưu ("Ngày hết hiệu lực"), văn bản thay thế nói rõ, hoặc chính văn bản ghi ngày nó hết hiệu lực | Là **ngày cuối còn hiệu lực**: câu "hết hiệu lực kể từ ngày X" thì ghi ngày trước X. Không có thì ghi `null`, **không** cần provenance |
 | `status` | **Chỉ** trang nguồn đã lưu ("Tình trạng hiệu lực") | Không có bản lưu: **không ghi** trường này, B4 tự kết luận từ quan hệ đã trích, không được thì lấy từ danh mục (spec 002 FR-026). Vì vậy phải trích **đủ** mọi câu bãi bỏ, thay thế (ở mọi Điều) và sửa đổi. `con_hieu_luc` / `het_hieu_luc_mot_phan` / `het_hieu_luc_toan_bo` / `chua_co_hieu_luc`. Không suy từ nội dung văn bản. `evidence` chứa cụm tình trạng trên trang, `evidence_file` là bản lưu |
@@ -134,7 +135,7 @@ dạng; giá trị và tên file thật lấy từ văn bản đang làm.
 
 Mỗi dòng một quan hệ, đúng `relation.schema.json` **trừ `relation_id`** (B4 tính). Hướng quan hệ: `source` là văn bản
 **gây ra** thay đổi, `target` là văn bản bị tác động. Mỗi dòng phải ghi đủ `type`, `source_doc_id`, `source_locator`,
-`target_doc_id`, `target_locator`, `effective_from`, `provenance` (giá trị có thể `null`); ngoài ra chỉ được thêm `partial`.
+`target_doc_id`, `target_locator`, `effective_from`, `provenance` (giá trị có thể `null`); ngoài ra chỉ được thêm `partial`, `exceptions`.
 Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `target` là `consolidates` của nó, hoặc với `repeals`,
 `replaces` thì `source` là `consolidates`); quan hệ giữa hai văn bản khác bị loại.
 
@@ -173,7 +174,8 @@ Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `tar
 - **Ngưng hiệu lực** (toàn bộ hoặc một phần, "ngưng thi hành", "ngưng áp dụng" một văn bản hoặc quy định) là tạm thời: không ghi thành `repeals` hay
   `amends`. "Ngừng", "đình chỉ", "tạm ngưng", "tạm ngừng", "tạm đình chỉ" (có hoặc không có chữ "việc") trước "hiệu lực", "thi hành", "áp dụng" một văn bản hoặc quy định
   ghi như "ngưng"; đình chỉ thi hành án, đình chỉ vụ án, tạm đình chỉ công việc thì không (spec 002 FR-016 ý 9). Ghi một mục vào `conflicts` với `field` là `suspends`, `detail` nêu số hiệu, vị trí bị ngưng, ngày bắt đầu, ngày kết thúc nếu có, `evidence`
-  là mảng một `provenance` chứa câu trích. Câu chỉ nói về thủ tục ngưng hiệu lực nói chung thì không ghi.
+  là mảng một `provenance` chứa câu trích. Không tự ghi dòng `suspends`: người duyệt thêm quan hệ đó từ mục này (spec 001 FR-032). Mỗi câu ngưng một mục.
+  Câu chỉ nói về thủ tục ngưng hiệu lực nói chung thì không ghi.
 - Không ghi cùng một quan hệ (cùng `type`, source, target) hai lần.
 - **`"partial": true`** khi chỉ một phần chữ ở vị trí đích bị đổi: thay, bỏ, bổ sung cụm từ; hoặc chỉ sửa tên Điều, câu
   dẫn. B4 tự nhận ra ca cụm từ, **không** nhận ra ca tên Điều, câu dẫn: bạn phải ghi. Đổi trọn đơn vị thì không ghi
@@ -206,7 +208,12 @@ Câu ở **bất kỳ Điều nào** (không riêng điều khoản thi hành) l
   câu trích là câu ấy. Thiếu thì B4 chặn (`own_expiry_missing`). "Điều này", "khoản này", hợp đồng, giấy phép hết hiệu lực
   thì không phải văn bản hết hiệu lực.
 - Câu hết hiệu lực, bãi bỏ, thay thế có phần "trừ …": vẫn ghi quan hệ và `valid_to` như thường, không tự thu hẹp vị trí
-  đích theo ngoại lệ. B4 chặn (`expiry_with_exception`) để người duyệt `accept` kèm `note` nêu phần còn áp dụng.
+  đích theo ngoại lệ, không lùi ngày. Ghi thêm phần ngoại lệ (spec 001 FR-033), thiếu thì B4 chặn (`expiry_with_exception`):
+  - Câu nói về văn bản khác: `exceptions` trong dòng `repeals`, `replaces` của đúng văn bản đó.
+  - Câu văn bản nói về chính nó: trường `expiry_exceptions` của `proposed.meta.json`, `value` là mảng, không có `provenance` chung.
+  - Mỗi mục đủ bốn khóa: `locators` (mảng vị trí còn áp dụng của văn bản hết hiệu lực, câu không nêu thì `null`), `condition` (chép
+    **nguyên văn** áp dụng cho ai, trường hợp nào; nằm trong câu trích; không tóm tắt, không diễn giải), `until` (ngày cuối còn áp
+    dụng, câu không ghi thì `null`), `provenance` (câu trích chứa cả phần "trừ").
 
 ### Chú thích của VBHN
 
@@ -253,6 +260,7 @@ Văn bản không có quan hệ nào: vẫn tạo file rỗng, để B4 biết B
 - [ ] VBHN: mỗi lần sửa ghi trong chú thích có một dòng quan hệ, hoặc một mục `not_found`.
 - [ ] Đã rà **mọi Điều**: mỗi số hiệu bị bãi bỏ, thay thế có dòng `repeals`/`replaces`, đúng vị trí.
 - [ ] Văn bản tự ghi ngày hết hiệu lực thì đã ghi `valid_to`.
+- [ ] Mỗi câu hết hiệu lực có "trừ …" thì đã ghi `exceptions` hoặc `expiry_exceptions`, `condition` chép nguyên văn.
 - [ ] Mỗi giá trị đọc ra được từ câu trích của nó; ngày dạng `YYYY-MM-DD`.
 - [ ] `status` chỉ ghi khi có trang nguồn đã lưu; `het_hieu_luc_mot_phan` thì có ít nhất một quan hệ `repeals`/`replaces`/`amends` nhắm vào vị
       trí cụ thể (FR-018), không có thì ghi `conflicts`.

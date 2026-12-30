@@ -123,7 +123,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
     by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     check_source_page(folder, inputs.intake, row, self_approve=self_approve)
-    review = check_review(review_record, report, report_sha, catalog_id)
+    review = check_review(review_record, report, report_sha, catalog_id, lines=lines)
     _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
     doc_id = inputs.intake["doc_id"]
@@ -248,7 +248,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
         catalog_id, doc_id, changed=True, unconcluded=statuses.unconcluded, leftover=leftover,
         status_changed=sorted(row_id for _, row_id, _ in statuses.changes),
         kept_foreign=sorted(r["relation_id"] for r in linked
-                            if r["source_doc_id"] == doc_id and r["provenance"]["evidence_file"] not in own_files))
+                            if r["source_doc_id"] == doc_id and r["provenance"].get("evidence_file") not in own_files))
     record = {**keys, **considered(inputs.intake, merged.appendices), "approved_on": stamp, "done": False, "undo": undo}
     return _Plan(result, record, folder / _JOURNAL, files, statuses.changes, catalog_path)
 

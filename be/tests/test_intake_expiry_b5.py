@@ -54,12 +54,12 @@ class ExceptionTests(Case):
         self.assertFalse(report["passed"])
         self.assertIn("trừ Điều 5", render_report(report))
 
-    def test_only_a_noted_accept_settles_it(self):
+    def test_only_a_noted_drop_or_a_recorded_exception_settles_it(self):
         key = self.key()
-        for action, changes in (("accept", {}), ("accept", {"note": "  "}), ("drop", {}), ("drop", {"note": NOTE}),
+        for action, changes in (("accept", {}), ("accept", {"note": NOTE}), ("drop", {}), ("drop", {"note": "  "}),
                                 ("override", {"value": "x", "provenance": b5.human(), "note": NOTE})):
             self.refuses(key, {"key": key, "action": action, **changes})
-        self.decide({"key": key, "action": "accept", "note": NOTE})
+        self.decide({"key": key, "action": "drop", "note": NOTE})
         self.assertTrue(self.approve().changed)
         stored = self.files()
         self.assertFalse(self.approve().changed)
@@ -147,10 +147,14 @@ class OwnExpiryTests(Case):
         codes = [code for code, _ in self.found()]
         self.assertTrue({EXC, OWN} <= set(codes))
         [(_, key)] = [entry for entry in self.found() if entry[0] == EXC]
-        accept = {"key": key, "action": "accept", "note": NOTE}
-        self.refuses("valid_to", accept)
+        ov_exc = {
+            "key": key, "action": "override",
+            "value": {"locators": None, "condition": "trừ các trường hợp sau", "until": None},
+            "provenance": quoted(BOTH),
+        }
+        self.refuses("valid_to", ov_exc)
         self.refuses(key, override(provenance=quoted(BOTH.removesuffix(" trừ các trường hợp sau:"))))
-        self.decide(accept, override(provenance=quoted(BOTH.removesuffix(" trừ các trường hợp sau:"))))
+        self.decide(ov_exc, override(provenance=quoted(BOTH.removesuffix(" trừ các trường hợp sau:"))))
         self.assertTrue(self.approve().changed)
 
 

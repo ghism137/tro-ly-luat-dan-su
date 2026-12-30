@@ -26,7 +26,7 @@ _MANIFEST = "manifest.jsonl"
 _RELATIONS = "relations.jsonl"
 _REQUIREMENTS = "contract_requirements.json"
 _DATE_KEYS = {"issued_date", "valid_from", "valid_to", "status_checked_at", "checked_at", "retrieved_at",
-              "effective_from", "ngay", "ngay_ap_dung", "ngay_cong_bo", "ngay_thong_qua"}
+              "effective_from", "effective_to", "until", "ngay", "ngay_ap_dung", "ngay_cong_bo", "ngay_thong_qua"}
 _READABLE = ("source_doc_id", "target_doc_id")  # kept on a blocked relation line
 
 
@@ -179,4 +179,7 @@ def _date_errors(record: dict) -> list[str]:
     start, end = record.get("valid_from"), record.get("valid_to")
     if not errors and start and end and end < start:
         errors.append("valid_to: trước valid_from")
+    eff_start, eff_end = record.get("effective_from"), record.get("effective_to")
+    if not errors and eff_start and eff_end and eff_end < eff_start:
+        errors.append("effective_to: trước effective_from")
     return errors

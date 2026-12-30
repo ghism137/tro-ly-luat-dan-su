@@ -51,10 +51,10 @@ def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Itera
     rows = {row["doc_id"]: row for row in manifest}
     own = own_file_names((inputs.intake, rows.get(doc_id)))
     stored = inputs.approved_relations
-    mine = [r for r in stored if r["provenance"]["evidence_file"] in own]
+    mine = [r for r in stored if r["provenance"].get("evidence_file") in own]
     after = {r["relation_id"]: r for r in relations}
     # A row another document owns stays as it is stored, also when this one states the same relation.
-    after.update({r["relation_id"]: r for r in stored if r["provenance"]["evidence_file"] not in own})
+    after.update({r["relation_id"]: r for r in stored if r["provenance"].get("evidence_file") not in own})
     affected = reached(rows, [*mine, *relations]) - {doc_id}
     if not affected:
         return []

@@ -9,13 +9,13 @@ from __future__ import annotations
 import datetime as dt
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 
 from intake.b4_items import WARN, item
 from intake.check_catalog import NUMBER
-from intake.evidence import _ANY_NUMBER, contains_number, contains_quote, join_numbers, normalize, read_date
-from intake.evidence import read_effective_date
+from intake.evidence import _ANY_NUMBER, _DATE, _date_of, contains_number, contains_quote, join_numbers, normalize
+from intake.evidence import read_date, read_effective_date
 from intake.html_text import SourcePage
 from intake.ids import doc_id_from_number
 from intake.legal_sources import is_allowed_source
@@ -138,4 +138,50 @@ def check_value(name: str, value: object, provenance: Mapping | None, files: Fil
         return "evidence_not_found", "Câu trích không có trong file được nêu"
     if not _matches(name, value, quote, proof_file, files):
         return "value_mismatch", "Giá trị không đọc ra được từ câu trích"
+    return None
+
+
+def _until_matches(until: str, quote: str) -> bool:
+    try:
+        target = dt.date.fromisoformat(until)
+    except ValueError:
+        return False
+    norm = normalize(quote)
+    part = re.search(r"\b(?:ngoại\s+)?trừ\b", norm, re.I)
+    tail_from = part.start() if part else 0
+    for match in _DATE.finditer(norm):
+        day = _date_of(match)
+        if day is None:
+            continue
+        before = norm[:match.start()]
+        if re.search(r"(?:cho\s+)?đến(?:\s+hết)?(?:\s+ngày)?\s*$", before, re.I) and day == target:
+            return True
+        if match.start() >= tail_from:
+            if (re.search(r"(?:trước|kể\s+từ|từ)(?:\s+ngày)?\s*$", before, re.I)
+                    and day - dt.timedelta(days=1) == target):
+                return True
+            if day == target and not re.search(r"\b(?:kể\s+)?từ(?:\s+ngày)?\s*$", before, re.I):
+                return True
+    return False
+
+
+def exception_failure(entry: Mapping, files: Files, tree: Collection[str], *, method: str,
+                      target_in_tree: bool = False) -> Failure:
+    """Validate one item of `exceptions` or `expiry_exceptions` (spec 001 FR-033)."""
+    cond, locs = entry.get("condition"), entry.get("locators")
+    until, proof = entry.get("until"), entry.get("provenance")
+    if has_outer_space(locs):
+        return "schema", "Locator ngoại lệ có khoảng trắng ở đầu, cuối"
+    if not isinstance(cond, str) or not cond.strip():
+        return "schema", "Điều kiện ngoại lệ (condition) không được trống"
+    if failure := check_value("", cond, proof, files, method=method):
+        return failure
+    if _fold(cond) not in _fold(proof["evidence"]):
+        return "value_mismatch", "Điều kiện ngoại lệ (condition) phải chép nguyên văn từ câu trích"
+    if locs is not None and target_in_tree:
+        missing = [loc for loc in locs if loc not in tree]
+        if missing:
+            return "value_mismatch", "Văn bản không có vị trí ngoại lệ: " + ", ".join(missing)
+    if until is not None and not _until_matches(until, proof["evidence"]):
+        return "value_mismatch", "Ngày kết thúc ngoại lệ (until) không khớp câu trích"
     return None

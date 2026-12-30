@@ -51,6 +51,12 @@ def relations_on(meta: dict, relations: Iterable[dict]) -> list[dict]:
             if r["type"] in CHANGES and target_of(r)[0] in family and not position_unknown(r)]
 
 
+def suspends_on(meta: dict, relations: Iterable[dict]) -> list[dict]:
+    """`suspends` relations that mark chunks of `meta` or the text it consolidates without changing dates."""
+    family = {meta["doc_id"], meta.get("consolidates")}
+    return [r for r in relations if r["type"] == "suspends" and target_of(r)[0] in family]
+
+
 def boundaries(nodes: list[dict], exceptions: Collection[str], amended: Collection[str]) -> frozenset[str]:
     """`exceptions`: locators of `effective_exceptions`, cut down to the point; `amended`: targets of relations,
     cut down to the Khoản."""
@@ -73,14 +79,16 @@ def _day_before(day: str) -> str:
 
 def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations: list[dict], present: Collection[str],
             places: Positions, seen: set[str], points: dict[tuple[str, str], bool],
-            ) -> tuple[list[tuple[str, str | None, list[str]]], list[str], list[str]]:
-    """((valid_from, valid_to, relation ids) per chunk, exception positions not found, those of them with a later date).
+            seen_effects: set[str] | None = None,
+            ) -> tuple[list[tuple[str, str | None, list[str], list[str]]], list[str], list[str]]:
+    """`((valid_from, valid_to, amended_by_ref, effect_refs), missing exceptions, late missing)`.
     A chunk whose dates contradict each other is returned like the others. See `_dates` for the other arguments."""
     own = entry.meta
     home = known[own["parent_doc_id"]] if own["doc_type"] == "phu_luc" else own
     starts = [chunk["valid_from"] for chunk in chunks]
     ends = [chunk["valid_to"] for chunk in chunks]
     refs: list[set[str]] = [set() for _ in chunks]
+    effects: list[set[str]] = [set() for _ in chunks]
 
     def touched(units: list[dict]) -> list[int]:
         return [i for i, c in enumerate(chunks)
@@ -124,6 +132,19 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
                 merged_from[i].append(day)
             elif _closes(relation, position, in_kho):
                 closed[i].append(_day_before(day))
+        for exc in relation.get("exceptions") or ():
+            exc_hit = (hit if exc["locators"] is None
+                       else [i for loc in exc["locators"] for i in touched(places.named(places.unit(loc)))])
+            for i in exc_hit:
+                effects[i].add(relation["relation_id"])
+
+    for relation in suspends_on(home, relations):
+        _, position = target_of(relation)
+        hit = list(range(len(chunks))) if position is None else touched(places.named(places.unit(position)))
+        for i in hit:
+            effects[i].add(relation["relation_id"])
+            if seen_effects is not None:
+                seen_effects.add(relation["relation_id"])
 
     starts = [max([start, *merged]) for start, merged in zip(starts, merged_from)]  # never earlier than the text
     for found in entry.amending:
@@ -134,19 +155,17 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
     out = []
     for i in range(len(chunks)):
         end = min([d for d in (ends[i], *closed[i]) if d], default=None)
-        out.append((starts[i], end, sorted(refs[i])))
+        out.append((starts[i], end, sorted(refs[i]), sorted(effects[i])))
     late = [loc for loc in missing if any(e == loc and day > own["valid_from"] for e, day in exceptions)]
     return out, missing, late
 
 
 def _dates(entry: Entry, known: dict[str, dict], relations: list[dict], present: Collection[str], places: Positions,
-           seen: set[str], points: dict[tuple[str, str], bool],
-           ) -> tuple[list[tuple[str, str | None, list[str]]], str | None, list[str]]:
-    """((valid_from, valid_to, relation ids) per chunk, reason to block, exception positions not found).
-    `present`: the documents that give chunks. `seen` receives the relations that reached a chunk, `points` whether
-    the point each (relation_id, position) names was found in a text that has its Khoản and has not merged it."""
-    out, missing, late = _values(entry, entry.chunks, known, relations, present, places, seen, points)
-    for chunk, (start, end, ids) in zip(entry.chunks, out):
+           seen: set[str], points: dict[tuple[str, str], bool], seen_effects: set[str] | None = None,
+           ) -> tuple[list[tuple[str, str | None, list[str], list[str]]], str | None, list[str]]:
+    """`((valid_from, valid_to, amended_by_ref, effect_refs), block reason, missing exceptions)`."""
+    out, missing, late = _values(entry, entry.chunks, known, relations, present, places, seen, points, seen_effects)
+    for chunk, (start, end, ids, _) in zip(entry.chunks, out):
         if end and start > end:
             return [], (f"ngày hiệu lực trái nhau ở {chunk['chunk_id'].split('#')[1]}: valid_from {start} sau "
                         f"valid_to {end} (relation_id: {', '.join(ids) or 'không có'})"), missing
@@ -170,7 +189,7 @@ def _lead_cuts(entry: Entry, known: dict[str, dict], relations: list[dict], pres
     values, _, late = _values(entry, spans, known, relations, present, places, set(), {})
     if late:  # the document is blocked, however it is cut
         return frozenset()
-    found = [None if end and start > end else (start, end) for start, end, _ in values]  # None: they contradict
+    found = [None if end and start > end else (start, end) for start, end, _, _ in values]  # None: they contradict
     return frozenset(cut for (_, cut, _), lead, rest in zip(leads, found[::2], found[1::2]) if lead != rest)
 
 
@@ -221,22 +240,28 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
     blocked = {doc_id: reason for doc_id, reason in {**first, **under_possible, **under_sure}.items()
                if doc_id not in sure}
 
-    warnings, seen, built, points = [], set(), [], {}
+    warnings, seen, seen_effects, built, points = [], set(), set(), [], {}
     for entry in entries:
         doc_id = entry.meta["doc_id"]
         if doc_id in blocked:
             continue
         chosen = fitted(entry, sure)
         entry.chunks, entry.warnings = chosen.chunks, chosen.warnings
-        dates, _, missing = _dates(entry, known, relations, sure, places(entry), seen, points)
-        for chunk, (start, end, ids) in zip(entry.chunks, dates):
-            chunk["valid_from"], chunk["valid_to"] = start, end
+        dates, _, missing = _dates(entry, known, relations, sure, places(entry), seen, points, seen_effects)
+        for chunk, (start, end, ids, effects) in zip(entry.chunks, dates):
+            chunk["valid_from"], chunk["valid_to"], chunk["effect_refs"] = start, end, effects
             if ids:
                 chunk["amended_by_ref"] = ids
         warnings += [{"code": "effective_exception_not_found", "detail": loc, "doc_id": doc_id} for loc in missing]
         built.append(entry)
     for relation in sorted(relations, key=lambda r: r["relation_id"]):
         target = target_of(relation)[0]
+        if relation["type"] == "suspends":
+            reached = [e for e in built if suspends_on(known.get(e.meta["parent_doc_id"]) or e.meta, [relation])]
+            if reached and relation["relation_id"] not in seen_effects:
+                warnings.append({"code": "relation_target_not_found", "detail": relation["relation_id"],
+                                 "doc_id": target})
+            continue
         reached = [e for e in built if relations_on(known.get(e.meta["parent_doc_id"]) or e.meta, [relation])]
         if not reached:
             continue

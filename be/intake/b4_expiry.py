@@ -1,21 +1,22 @@
 """B4: `expiry_with_exception` and `own_expiry_missing` (spec 002 FR-016 ý 11, 12, data-model §4).
 
-The store keeps one last day for a text and none of its exceptions, so a person has to see both: a sentence that ends
-a text "trừ …", and a text that says it ends while `valid_to` is empty. Quoted text and footnotes are not read; lines,
-lists and sentences are read as `intake.b4_repeal` reads them. In doubt the sentence is reported.
+Sentences that end a text "trừ …" or state that the text itself ends while `valid_to` is empty block approval until
+exceptions (`exceptions` on `repeals`/`replaces`, or `expiry_exceptions` on meta) or `valid_to` are recorded.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_items import WARN, item
 from intake.b4_merge import walk
 from intake.b4_repeal import mask, outline
 from intake.b4_repeal_text import _PAPER, EXCEPT, KIND, triggers
+from intake.b4_values import _quoted_doc_ids
 from intake.evidence import _ANY_NUMBER
 from intake.ids import doc_id_from_number
+from intake.locators import overlaps
 
 EXCEPTION = "expiry_with_exception"
 OWN = "own_expiry_missing"
@@ -119,19 +120,24 @@ def _ends(sentence: str) -> bool:
     return False
 
 
-def _exceptions(text: str, masked: str, nodes: list[dict]) -> list[dict]:
-    found: dict[tuple[int, int], set] = {}  # the sentence holding "trừ" -> every span of its whole sentence
+def _exception_spans(masked: str, nodes: list[dict]) -> dict[str, list[tuple[str, str]]]:
+    """`place -> [(raw_span_text, masked_span_text)]` grouped as `_exceptions` does."""
+    found: dict[tuple[int, int], set] = {}
     for above, span in _sentences(masked, nodes):
         own = _flat(masked, span)
         leads = [sentence for lead in above if _ends(sentence := _flat(masked, lead))]
         if not (_ends(own) or any(map(_introduces, leads)) or (leads and _EXCEPT.search(own) and _names(own))):
             continue
-        # The title of a Điều is part of the sentence only when it ends something, leads a list or holds "trừ".
         chain = [lead for lead in above if _ends(said := _flat(masked, lead)) or _introduces(said)
                  or _EXCEPT.search(said)] + [span]
         for anchor in chain:
             if _EXCEPT.search(_flat(masked, anchor)):
                 found.setdefault(anchor, set()).update(chain)
+    return found
+
+
+def _exceptions(text: str, masked: str, nodes: list[dict]) -> list[dict]:
+    found = _exception_spans(masked, nodes)
     places: dict[str, list[str]] = {}
     for anchor, spans in sorted(found.items()):
         places.setdefault(_place(anchor[0], nodes), []).append(_words(text, spans))
@@ -140,7 +146,8 @@ def _exceptions(text: str, masked: str, nodes: list[dict]) -> list[dict]:
         listed = " | ".join(f"“{sentence}”" for sentence in dict.fromkeys(sentences))
         out.append(item(
             EXCEPTION, place, "Câu làm hết hiệu lực có phần ngoại lệ “trừ” (một quyết định cho mọi câu nêu ở "
-            f"đây): {listed}. Kho chưa lưu được ngoại lệ: accept kèm note nêu phần nào còn áp dụng và cho ai",
+            f"đây): {listed}. Ghi bằng override (expiry_exceptions hoặc exceptions trên quan hệ), thêm quan hệ "
+            "có exceptions, hoặc drop kèm note khi câu không phải ngoại lệ",
             kind="document"))
     return out
 
@@ -226,3 +233,39 @@ def expiry_items(text: str, nodes: list[dict], meta: Mapping, source_url: str | 
     """Queue entries of one document; `meta`: the merged values, with the `valid_to` that stands."""
     masked = mask(text)
     return [*_exceptions(text, masked, nodes), *_own(text, masked, nodes, meta, source_url)]
+
+
+def has_self_expiry(text: str, nodes: list[dict], meta: Mapping) -> bool:
+    """True when `text` has any sentence saying the document itself (or its original) expires."""
+    own = {meta.get("doc_id"), meta.get("consolidates")} - {None}
+    masked = mask(text)
+    return any("whole" in _said_of_self(_flat(masked, span), [_flat(masked, l) for l in above], own)
+               for above, span in _sentences(masked, nodes))
+
+
+def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relations: Iterable[Mapping],
+                           *, doc_id: str, original: str | None = None) -> set[str]:
+    """Keys (`place`) of `expiry_with_exception` already settled by `expiry_exceptions` or relation `exceptions`."""
+    own = {doc_id, original} - {None}
+    masked = mask(text)
+    has_meta = bool(meta.get("expiry_exceptions"))
+    by_place: dict[str, list[bool]] = {}
+    for anchor, spans in sorted(_exception_spans(masked, nodes).items()):
+        place = _place(anchor[0], nodes)
+        sentence = _words(masked, spans)
+        is_self = bool(_said_of_self(sentence, [], own) & {"whole"})
+        other_num = any(not _numbered_own(m[0], own) for m in _ANY_NUMBER.finditer(sentence))
+        named = _quoted_doc_ids(sentence) - own
+        rel_match = [r for r in relations if r.get("type") in ("repeals", "replaces")
+                     and r.get("source_doc_id") in own
+                     and (r.get("source_locator") is None or overlaps(r["source_locator"], place))
+                     and (not named or r.get("target_doc_id") in named)]  # two sentences may share a place
+        has_rel = any(r.get("exceptions") for r in rel_match)
+        if is_self and not (other_num or rel_match):
+            ok = has_meta
+        elif is_self and (other_num or rel_match):
+            ok = has_meta or has_rel
+        else:
+            ok = has_rel
+        by_place.setdefault(place, []).append(ok)
+    return {place for place, checks in by_place.items() if all(checks)}
