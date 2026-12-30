@@ -62,18 +62,18 @@ Nhật ký:
 <!-- phien:kien-truc:begin -->
 ### Phiên `kien-truc`
 
-**Cập nhật:** 2026-12-30 · **Nhánh:** `ide/fix-spec-sau-van-de` · **Handoff:** [2026-12-30-03](docs/handoffs/2026-12-30-03-spec-fixes-after-parser-review.md)
+**Cập nhật:** 2026-12-30 · **Nhánh:** `ide/chore-state-kien-truc` · **Handoff:** [2026-12-30-03](docs/handoffs/2026-12-30-03-spec-fixes-after-parser-review.md)
 
-- **Đang dở:** PR #126 (sửa spec 001, 002) chờ chủ dự án xem và merge.
-- **Tiếp theo:** sửa spec theo góp ý trên PR; #95 khi chủ dự án chốt.
-- **Giao phiên khác:** `parser` xem handoff mục 6A (T091 ngay; T079, T080, T084, T085, T090 sau khi merge #126; T024 sau cùng); `crawl` xem [handoff 2026-12-30-02](docs/handoffs/2026-12-30-02-validity-time-axis-spec.md) mục 6B (kiểm dạng 5 PDF, sáu file ở `Data/nhap/Temp/`, DD-17).
+- **Đang dở:** không có. PR #121–#124, #126 đã vào `main`; mọi spec vẫn `Draft`.
+- **Tiếp theo:** #95 và các dòng `kien-truc` ở "Cần chủ dự án quyết" khi chủ dự án chốt; góp ý spec từ T091 của phiên `parser`.
+- **Giao phiên khác:** `parser` xem handoff mục 6A (T091; T079 → T080 → T084 → T085; T090 trước T024; T024 sau cùng); `crawl` xem [handoff 2026-12-30-02](docs/handoffs/2026-12-30-02-validity-time-axis-spec.md) mục 6B (kiểm dạng 5 PDF đang chặn T024, sáu file ở `Data/nhap/Temp/`, DD-17).
 
 Nhật ký:
-- 30/12: chốt sáu điểm phiên `parser` nêu vào spec 001, 002, mở PR #126: T024 chạy sau T085 và T090, thêm T091 chạy nháp B3.
+- 30/12: PR #126 đã vào `main`; soạn lời giao việc cho phiên `parser` và `crawl`, chủ dự án chuyển.
+- 30/12: chốt sáu điểm phiên `parser` nêu vào spec 001, 002 (PR #126): T024 chạy sau T085 và T090, thêm T091 chạy nháp B3.
 - 30/12: chép bốn quyết định 20/12 vào spec 004, 005, 007, 010 (PR #124); đóng #16, #19, #20, #22, #23.
 - 30/12: constitution 1.4.0: từ 01/03/2027, hai văn bản cùng cơ quan thì xét quy định cụ thể hơn trước, rồi mới tới văn bản sau.
 - 30/12: thống nhất trục thời gian và hiệu lực ở spec 001, 002, 004, 007, 012; mở PR #123 (#97, #120).
-- 29/12: spec 009: OCR văn bản luật làm từ bước 1, có phép thử chọn công cụ (PR #122, #22); spec 002 R5: giữ `pypdf` (PR #121, #96).
 <!-- phien:kien-truc:end -->
 
 <!-- phien:kiem-pr:begin -->
@@ -115,7 +115,6 @@ Nhật ký:
 | `parser` | T085, spec 002 FR-041 | Văn bản chỉ ghi hướng dẫn "một số điều" của luật, không nêu Điều nào, thì cả văn bản có thành chờ xác nhận không? |
 | `parser` | #117 | Chốt năm điểm còn lại (4, 6, 7, 8, 9) |
 | `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
-| `kien-truc` | PR #126 | Xem và merge (chỉ chủ dự án merge); phiên `parser` chờ PR này để viết T079, T080, T084, T085, T090 |
 | `kien-truc` | T074, T083, T086 | Ai lập đáp án? Người này không xem kết quả của máy, và không duyệt B5 của cùng văn bản |
 | `kien-truc` | Spec 004, 012 | Ai có chuyên môn pháp lý duyệt bảng loại việc (012 data-model §14) và bảng ưu tiên (004 FR-007)? |
 | `kien-truc` | Spec 012 | Phiên nào viết code truy xuất (T081, T082, T087–T089)? |
