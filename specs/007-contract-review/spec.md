@@ -14,7 +14,7 @@ Nguồn: Doc_for_v2 file 1 (UC4), file 3 (R1–R5, bước 3), file 5 (S17, nhã
 
 ### User Story 1 - Điều khoản trái luật (Priority: P1)
 
-Mỗi điều khoản được dùng làm truy vấn vào kho luật (lọc theo `as_of` = ngày ký hợp đồng); hệ thống báo điều khoản mâu
+Mỗi điều khoản được dùng làm truy vấn vào kho luật ở hai mốc, ngày ký hợp đồng và ngày hỏi (FR-005); hệ thống báo điều khoản mâu
 thuẫn quy định bắt buộc, kèm điều luật trích nguyên văn.
 
 **Why this priority**: Pain point H2; tính năng chính của v2.
@@ -25,6 +25,8 @@ thuẫn quy định bắt buộc, kèm điều luật trích nguyên văn.
 
 1. **Given** điều khoản "người lao động phải bồi thường 3 tháng lương nếu nghỉ không báo trước" vượt mức luật, **When** rà soát, **Then** có giả thuyết "trái luật" kèm điều luật liên quan.
 2. **Given** điều khoản hợp lệ, **When** rà soát, **Then** không sinh giả thuyết trái luật.
+3. **Given** hợp đồng ký năm 2023, còn đang thực hiện, mức lương đúng mức tối thiểu lúc ký nhưng thấp hơn mức tối thiểu hiện nay, **When** rà soát, **Then** có giả thuyết "trái luật" ghi mốc ngày hỏi, kèm quy định hiện hành, và nói rõ lúc ký thì đúng.
+4. **Given** điều khoản cũ khác luật hiện hành nhưng có lợi hơn cho người lao động, **When** rà soát, **Then** không sinh giả thuyết trái luật vì điểm khác đó.
 
 ---
 
@@ -70,10 +72,11 @@ Người dùng đánh dấu giả thuyết đúng/sai; phản hồi được lư
 ### Functional Requirements
 
 - **FR-001**: Mỗi giả thuyết MUST có: nhãn (trái luật / xung đột / thiếu / mơ hồ / căn cứ pháp lý), điều khoản liên quan, căn cứ, mức tin cậy, câu "cần luật sư xem".
-- **FR-002**: Giả thuyết "trái luật", "thiếu" MUST có căn cứ là điều luật dựng theo spec 004; "xung đột", "mơ hồ" MUST có đoạn trích hợp đồng. "Thiếu" MUST chỉ dùng cho mục `muc_do = bat_buoc` (spec 002 FR-010) có hiệu lực tại `as_of`; mục `nen_co` bị thiếu thì đưa vào danh sách gợi ý riêng, không phải giả thuyết và không tính vào precision, recall (chủ dự án đồng ý 2026-12-26).
+- **FR-002**: Giả thuyết "trái luật", "thiếu" MUST có căn cứ là điều luật dựng theo spec 004; "xung đột", "mơ hồ" MUST có đoạn trích hợp đồng. "Thiếu" MUST chỉ dùng cho mục `muc_do = bat_buoc` (spec 002 FR-010) có hiệu lực tại mốc đang xét (FR-005); mục `nen_co` bị thiếu thì đưa vào danh sách gợi ý riêng, không phải giả thuyết và không tính vào precision, recall (chủ dự án đồng ý 2026-12-26).
 - **FR-003**: Validator MUST chặn giả thuyết không có căn cứ hợp lệ.
 - **FR-004**: So cặp MUST chỉ trong cùng chủ đề; bước lọc dùng model rẻ, chỉ cặp bị nghi chuyển cho model mạnh (cascade).
-- **FR-005**: Truy xuất luật cho rà soát MUST dùng `as_of` = ngày ký hợp đồng (hỏi lại nếu không xác định được).
+- **FR-005**: Rà soát MUST xét hai mốc (chủ dự án duyệt 2026-12-30): **ngày ký** cho hình thức, điều kiện giao kết và nội dung lúc ký; **ngày hỏi** cho quyền và nghĩa vụ đang thực hiện. Không xác định được ngày ký thì hỏi lại. Hợp đồng đã chấm dứt thì mốc thứ hai là ngày chấm dứt. Truy xuất và nhãn theo spec 012 FR-004; hai mốc rơi vào hai chế độ luật khác nhau thì kèm điều khoản chuyển tiếp (spec 012 FR-040).
+- **FR-009**: Mỗi giả thuyết "trái luật", "thiếu" MUST ghi mốc bị trái: lúc ký, hiện nay, hoặc cả hai. Hợp đồng lao động có nội dung khác luật hiện hành mà có lợi hơn cho người lao động MUST NOT bị báo trái luật vì lý do đó: khoản 2 Điều 220 Bộ luật Lao động 2019 cho tiếp tục thực hiện nội dung không trái luật hoặc thuận lợi hơn (chủ dự án duyệt 2026-12-30). Không chắc có lợi hơn hay không thì nêu cả hai khả năng, không tự kết luận.
 - **FR-006**: Kết quả rà soát MUST trả theo từng phần (streaming) để người dùng không chờ hết hợp đồng.
 - **FR-007**: Rà soát nhiều điều khoản MUST đạt yêu cầu độ trễ dù reranker chạy CPU [NEEDS CLARIFICATION: rerank qua GPU thuê (RERANK_URL), reranker qua API, hay bỏ rerank ở bước rà soát?]
 - **FR-008**: Tính năng MUST đặt sau công tắc, mặc định tắt tới khi qua gate bước 3.
@@ -96,3 +99,4 @@ Người dùng đánh dấu giả thuyết đúng/sai; phản hồi được lư
 
 - Bản đầu tập trung hợp đồng lao động; đất đai và hôn nhân gia đình khi dữ liệu đạt spec 001–002.
 - Nhãn "mơ hồ" là P2, có thể để sau.
+- Hai mốc ở FR-005 căn cứ vào quy định chuyển tiếp của Bộ luật Lao động. Hợp đồng không phải hợp đồng lao động: mốc ngày hỏi chỉ để nêu thông tin, tới khi người có chuyên môn pháp lý duyệt quy tắc riêng.

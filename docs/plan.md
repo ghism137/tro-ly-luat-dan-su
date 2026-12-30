@@ -20,7 +20,7 @@ Mục tiêu theo thứ tự: hoàn thành đồ án với hệ thống chạy đ
 
 Giữ đủ bảy use case. Khi cần, hạ mức chất lượng hoặc bảo mật của từng phần, không cắt use case.
 
-## 2. Nguyên tắc (tóm tắt constitution v1.3.0)
+## 2. Nguyên tắc (tóm tắt constitution v1.4.0)
 
 - Mọi khẳng định có căn cứ; số hiệu văn bản và Điều/Khoản do code dựng từ `chunk_id`, không do model viết.
 - LLM trích xuất, code tính toán (số học `Decimal` trong rule engine).
@@ -44,7 +44,8 @@ Giữ đủ bảy use case. Khi cần, hạ mức chất lượng hoặc bảo m
 | Entailment | Làm ngay cho khẳng định có số liệu, bằng model tự host | #19 |
 | Phiên tài liệu | Trong tiến trình, TTL 24 giờ | #20 |
 | Kiểm tra hiệu lực | Đọc trực tiếp vbpl.vn, cache theo `doc_id` 7–30 ngày | #21 |
-| Ảnh scan | VLM/OCR tự host; OpenAI vision chỉ cho ảnh giả lập, công khai hoặc đã ẩn danh; che PII sau OCR | #22 |
+| Ảnh scan của người dùng | VLM/OCR tự host; OpenAI vision chỉ cho ảnh giả lập, công khai hoặc đã ẩn danh; che PII sau OCR | #22 |
+| Văn bản luật dạng scan | Tìm bản có chữ trước; không có thì hai công cụ khác loại (OCR truyền thống và VLM, được dùng OpenAI vision), người đối chiếu; chọn công cụ bằng phép thử; làm từ bước 1 | #22 |
 | Memory | SQLite, một người dùng | #23 |
 | Đánh giá | Bộ hợp đồng tổng hợp có cài lỗi sẵn, chấm tự động; dev và held-out tách riêng | #39 |
 | Kiểm soát | CI chạy test offline cho mọi PR, là check bắt buộc của `main` | #40 |
@@ -126,10 +127,10 @@ Mỗi bước có điều kiện qua (gate); chưa qua thì chưa sang bước s
 | Bước | Thời gian | Nội dung | Spec / issue | Điều kiện qua |
 |---|---|---|---|---|
 | 0. Nền kiểm soát | Tuần 1–2 | CI bắt buộc; harness trace và trần chi phí; adapter model; bộ eval v0; `/speckit-clarify` spec 001–007 | #40, 003, #36, #39 | PR không merge được khi test hỏng; eval chạy bằng một lệnh, có trace chi phí |
-| 1. Hạ tầng và xử lý tài liệu | Tuần 2–4 | VM GCP; chọn model tự host; tải file, trích chữ, che PII, tách điều khoản; ingestion và truy xuất có `as_of` | #35, #36, 005, 002, 012 | Hợp đồng docx/PDF → danh sách điều khoản có chủ đề; PII đo được; rerank dưới 1 giây |
+| 1. Hạ tầng và xử lý tài liệu | Tuần 2–4 | VM GCP; chọn model tự host; tải file, trích chữ, che PII, tách điều khoản; ingestion và truy xuất có `as_of`; thử và chọn công cụ OCR, OCR văn bản luật P0, P1 | #35, #36, 005, 002, 012, 009 (văn bản luật), #22 | Hợp đồng docx/PDF → danh sách điều khoản có chủ đề; PII đo được; rerank dưới 1 giây; đã chọn công cụ OCR, văn bản đầu tiên qua OCR không có lỗi lọt |
 | 2. Tra soát số liệu | Tuần 4–5 | Rule engine cho lương tối thiểu, thử việc, trợ cấp, phạt vi phạm | 006 | Precision/recall trên lỗi số liệu của bộ cài lỗi |
 | 3. Rà soát hợp đồng | Tuần 5–7 | Pipeline rà soát, checklist, bảng chủ đề → quy định, trích dẫn, entailment | 007, 004, #37, #38, #19 | Precision/recall cho thiếu nội dung, trái luật, xung đột; mọi cảnh báo có căn cứ; dưới khoảng 2 phút |
-| 4. OCR, memory, kiểm tra hiệu lực | Tuần 7–9 | Ảnh scan, bộ nhớ người dùng, đọc vbpl.vn | 009, 010, 008 | CER đo được; memory không làm giảm recall; stale rate giảm trên bộ câu luật đã thay đổi |
+| 4. OCR, memory, kiểm tra hiệu lực | Tuần 7–9 | Ảnh scan của người dùng, bộ nhớ người dùng, đọc vbpl.vn | 009 (tài liệu người dùng), 010, 008 | CER đo được; memory không làm giảm recall; stale rate giảm trên bộ câu luật đã thay đổi |
 | 5. Sinh hợp đồng | Tuần 9–10 | Sinh từ mẫu chính thức, qua pipeline rà soát | 011 | Đủ checklist; số giả thuyết trái luật còn lại đo được trên 10 yêu cầu |
 | 6. Hoàn thiện | Tuần 10–11 | So sánh model tự host và OpenAI; báo cáo; demo | — | Báo cáo đánh giá đầy đủ |
 

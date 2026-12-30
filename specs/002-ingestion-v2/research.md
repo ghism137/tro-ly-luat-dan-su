@@ -66,6 +66,25 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
 - **Bảng trong PDF** (chủ dự án chốt 2026-12-25): chữ trích ra mất cột, mất ô trống, có khi mất quan hệ với hàng tiêu đề, nên một con số có thể bị đọc
   sang cột khác. Không dựng lại bảng bằng suy đoán. Văn bản có bảng mang cảnh báo `pdf_table_raw`; B4 đưa vào hàng đợi duyệt để người duyệt so với bản PDF.
 - **Đã xét**: PyMuPDF (giấy phép AGPL, không hợp với repo public dùng làm CV); `pdfminer.six` (chậm hơn, API rườm rà).
+- **Đã xét MarkItDown** (Microsoft, bản 0.1.10; chủ dự án đồng ý ghi 2026-12-29): không dùng thay `pypdf`. Đo trên 5 PDF lao động mẫu, chữ của hai bên đưa qua cùng bộ tách cấu trúc:
+
+  | | Code hiện có | MarkItDown |
+  |---|---|---|
+  | LD-24b (VBHN): Khoản và điểm nhận được | 535, 0 lỗi cấu trúc | 511, 13 lỗi |
+  | LD-15b (VBHN): Khoản và điểm nhận được | 231, 0 lỗi | 230, 1 lỗi |
+  | LD-31, LD-43, LD-111: Điều, Khoản, điểm | Đủ | Bằng code hiện có |
+  | Số chú thích, chữ của chú thích | Tách riêng, để lại dấu `[^n]` | Dính vào số Khoản ("8.7" là Khoản 8, chú thích 7); chữ chú thích lẫn vào giữa Điều |
+  | Số trang | Bỏ, ghi vào `removed_lines` | Lẫn vào thân |
+  | Tiêu đề Markdown | Không có | Không có |
+
+  Lý do không dùng: VBHN mất Khoản và lẫn chữ của văn bản khác vào Điều; vẫn phải tự viết phần bỏ số trang, tách chú thích, nối dòng; không có bước kiểm đủ chữ như trên.
+  Giới hạn: chỉ thử cấu hình mặc định, không thử plugin hay dịch vụ đọc tài liệu trên cloud.
+- **Bảng, hướng thử tiếp** (chủ dự án duyệt làm bản thử 2026-12-29, #96; chưa duyệt đưa vào quy trình nhập): MarkItDown dựng đúng bảng đơn giản của LD-31 ở phần đã xem, nhưng làm vỡ ô nhiều dòng ở LD-43. Thư viện nó dùng cho bảng là `pdfplumber` (giấy phép MIT); gọi thẳng
+  thư viện này thì đọc được cột của bảng có kẻ, nhưng cũng nhận nhầm đoạn chữ thường thành bảng. Bản thử chỉ dựng bảng Markdown **đề xuất** cho người duyệt so với PDF; luật "không dựng lại bảng bằng suy đoán" ở trên vẫn giữ.
+  - `pdfplumber` thêm vào `be/requirements.txt` cùng commit với code thử. Chữ vẫn do `pypdf` trích.
+  - Chỉ xét bảng có kẻ, từ hai cột trở lên. Code kiểm mọi con số trong bảng đề xuất có trong chữ `pypdf` của trang đó; lệch thì báo.
+  - Đo trước khi quyết dùng tiếp: so từng ô trên bảng của LD-31 và LD-43, và đếm đoạn chữ thường bị nhận nhầm thành bảng.
+  - Không áp dụng cho trang scan: `pdfplumber` chỉ đọc chữ có sẵn trong PDF (trang scan: spec 009 FR-009).
 
 ## R6. Trang nguồn đã lưu: chữ hiển thị bằng `html.parser`
 
@@ -158,6 +177,16 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   - Nhiều quan hệ cùng Khoản: lấy ngày muộn nhất cho `valid_from`, sớm nhất cho `valid_to`; `valid_from > valid_to`
     thì chặn văn bản và báo.
   - Ghi `amended_by_ref` = các `relation_id` đã áp, kể cả khi không đặt `valid_to`.
+  - **Tạm ngưng và ngoại lệ** (chủ dự án duyệt 2026-12-30): quan hệ `suspends` không đổi `valid_from`, `valid_to`. `exceptions` của quan hệ `repeals`, `replaces` cũng không lùi `valid_to`.
+    Cả hai chỉ ghi `relation_id` vào `effect_refs` của chunk ở vị trí bị ngưng hoặc còn được áp dụng (không nêu vị trí thì mọi chunk của văn bản). Truy xuất tra quan hệ để gắn nhãn (spec 012 FR-039).
+  - **Đổi ngày, hết riêng, trở về trước, hướng dẫn** (chủ dự án duyệt 2026-12-30; spec 001 FR-031, FR-035 đến FR-037):
+    - `reschedules` áp trước mọi bước khác: `new_valid_from`, `new_valid_to` thay ngày trong meta của văn bản đích, hoặc của vị trí được nêu. Bị đổi nhiều lần thì lấy quan hệ có
+      `effective_from` muộn nhất. Vị trí có ngày riêng trong `effective_exceptions` giữ ngày riêng, trừ khi quan hệ nhắm đúng vị trí đó.
+    - Mục `effective_exceptions` có `valid_to`: chunk ở vị trí đó lấy `valid_to` của mục.
+    - `retroactive` không đổi `valid_from`; chunk ở vị trí đó có thêm `applies_from`. Quy định cũ giữ nguyên `valid_to`, vì người ngoài diện ở `condition` vẫn theo quy định cũ.
+      VBHN đã gộp văn bản sửa đổi không nhận `applies_from`: chunk của chính văn bản sửa đổi mang nó, và khác nhãn nên không bị bỏ khi truy xuất (spec 012 FR-007).
+    - `ends_guidance` đặt `valid_to = effective_from − 1 ngày` cho phần hướng dẫn, như `repeals`. `continues` không đổi ngày; có `effective_to` thì đó là `valid_to`. Chưa có quyết định thì không đổi
+      ngày, chỉ ghi `guidance_pending` (FR-041). Cả ba áp cả cho VBHN của văn bản hướng dẫn.
 - **Căn cứ sửa**: quy tắc cũ chỉ áp cho chunk trùng `target_locator` hoặc là con của nó. Đo trên VBHN LD-24b (154 chunk): 48 chunk có phần sửa đổi
   áp dụng từ 2027-03-01, quy tắc cũ bỏ sót 35 vì chunk gồm nhiều Khoản hoặc chỉ một điểm bị sửa; các chunk đó sẽ bị trả như đang áp dụng. Đứng riêng từng
   Khoản bị sửa: 202 chunk, số chunk dưới 250 ký tự từ 1 lên 36. Ảnh hưởng tới truy xuất chưa đo.
@@ -226,9 +255,11 @@ Chuyển sang spec 012 research R13.
 
   | Căn cứ đã kiểm câu trích | Kết luận |
   |---|---|
-  | `repeals`/`replaces` nhắm vào cả văn bản, `effective_from` ≤ mốc | `het_hieu_luc_toan_bo`, `valid_to = effective_from − 1 ngày` |
-  | `valid_from` của chính văn bản > mốc | `chua_co_hieu_luc` |
-  | `repeals`/`replaces`/`amends` nhắm vào Điều/Khoản cụ thể, hoặc `amends` không nêu vị trí và không có `partial` (chủ dự án duyệt 2026-12-28), `effective_from` ≤ mốc | `het_hieu_luc_mot_phan` |
+  | `repeals`/`replaces`/`ends_guidance` nhắm vào cả văn bản, `effective_from` ≤ mốc | `het_hieu_luc_toan_bo`, `valid_to = effective_from − 1 ngày` |
+  | `valid_to` của chính văn bản (sau khi áp `reschedules`) < mốc (thêm 2026-12-30) | `het_hieu_luc_toan_bo` |
+  | `valid_from` của chính văn bản (sau khi áp `reschedules`) > mốc | `chua_co_hieu_luc` |
+  | `repeals`/`replaces`/`amends`/`ends_guidance` nhắm vào Điều/Khoản cụ thể, hoặc `amends` không nêu vị trí và không có `partial` (chủ dự án duyệt 2026-12-28), `effective_from` ≤ mốc | `het_hieu_luc_mot_phan` |
+  | Mục `effective_exceptions` có `valid_to` < mốc (thêm 2026-12-30) | `het_hieu_luc_mot_phan` |
   | Trang nguồn đã lưu ghi tình trạng hiệu lực | Theo trang; ghi "Ngưng hiệu lực" (cả "một phần") thì không kết luận, mã `suspension` (chủ dự án duyệt 2026-12-28); hết hiệu lực toàn bộ thì lấy cả ngày hết làm `valid_to`, trang không ghi ngày thì B4 báo `missing_required` |
   | Danh mục ghi `chua_co_hieu_luc` nhưng `valid_from` ≤ mốc | `con_hieu_luc` |
   | Không có căn cứ nào ở trên | Không kết luận, giữ danh mục |
@@ -237,6 +268,7 @@ Chuyển sang spec 012 research R13.
 - VBHN: quan hệ sửa đổi đã gộp (`consolidated_through`) không làm VBHN hết hiệu lực một phần; chỉ xét văn bản sửa đổi sau đó.
 - VBHN: `valid_from` là ngày của văn bản gốc ghi ở phần mở đầu (spec 001 FR-031), nên VBHN đã gộp phần sửa đổi chưa có hiệu lực không vì thế mà thành
   `chua_co_hieu_luc`; chỉ các Khoản bị sửa mang ngày muộn hơn (R12).
+- Phần hướng dẫn chờ xác nhận (FR-041) không làm đổi `status`: người duyệt chưa quyết thì chưa có căn cứ.
 - **`provenance.status`**: `method = file_text`, câu trích và `evidence_file` là văn bản chứa điều khoản, có thể là văn bản khác với văn
   bản đang xét.
 - **Lý do**: danh mục ghi tay từ kết quả tìm kiếm nên dễ cũ; điều khoản thi hành là căn cứ gốc và kiểm được bằng máy. Constitution II:
@@ -349,3 +381,59 @@ Chuyển sang spec 012 research R22.
   quy định tại …"; LD-52 tự ghi hết hiệu lực từ 01/3/2027 "trừ các trường hợp sau"; LD-22 cũng có một câu "trừ". Chưa gặp câu ngưng, ngừng hay đình chỉ hiệu lực nào, nhưng mẫu của code chỉ nhận chữ "ngưng"
   đứng liền trước "hiệu lực", "thi hành", "áp dụng". Cách lưu ngoại lệ theo từng đối tượng chưa làm: phải mô tả điều kiện áp dụng, không chỉ ngày và vị trí.
 - **Giới hạn**: bộ mẫu nhỏ, chưa có ca hai văn bản không cùng họ trùng chữ. Mẫu câu chốt lại sau lô T024.
+
+## R25. Thống nhất trục thời gian, tạm ngưng, ngoại lệ, "kể từ ngày ký"
+
+- **Quyết định** (chủ dự án duyệt 2026-12-30): khoảng hiệu lực ở cấp Khoản là nguồn duy nhất để xét hiệu lực; `status` chỉ để hiển thị. Cách lưu: spec 001 FR-032, FR-033, FR-034.
+  Hai mốc khi truy xuất (ngày áp dụng và ngày hỏi): spec 012 FR-004.
+- **Căn cứ pháp lý**: khoản 2 Điều 58 Luật 64/2025/QH15: văn bản áp dụng cho hành vi, sự kiện xảy ra khi văn bản đang có hiệu lực, trừ khi có quy định hiệu lực trở về trước.
+  Khoản 2 Điều 56: văn bản ngưng phải ghi rõ thời điểm ngưng và thời điểm tiếp tục có hiệu lực, nên lưu được thành khoảng ngày. Đã đối chiếu toàn văn trên
+  Cổng Thông tin điện tử Chính phủ ngày 2026-12-30; Luật 87/2025/QH15 (PDF Công báo) không sửa hai điều này. Từ 2027-03-01, Luật 32/2026/QH16 thay cả hai luật và giữ hai nguyên tắc trên
+  (khoản 2 Điều 68, khoản 3 Điều 66). Ba luật này chưa có trong danh mục.
+- **Căn cứ đo**, 2026-12-30, 60 file docx quy phạm đã tải, đếm bằng mẫu câu:
+  - 36 văn bản có câu hết hiệu lực, bãi bỏ, thay thế kèm số hiệu, tổng 47 câu: 40 câu ở phần cuối (3 Điều cuối hoặc 10% số Điều cuối), 5 câu sau chữ ký (chú thích, phụ lục), 1 câu ở giữa,
+    1 câu ở Điều đầu tiên. Vì vậy phải quét cả văn bản, không chỉ phần đầu hoặc phần cuối.
+  - 59 văn bản ghi ngày có hiệu lực cụ thể; văn bản còn lại (LD-78) ghi "kể từ ngày ký ban hành".
+- **Giới hạn**: văn bản không tự nói nó đã bị thay về sau. Trong 133 dòng danh mục chưa rõ tình trạng, chỉ 1 dòng (CH-44) được nhắc trong các câu trên; phần lớn dòng còn lại chưa tải file.
+- Văn bản hướng dẫn khi luật được hướng dẫn bị thay hoặc sửa: đã quyết, xem R26.
+- **Đã xét**: thêm giá trị `status` cho "tạm ngưng" (`status` là kết luận tại một mốc, không mang được ngày bắt đầu và kết thúc); lùi `valid_to` theo ngoại lệ (người không thuộc diện ngoại lệ sẽ
+  nhận quy định đã hết).
+
+## R26. Văn bản hướng dẫn khi văn bản được hướng dẫn thay đổi, và ba dạng ngày còn thiếu
+
+- **Quyết định** (chủ dự án duyệt 2026-12-30): FR-041, FR-016 ý 12, 15, 16, SC-012; spec 001 FR-031, FR-035 đến FR-037. Máy liệt kê phần hướng dẫn cần xem, người duyệt quyết, máy không tự đặt ngày hết hiệu lực.
+- **Căn cứ pháp lý**. Luật 64/2025 và 32/2026 đọc toàn văn trên Cổng Thông tin điện tử Chính phủ ngày 2026-12-30, Luật 87/2025 đọc ở PDF Công báo. Văn bản hướng dẫn, tùy ngày văn bản được hướng dẫn thay đổi:
+
+  | Ngày thay đổi | Quy định | Văn bản hướng dẫn |
+  |---|---|---|
+  | Từ 2027-03-01 | Khoản 2 Điều 67 Luật 32/2026/QH16 | Hết hiệu lực theo, toàn bộ hoặc một phần, trừ trường hợp được công bố tiếp tục có hiệu lực. Văn bản công bố là văn bản hành chính, đăng công báo điện tử |
+  | 2025-07-01 đến 2027-02-28 | Khoản 2 Điều 57 Luật 64/2025/QH15, bản sửa của Luật 87/2025/QH15 | Như trên, khi văn bản được hướng dẫn bị thay thế hoặc sửa đổi, bổ sung |
+  | 2025-04-01 đến 2025-06-30 | Khoản 2 Điều 57 Luật 64/2025/QH15, bản gốc | Tiếp tục có hiệu lực nếu không trái văn bản mới, trừ trường hợp được công bố hết hiệu lực |
+  | Trước 2025-04-01 | Luật ban hành văn bản năm 2015 | Chưa kiểm chữ |
+
+  Thời hạn công bố hiện nay: trước ngày văn bản mới có hiệu lực (khoản 5 Điều 4 Nghị định 78/2025/NĐ-CP, đã sửa; mới đọc qua tài liệu nghiệp vụ, chưa đối chiếu nghị định). Khoản 3 Điều 67 Luật 32/2026 giao Chính phủ
+  quy định chi tiết; nghị định đó chưa thấy ban hành, phải theo dõi. Vì vậy nhãn đổi đúng ở ngày D (spec 012 FR-044): tới ngày đó mà chưa thấy công bố thì nhiều khả năng phần hướng dẫn đã hết hiệu lực.
+  Ba dạng ngày: hiệu lực trở về trước (Điều 65, khoản 2 Điều 68); điều chỉnh hiệu lực, kéo dài thời hạn áp dụng bằng nghị quyết hành chính (khoản 2 Điều 66); hết thời hạn ghi trong văn bản (điểm a khoản 1 Điều 67).
+- **Căn cứ đo**, 2026-12-30, trên file đã tải, chỉ đọc:
+  - Quy tắc "cùng Điều, bỏ `partial` và `supplements`" thử với Luật 52/2026/QH16 và hai văn bản hướng dẫn Bộ luật Lao động: Nghị định 145/2020/NĐ-CP (25 vị trí được hướng dẫn) và Thông tư 10/2020/TT-BLĐTBXH (3 nhóm vị trí).
+    Kết quả là ba phần: Điều 54, Điều 92, Điều 73. Kế hoạch triển khai Luật 52/2026 (Quyết định 2559/QĐ-TTg, đọc qua bài của Tạp chí Luật sư Việt Nam) giao sửa hai văn bản này ở đúng ba phần đó, không thừa, không thiếu.
+  - Tính cả thay cụm từ thì Nghị định 145/2020 thêm 5 Điều (12, 21, 107, 116, 185), đều chỉ đổi tên cơ quan hoặc cụm từ.
+  - So theo Khoản cũng ra ba phần trên. Vẫn chọn so theo Điều: 23 trong 25 vị trí của Nghị định 145/2020 ghi tới Khoản, 20 trong đó là khoản giao quyền ("Chính phủ quy định chi tiết Điều này"). Luật sửa khoản 1 mà giữ khoản
+    giao quyền thì so theo Khoản sẽ không thấy.
+  - LD-102 hướng dẫn LD-99. Nghị định 374/2025/NĐ-CP thay LD-99 từ 2026-01-01, còn danh mục ghi LD-102 bị bãi bỏ từ 2027-01-15 (theo báo, chưa đối chiếu văn bản). Chỉ ghi quan hệ bãi bỏ thì LD-102 bị trả như đang áp dụng
+    trong cả năm 2026. Vì vậy phần hết sau ngày D vẫn phải chờ xác nhận.
+  - 21 file docx có `role = Hướng dẫn`: 12 tự ghi là quy định chi tiết hoặc hướng dẫn, 9 không ghi. Vì vậy chỉ `role` của danh mục thì cảnh báo, không chặn.
+  - Trở về trước: 59 file docx, 50 file đọc được ngày có hiệu lực. Ở Điều hiệu lực, chuyển tiếp và ba Điều cuối có 3 câu, cả 3 đúng (LD-15, LD-99, LD-102); quét mọi Điều bằng mẫu rộng hơn ra 14 câu, 10 câu là ví dụ.
+  - Hết riêng: LD-12 cho khoản 8 Điều 69 có hiệu lực đến hết 2025-12-31; LD-98 có một điểm hết theo sự kiện, không có ngày. Đổi ngày: Luật 43/2024/QH15 (DD-17, chưa tải) đưa Luật Đất đai 2024 lên 2024-08-01.
+  - Mẫu tự hết: LD-52 ghi hết hiệu lực từ 2027-03-01. `be/intake/status_rules.py` chưa xét `valid_to` của chính văn bản, nên R19 có thêm một dòng.
+- **Chọn không kéo theo khi chỉ bổ sung hoặc thay cụm từ**: luật coi "được sửa đổi, bổ sung" là hết hiệu lực một phần (điểm b khoản 1 Điều 67), nhưng chữ mà văn bản hướng dẫn dựa vào vẫn còn. Vẫn đếm riêng để người duyệt xem khi cần.
+- **Đã xét**:
+  - Máy tự đặt `valid_to` cho phần hướng dẫn: sai khi cơ quan đã công bố tiếp tục; phần nào hết theo phải đọc nội dung mới biết.
+  - Coi văn bản hướng dẫn vẫn còn hiệu lực tới khi thấy câu bãi bỏ (như hiện nay): trái khoản 2 Điều 67.
+  - Dùng lại `repeals` cho phần hướng dẫn hết theo: câu trả lời sẽ nói sai là "bị bãi bỏ".
+  - Lùi `valid_from` theo ngày áp dụng trở về trước: câu trích không còn khớp giá trị, và người ngoài diện bị áp quy định mới.
+  - Sửa ngày trong meta khi văn bản khác đổi ngày hiệu lực: câu trích của chính văn bản không còn khớp (spec 001 FR-015).
+  - Tài liệu tìm hiểu về thời hạn hiệu lực trong `Doc_for_v2` (2026-12-30): lấy ý lưu hiệu lực trở về trước, đổi ngày, hết riêng từng khoản và bộ câu hỏi trước, sau ngày đổi. Không lấy: tìm ngày bằng biểu thức chính quy thay cho
+    B3; tự duyệt khi độ tin cậy cao (constitution II); cảnh báo cố định 45 ngày (IngestReport nêu số ngày còn lại); PostgreSQL và hai trục thời gian.
+- **Giới hạn**: văn bản công bố tiếp tục có hiệu lực do người tìm; tự tìm thuộc phạm vi spec 008, nhưng spec đó chưa có yêu cầu này. Quy tắc mới thử trên một luật sửa đổi và hai văn bản hướng dẫn, chưa thử ở lĩnh vực khác. LD-42 cũng nằm trong kế hoạch nhưng là ảnh quét nên
+  chưa thử.
