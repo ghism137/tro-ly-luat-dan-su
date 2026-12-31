@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 
 from intake.b4_expiry_dates import end_date_matches, scan_effect_dates
 from intake.b4_guidance_refs import article_of, law_citations, load_law_nodes
@@ -21,7 +21,8 @@ GUIDANCE_AFFECTED = "guidance_affected"
 _EXEMPT_ROLES = frozenset({"hieu_luc", "chuyen_tiep", "trach_nhiem"})
 
 _GUIDE_CUE = re.compile(
-    r"(?<!không\s)(?<!chưa\s)(?:quy\s+định\s+chi\s+tiết|hướng\s+dẫn(?:\s+(?:thi\s+hành|thực\s+hiện|áp\s+dụng))?)",
+    r"(?<!không\s)(?<!chưa\s)(?:quy\s+định\s+chi\s+tiết"
+    r"|(?<!người\s)(?<!cán\sbộ\s)hướng\s+dẫn(?!\s+viên\b(?!\s+chức))(?:\s+(?:thi\s+hành|thực\s+hiện|áp\s+dụng))?)",
     re.I,
 )
 _TITLE_AMEND = re.compile(
@@ -67,10 +68,8 @@ def _is_guiding_title(title: str, own_num: str | None) -> bool:
     norm = join_numbers(normalize(title))
     if not norm or _TITLE_AMEND.match(norm):
         return False
-    m = _GUIDE_CUE.search(norm)
-    if not m or _NEGATION.search(norm[:m.start()]):
-        return False
-    return _has_other_doc(norm[m.end():], own_num)
+    return any(not _NEGATION.search(norm[:m.start()]) and _has_other_doc(norm[m.end():], own_num)
+               for m in _GUIDE_CUE.finditer(norm))
 
 
 def _clause_guides(clause: str, leads: list[str], own_num: str | None) -> bool:
@@ -258,15 +257,12 @@ def guidance_items(inputs, context, relations: Iterable[Mapping], merged_meta: M
             covered = {article_of(r["target_locator"]) for r in art_guides}
             cited, divs = citations.get(loc, (set(), []))
             missing = sorted(cited - covered)
-            if not art_guides:
-                if missing:
-                    missed[loc] = missing
-                elif divs:
-                    unk_divs[loc] = divs
-                else:
-                    unlisted.append(loc)
-            elif missing:
+            if missing:
                 missed[loc] = missing
+            if divs:
+                unk_divs[loc] = divs
+            if not art_guides and not missing and not divs:
+                unlisted.append(loc)
         if not (unlisted or missed or unk_divs):
             continue
         parts = []
@@ -274,7 +270,8 @@ def guidance_items(inputs, context, relations: Iterable[Mapping], merged_meta: M
             parts.append("Điều có dẫn luật mà B3 chưa ghi: "
                          + ", ".join(f"{k} (thiếu {', '.join(v)})" for k, v in sorted(missed.items())))
         if unk_divs:
-            parts.append("Điều dẫn Chương/Mục khi kho chưa có cấu trúc của " + law_id + " để tách Điều, người duyệt tự ghi: "
+            parts.append(f"Điều dẫn Chương/Mục khi kho chưa có cấu trúc của {law_id} để tách Điều, "
+                         "người duyệt tự ghi: "
                          + ", ".join(f"{k} ({'; '.join(v)})" for k, v in sorted(unk_divs.items())))
         if unlisted:
             parts.append("Điều chưa có dòng guides: " + ", ".join(unlisted))

@@ -217,7 +217,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
         r for r in inputs.approved_relations
         if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))
     checked, relations = check_relations(ours, new_lines, merged_meta=meta, manifest=manifest, by_person=written)
-    relations = preserve_unaffected(relations, inputs.approved_relations, dropped_unaffected)
+    relations = preserve_unaffected(relations, inputs.approved_relations, dropped_unaffected, own_files)
 
     # Held against today's entries too, whatever the report said.
     shown = {(e["key"], e["code"]) for e in items}
@@ -273,6 +273,8 @@ def _format_refusal(entry: Mapping) -> str:
         dates = detail.split("(", 1)[1].split(")", 1)[0] if "(" in detail and ")" in detail else detail
         return (f"{entry['key']} ({entry['code']}: còn thiếu {dates}; ghi thêm mục vào proposed.meta.json "
                 "rồi chạy lại B4, hoặc drop kèm note)")
+    if entry.get("kind") == "relation" and entry.get("detail"):
+        return f"{entry['key']} ({entry['code']}: {entry['detail']})"
     return f"{entry['key']} ({entry['code']})"
 
 

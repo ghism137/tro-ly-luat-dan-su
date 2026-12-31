@@ -16,9 +16,9 @@ from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from intake.locators import clause_of, depth, position_unknown
+from intake.locators import clause_of, position_unknown
 
-from .v2_guidance_dates import apply_guidance_dates, guidance_date_relations_on, guidance_date_warnings
+from .v2_guidance_dates import apply_guidance_dates, closes, guidance_date_relations_on, guidance_date_warnings
 from .v2_leads import lead_spans
 from .v2_positions import Positions
 from .v2_validity_dates import (apply_position_dates, apply_retroactive, apply_whole_reschedules, reschedule_conflict,
@@ -61,14 +61,6 @@ def boundaries(nodes: list[dict], exceptions: Collection[str], amended: Collecti
     places = Positions(nodes)
     wanted = [*exceptions, *(places.unit(loc) for loc in amended if loc)]
     return frozenset(node["locator"] for loc in wanted for node in places.named(loc))
-
-
-def _closes(relation: dict, position: str | None, new_text_in_kho: bool) -> bool:
-    """Does the old text of the unit stop applying when the relation takes effect?"""
-    if new_text_in_kho:  # a consolidated text that has chunks holds the new text in full
-        return True
-    return (relation["type"] != "supplements" and not relation.get("partial")
-            and (position is None or clause_of(position) == position))
 
 
 def _day_before(day: str) -> str:
@@ -124,7 +116,7 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
             if merged:
                 merged_from[i].append(day)
                 merged_minor[i].append(relation["type"] == "supplements" or bool(relation.get("partial")))
-            elif _closes(relation, position, in_kho):
+            elif closes(relation, position, in_kho):
                 closed[i].append(_day_before(day))
         if home is own and hit:  # a position of the old text that is not there marks no chunk: say so
             for loc in {loc for e in relation.get("exceptions") or () for loc in e["locators"] or ()}:

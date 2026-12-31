@@ -128,11 +128,20 @@ def relation_lines(lines: list[str], review: Review, items: list[dict], *, today
 
 
 def preserve_unaffected(relations: list[dict], approved: Iterable[Mapping],
-                        dropped_unaffected: Collection[str]) -> list[dict]:
+                        dropped_unaffected: Collection[str], own_files: Collection[str] = ()) -> list[dict]:
     """Keep stored `unaffected_by` on re-approved `guides` rows unless explicitly dropped; merge new ones."""
     stored = {r["relation_id"]: r for r in approved if r.get("type") == "guides" and r.get("unaffected_by")}
     if not stored:
         return relations
+    kept_ids = {rel["relation_id"] for rel in relations}
+    for rid, old_rel in stored.items():
+        if (old_rel["provenance"].get("evidence_file") in own_files
+                and rid not in kept_ids and rid not in dropped_unaffected):
+            key = line_key(old_rel)
+            raise ApproveError(
+                f"dòng {key} đang giữ unaffected_by không còn trong bản mới: giữ lại dòng đó, "
+                f"hoặc drop bằng key {key}|unaffected_by"
+            )
     out = []
     for rel in relations:
         rid = rel["relation_id"]

@@ -35,6 +35,15 @@ class Unit:
     locator: str | None
     rewrite_from: str
     valid_to: str | None
+    parts: tuple[str, ...] = ()
+
+
+def closes(relation: Mapping, position: str | None, new_text_in_kho: bool = False) -> bool:
+    """Does the old text of the unit stop applying when the relation takes effect (R12)?"""
+    if new_text_in_kho:
+        return True
+    return (relation["type"] != "supplements" and not relation.get("partial")
+            and (position is None or clause_of(position) == position))
 
 
 def day_before(day: str) -> str:
@@ -69,10 +78,12 @@ def apply_guidance_dates(home: Mapping, relations: Iterable[Mapping], places: Po
         if hit and pos and pos.startswith("d") and clause_of(pos) != pos:
             points[(rel["relation_id"], pos)] = points.get((rel["relation_id"], pos), False) or bool(places.named(pos))
         end_day = day_before(rel["effective_from"]) if rel["type"] == "ends_guidance" else rel["effective_to"]
+        if closes(rel, pos):
+            for i in hit:
+                closed[i].append(end_day)
         for i in hit:
             refs[i].add(rel["relation_id"])
             seen.add(rel["relation_id"])
-            closed[i].append(end_day)
 
 
 def guidance_date_warnings(relations: Iterable[Mapping], built: list, known: dict[str, dict],
@@ -103,6 +114,8 @@ def _own_and_rescheduled_ends(meta: Mapping, relations: list[dict]
     for rel in relations:
         if rel["type"] == "continues" and rel.get("effective_to") is not None and target_of(rel)[0] in family:
             _, pos = target_of(rel)
+            if not closes(rel, pos):
+                continue
             if pos is None:
                 if eff_vt is None or rel["effective_to"] < eff_vt:
                     eff_vt = rel["effective_to"]
@@ -121,8 +134,8 @@ def primary_changes(metas: Mapping[str, Mapping], relations: list[dict]) -> list
         root = family_root(doc_id, metas)
         _, eff_vt, part_ends, clash = _own_and_rescheduled_ends(meta, relations)
         whole_rels = {day_before(r["effective_from"]) for r in relations
-                      if r["type"] in _WHOLE_END and not r.get("partial")
-                      and target_of(r)[0] in family and target_of(r)[1] is None}
+                      if r["type"] in _WHOLE_END and target_of(r)[0] in family
+                      and target_of(r)[1] is None and closes(r, None)}
         if not clash and eff_vt is not None and eff_vt not in whole_rels:
             out.append(Change(root, None, None, day_after(eff_vt), False, True, None, doc_id))
         for loc, day in sorted(part_ends.items()):
@@ -141,14 +154,22 @@ def primary_changes(metas: Mapping[str, Mapping], relations: list[dict]) -> list
     return out
 
 
+def _node_parts(node: dict) -> tuple[str, ...]:
+    kids = node.get("children") or ()
+    if not kids:
+        return (node["locator"],)
+    return tuple(loc for kid in kids for loc in _node_parts(kid))
+
+
 def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | None) -> list[Unit]:
     """Effective `(rewrite_from, valid_to)` per leaf unit when chunks have not been built yet (B4)."""
     doc_id = meta["doc_id"]
     family = {doc_id, meta.get("consolidates")} - {None}
     eff_vf, eff_vt, part_ends, _ = _own_and_rescheduled_ends(meta, relations)
     for rel in relations:
-        if rel["type"] in _WHOLE_END and not rel.get("partial") and target_of(rel)[0] in family:
-            if target_of(rel)[1] is None:
+        if rel["type"] in _WHOLE_END and target_of(rel)[0] in family:
+            _, r_pos = target_of(rel)
+            if r_pos is None and closes(rel, r_pos):
                 end_day = day_before(rel["effective_from"])
                 if eff_vt is None or end_day < eff_vt:
                     eff_vt = end_day
@@ -161,12 +182,17 @@ def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | Non
     excs = [(loc, e["valid_from"]) for e in meta.get("effective_exceptions") or () for loc in e.get("locators") or ()]
     resched_starts = [(target_of(r)[1], r["new_valid_from"]) for r in reschedules_on(meta, relations)
                       if target_of(r)[1] is not None and r.get("new_valid_from") is not None]
-    leaves: list[str] = []
+    leaves: list[tuple[str, tuple[str, ...]]] = []
     for art in (n for n in nodes if n.get("level") == "dieu"):
         clauses = [c for c in art.get("children") or () if c.get("level") == "khoan"]
-        leaves += [c["locator"] for c in clauses] if clauses else [art["locator"]]
+        if clauses:
+            leaves += [(c["locator"], _node_parts(c)) for c in clauses]
+        else:
+            leaves.append((art["locator"], _node_parts(art)))
+    for app in (n for n in nodes if n.get("level") == "phu-luc"):
+        leaves.append((app["locator"], (app["locator"],)))
     units: list[Unit] = []
-    for loc in leaves:
+    for loc, parts in leaves:
         vf, vt = base_vf, eff_vt
         for e_loc, e_vf in excs + resched_starts:
             if overlaps(e_loc, loc) and e_vf > vf:
@@ -179,12 +205,12 @@ def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | Non
             if overlaps(p_loc, loc) and (vt is None or p_vt < vt):
                 vt = p_vt
         for r in relations:
-            if r["type"] in _WHOLE_END and not r.get("partial") and target_of(r)[0] in family:
+            if r["type"] in _WHOLE_END and target_of(r)[0] in family:
                 r_loc = target_of(r)[1]
-                if r_loc is not None and overlaps(r_loc, loc) and not (
+                if r_loc is not None and closes(r, r_loc) and overlaps(r_loc, loc) and not (
                         meta.get("is_consolidated") and r["source_doc_id"] in (meta.get("consolidated_through") or ())):
                     end = day_before(r["effective_from"])
                     if vt is None or end < vt:
                         vt = end
-        units.append(Unit(doc_id, None, loc, vf, vt))
+        units.append(Unit(doc_id, None, loc, vf, vt, parts))
     return units

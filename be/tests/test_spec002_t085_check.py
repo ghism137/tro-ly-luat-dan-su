@@ -68,7 +68,6 @@ class GuidesMissingCheckTests(b5.DataCase):
                 self.assertIn(GUIDES_MISSING, self._codes(title, scope))
 
     # FR-041 ý 1: "hướng dẫn viên", "người hướng dẫn tập nghề" is not "quy định chi tiết hoặc hướng dẫn thi hành".
-    @unittest.expectedFailure
     def test_guide_as_a_job_is_not_a_guiding_text(self):
         cases = (
             ("NGHỊ ĐỊNH Quy định chế độ đối với người hướng dẫn tập nghề theo Bộ luật Lao động", "Quy định chung."),
@@ -88,7 +87,6 @@ class GuidesMissingCheckTests(b5.DataCase):
         self.assertIn(GUIDES_MISSING, {i["code"] for i in self.report()["items"]})
 
     # FR-041 ý 7: "Dẫn Chương, Mục mà kho chưa có cấu trúc của luật thì mục nêu rõ để người duyệt tự ghi các Điều".
-    @unittest.expectedFailure
     def test_unresolved_section_is_named_even_when_the_article_has_a_line_or_another_citation(self):
         scope = f"Nghị định này quy định chi tiết một số điều của Luật số {LAW_A}."
         both = f"Thực hiện Điều 10 Luật số {LAW_A} và Mục 3 Chương III Luật số {LAW_A}."
@@ -127,7 +125,6 @@ class DecisionCheckTests(b5.DataCase):
         self.assertEqual(saved["unaffected_by"], [ENTRY])
 
     # data-model §5: unaffected_by "giữ nguyên khi duyệt lại, chỉ mất khi review.json ghi drop".
-    @unittest.expectedFailure
     def test_unaffected_by_is_not_lost_when_b3_writes_the_line_differently(self):
         self._guide()
         self.approved("LD-01", [ACCEPT_STATUS, _override(ENTRY)])
@@ -140,7 +137,6 @@ class DecisionCheckTests(b5.DataCase):
         self.assertIn(ENTRY, [e for r in self.lines("relations.jsonl") for e in r.get("unaffected_by") or ()])
 
     # FR-041 ý 3: `from` is the day D of the change; here the reviewer records it while approving the changing law.
-    @unittest.expectedFailure
     def test_wrong_day_is_refused_when_recorded_with_the_changing_law(self):
         self.item("LD-01", LAW_A, doc_type="luat")
         self.approved("LD-01")
@@ -158,7 +154,7 @@ class DecisionCheckTests(b5.DataCase):
         self.review("LD-03", [ACCEPT_STATUS], add_relations=[wrong])
         self.refused("resolves", catalog_id="LD-03")
 
-    # FR-041 ý 3: each decision clears only its own change, so one announcement must be able to clear two of them.
+    # chờ chủ dự án quyết relation_id
     @unittest.expectedFailure
     def test_one_announcement_can_continue_a_part_against_two_changes(self):
         self._guide()

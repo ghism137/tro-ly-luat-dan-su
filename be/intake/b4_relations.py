@@ -13,6 +13,7 @@ from intake.b4_body_amend import said_by_body
 from intake.b4_check import Inputs
 from intake.b4_dates import date_failure, preamble_date, source_valid_from
 from intake.b4_guidance import check_guidance_relation
+from intake.b4_guidance_decisions import check_batch_guidance_decisions, dedupe_relations
 from intake.b4_headings import renamed_targets
 from intake.b4_items import WARN, item
 from intake.b4_lead import lead_names
@@ -237,28 +238,6 @@ def _read(lines: Iterable[str], context: _Context, items: list[dict],
     return out
 
 
-def _unique(rows: list[tuple[int, dict]], items: list[dict]) -> list[dict]:
-    """One relation per `relation_id`. Repeats are reported; repeats that disagree on the date are all dropped."""
-    groups: dict[str, list[tuple[int, dict]]] = {}
-    for number, row in rows:
-        groups.setdefault(row["relation_id"], []).append((number, row))
-    out = []
-    for group in groups.values():
-        first = group[0][1]
-        if len(group) > 1:
-            lines = ", ".join(str(number) for number, _ in group)
-            if len({row["effective_from"] for _, row in group}) > 1:
-                items.append(item("value_mismatch", line_key(first), f"Dòng {lines} trùng quan hệ nhưng khác ngày",
-                                  kind="relation"))
-                continue
-            items.append(item("agent_conflict", line_key(first), f"Dòng {lines} trùng quan hệ, chỉ giữ một",
-                              severity=WARN, kind="relation"))
-            if any(row.get("partial") for _, row in group):
-                first["partial"] = True
-        out.append(first)
-    return out
-
-
 def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mapping,
                     manifest: Iterable[Mapping] = (), by_person: Collection[int] = ()) -> tuple[list[dict], list[dict]]:
     """`(queue entries, relations that passed)`.
@@ -267,7 +246,10 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
     the approved meta of source documents other than this one. `by_person`: numbers (from 1) of a reviewer's lines.
     """
     context, items = _Context(inputs, merged_meta, manifest), []
-    relations = _unique(_read(lines, context, items, by_person), items)
+    own = own_file_names((inputs.intake, *inputs.stored))  # its stored rows are replaced by the lines above
+    stored = [r for r in inputs.approved_relations if r["provenance"].get("evidence_file") not in own]
+    relations = dedupe_relations(_read(lines, context, items, by_person), items)
+    relations = check_batch_guidance_decisions(context, relations, stored, items)
     if context.is_vbhn:  # a change of a Chương or Mục name only leaves the Điều under it in force
         renamed = renamed_targets(inputs.text, inputs.structure)
         for row in relations:
@@ -293,7 +275,5 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
             for r in [*relations, *inputs.approved_relations]):
         items.append(item("partial_repeal_without_relation", "status",
                           "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
-    own = own_file_names((inputs.intake, *inputs.stored))  # its stored rows are replaced by the lines above
-    stored = [r for r in inputs.approved_relations if r["provenance"].get("evidence_file") not in own]
     items += extra_document_items(inputs, context, relations, stored, merged_meta)
     return items, relations

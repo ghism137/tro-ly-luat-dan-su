@@ -55,7 +55,6 @@ class _Case(GuidanceChunkCase):
 
 class PartialDecisionTests(_Case):
     # R12: ends_guidance closes "như repeals"; a point alone sets no valid_to on the rest of its Khoản.
-    @unittest.expectedFailure
     def test_ending_one_point_does_not_close_the_whole_clause(self):
         law, guide = self._law(), self._doc(_GUIDE, _POINTS)
         repeal = _rel(_R2, "repeals", _GUIDE, "d2k1pa", src=_OTHER)
@@ -65,7 +64,6 @@ class PartialDecisionTests(_Case):
         self.assertIsNone(self._chunks(law, guide, relations=[_GUIDES, _AMEND, end])["d2k1"]["valid_to"])
 
     # spec 001 FR-017, research R12: a relation with partial = true sets no valid_to.
-    @unittest.expectedFailure
     def test_partial_ends_guidance_does_not_close_the_article(self):
         end = _dec_rel(_R2, "ends_guidance", _GUIDE, {"change": _R1, "from": _D}, target_loc="d2",
                        effective_from=_D, src=_LAW_B) | {"partial": True}
@@ -73,14 +71,12 @@ class PartialDecisionTests(_Case):
         self.assertIsNone(chunks["d2"]["valid_to"])
 
     # FR-041 ý 3: a decision clears only its part; Khoản 2 has none but shares the chunk with Khoản 1.
-    @unittest.expectedFailure
     def test_continuing_one_clause_keeps_the_other_clause_pending(self):
         chunks = self._chunks(self._law(), self._doc(_GUIDE),
                               relations=[_GUIDES, _AMEND, _continues(_R2, _GUIDE, "d2k1")])
         self.assertTrue([c for loc, c in chunks.items() if loc.startswith("d2") and "guidance_pending" in c])
 
     # Same rule one level down: point b) has no decision.
-    @unittest.expectedFailure
     def test_continuing_one_point_keeps_the_clause_pending(self):
         law, guide = self._law(), self._doc(_GUIDE, _POINTS)
         cut = _rel(_R3, "amends", _GUIDE, "d2k1", "2096-01-01", _OTHER, partial=True)
@@ -89,7 +85,6 @@ class PartialDecisionTests(_Case):
         self.assertIn("guidance_pending", self._chunks(law, guide, relations=relations)["d2k1"])
 
     # FR-041 ý 3: a decision on the appendix filed apart is about that appendix, not about the body.
-    @unittest.expectedFailure
     def test_decision_on_a_separate_appendix_does_not_clear_the_body(self):
         chunks = self._chunks(self._law(), self._doc(_GUIDE), self._appendix(),
                               relations=[_GUIDES, _AMEND, _continues(_R2, _PL, None)])
@@ -104,7 +99,6 @@ class UnbuiltAndAppendixTests(_Case):
         return res
 
     # FR-041 ý 2, ý 3: Điều 2 of the decree stays pending, so the circular guiding it does too.
-    @unittest.expectedFailure
     def test_decision_on_another_article_of_a_blocked_decree_does_not_clear_the_circular(self):
         def pending(res):
             return [c for c in res.chunks if c["doc_id"] == _CIRC and "guidance_pending" in c]
@@ -112,14 +106,12 @@ class UnbuiltAndAppendixTests(_Case):
         self.assertTrue(pending(self._blocked_chain([_continues(_R2, _GUIDE, "d3")])))
 
     # FR-041 ý 2, ý 4: every guiding part is listed in IngestReport on every run, whether or not it gave chunks.
-    @unittest.expectedFailure
     def test_blocked_guiding_text_is_still_listed_in_the_report(self):
         guide = self._doc(_GUIDE) | {"file_sha256": "f" * 64}
         _, report = self._report(self._law(), guide, relations=[_GUIDES, _AMEND])
         self.assertIn(_GUIDE, [x["doc_id"] for x in report["guidance_pending"]])
 
     # FR-041 ý 2: a line to the whole law reaches every part of the guiding text, its appendix file included.
-    @unittest.expectedFailure
     def test_separate_appendix_of_a_guiding_text_is_pending(self):
         whole = _guide_rel(_G1, _GUIDE, _LAW_A)
         res = self.build(self._law(), self._doc(_GUIDE), self._appendix(), relations=[whole, _AMEND])
