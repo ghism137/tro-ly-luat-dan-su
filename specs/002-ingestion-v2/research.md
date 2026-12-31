@@ -179,9 +179,12 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   - Ghi `amended_by_ref` = các `relation_id` đã áp, kể cả khi không đặt `valid_to`.
   - **Tạm ngưng và ngoại lệ** (chủ dự án duyệt 2026-12-30): quan hệ `suspends` không đổi `valid_from`, `valid_to`. `exceptions` của quan hệ `repeals`, `replaces` cũng không lùi `valid_to`.
     Cả hai chỉ ghi `relation_id` vào `effect_refs` của chunk ở vị trí bị ngưng hoặc còn được áp dụng (không nêu vị trí thì mọi chunk của văn bản). Truy xuất tra quan hệ để gắn nhãn (spec 012 FR-039).
+    Khoản chia thành nhiều chunk mà vị trí đó chỉ là một điểm thì chỉ ghi vào chunk chứa điểm đó (chủ dự án duyệt 2026-12-31).
   - **Đổi ngày, hết riêng, trở về trước, hướng dẫn** (chủ dự án duyệt 2026-12-30; spec 001 FR-031, FR-035 đến FR-037):
     - `reschedules` áp trước mọi bước khác: `new_valid_from`, `new_valid_to` thay ngày trong meta của văn bản đích, hoặc của vị trí được nêu. Bị đổi nhiều lần thì lấy quan hệ có
       `effective_from` muộn nhất. Vị trí có ngày riêng trong `effective_exceptions` giữ ngày riêng, trừ khi quan hệ nhắm đúng vị trí đó.
+      Văn bản sửa đổi, thay thế hoặc bãi bỏ văn bản khác mà bị đổi `valid_from` thì các quan hệ có source là nó tính theo ngày mới, ở cả văn bản đích lẫn ngày D của FR-041; quan hệ có ngày riêng
+      (câu trích ghi ngày khác ngày chung, hoặc vị trí nguồn có trong `effective_exceptions`) giữ ngày riêng. Dòng trong `relations.jsonl` giữ ngày cũ, vì câu trích phải khớp (chủ dự án duyệt 2026-12-31).
     - Mục `effective_exceptions` có `valid_to`: chunk ở vị trí đó lấy `valid_to` của mục.
     - `retroactive` không đổi `valid_from`; chunk ở vị trí đó có thêm `applies_from`. Quy định cũ giữ nguyên `valid_to`, vì người ngoài diện ở `condition` vẫn theo quy định cũ.
       VBHN đã gộp văn bản sửa đổi không nhận `applies_from`: chunk của chính văn bản sửa đổi mang nó, và khác nhãn nên không bị bỏ khi truy xuất (spec 012 FR-007).
