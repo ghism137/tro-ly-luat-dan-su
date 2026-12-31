@@ -6,6 +6,7 @@ import io
 import re
 import zipfile
 from collections.abc import Collection, Iterable, Mapping
+from functools import lru_cache
 from pathlib import Path
 
 from intake import cross_refs_names as names
@@ -74,29 +75,25 @@ def _articles_of(store: Path, row: Mapping) -> list[dict] | None:
 
     try:
         folder = folder_of(store.parent, row)
-        docs = []
-        for fname, _ in file_list(row):
-            path = folder / fname
-            if not path.is_file():
-                return None
-            data = path.read_bytes()
-            if row["file_format"] == "docx":
-                if not zipfile.is_zipfile(io.BytesIO(data)):
-                    return None
-                docs.append(read_docx(data))
-            elif row["file_format"] == "pdf":
-                if not data.lstrip().startswith(b"%PDF"):
-                    return None
-                docs.append(read_pdf(data))
-            else:
-                return None
-        joined = join(docs)
+        files = tuple((folder / name).read_bytes() for name, _ in file_list(row))
         genre = "consolidated" if row.get("is_consolidated") else "standard"
-        parsed = parse_document(joined.text, genre)
+        return _parsed_articles(files, row["file_format"], genre)
     except Exception:
         return None
-    articles = [n for n in parsed.nodes if n.get("level") == "dieu"]
-    return articles or None
+
+
+@lru_cache(maxsize=64)
+def _parsed_articles(files: tuple[bytes, ...], file_format: str, genre: str) -> list[dict] | None:
+    """Same bytes, same nodes: B4 and B5 ask for one text several times. Callers must not change the result."""
+    docs = []
+    for data in files:
+        if file_format == "docx" and zipfile.is_zipfile(io.BytesIO(data)):
+            docs.append(read_docx(data))
+        elif file_format == "pdf" and data.lstrip().startswith(b"%PDF"):
+            docs.append(read_pdf(data))
+        else:
+            return None
+    return [n for n in parse_document(join(docs).text, genre).nodes if n.get("level") == "dieu"] or None
 
 
 def _owner_id(clean: str, end: int, aliases: dict[str, set[str]], known: Collection[str]) -> str | None:

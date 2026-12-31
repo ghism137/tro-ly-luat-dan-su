@@ -18,6 +18,7 @@ from datetime import date, timedelta
 
 from intake.locators import clause_of, depth, position_unknown
 
+from .v2_guidance_dates import apply_guidance_dates, guidance_date_relations_on, guidance_date_warnings
 from .v2_leads import lead_spans
 from .v2_positions import Positions
 from .v2_validity_dates import (apply_position_dates, apply_retroactive, apply_whole_reschedules, reschedule_conflict,
@@ -37,6 +38,7 @@ class Entry:
     # The same document with a chunk ending at each of the given offsets.
     recut: Callable[[frozenset[int]], Entry] | None = None
     amending: list = field(default_factory=list)  # `v2_amending.Finding` of its units
+    rewrite_from: list[str] = field(default_factory=list)
 
 
 def relations_on(meta: dict, relations: Iterable[dict]) -> list[dict]:
@@ -76,7 +78,8 @@ def _day_before(day: str) -> str:
 def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations: list[dict], present: Collection[str],
             places: Positions, seen: set[str], points: dict[tuple[str, str], bool],
             seen_effects: set[str] | None = None, seen_resched: set[str] | None = None,
-            ) -> tuple[list[tuple[str, str | None, list[str], list[str], str | None]],
+            seen_guidance: set[str] | None = None,
+            ) -> tuple[list[tuple[str, str | None, list[str], list[str], str | None, str]],
                        list[str], list[str], list[str], str | None]:
     """`((valid_from, valid_to, amended_by_ref, effect_refs, applies_from), missing exc, late, missing retro, err)`.
     A chunk whose dates contradict each other is returned like the others. See `_dates` for the other arguments."""
@@ -98,6 +101,7 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
     missing, late = apply_position_dates(own, home, known, places, touched, rescheds, starts, ends, base_vf, r_seen)
 
     merged_from: list[list[str]] = [[] for _ in chunks]
+    merged_minor: list[list[bool]] = [[] for _ in chunks]
     closed: list[list[str]] = [[] for _ in chunks]
     for relation in relations_on(home, relations):
         target, position = target_of(relation)
@@ -119,6 +123,7 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
             seen.add(relation["relation_id"])
             if merged:
                 merged_from[i].append(day)
+                merged_minor[i].append(relation["type"] == "supplements" or bool(relation.get("partial")))
             elif _closes(relation, position, in_kho):
                 closed[i].append(_day_before(day))
         if home is own and hit:  # a position of the old text that is not there marks no chunk: say so
@@ -143,6 +148,10 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
             if seen_effects is not None:
                 seen_effects.add(relation["relation_id"])
 
+    apply_guidance_dates(home, relations, places, touched, chunks, closed, refs,
+                         set() if seen_guidance is None else seen_guidance, points)
+    rewrite = [max([start, *(d for d, minor in zip(m, mf) if not minor)])
+               for start, m, mf in zip(starts, merged_from, merged_minor)]
     starts = [max([start, *merged]) for start, merged in zip(starts, merged_from)]  # never earlier than the text
     for found in entry.amending:
         hit = touched(places.named(found.locator)) if found.last_day else []
@@ -153,20 +162,22 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
     out = []
     for i in range(len(chunks)):
         end = min([d for d in (ends[i], *closed[i]) if d], default=None)
-        out.append((starts[i], end, sorted(refs[i]), sorted(effects[i]), applies[i]))
+        out.append((starts[i], end, sorted(refs[i]), sorted(effects[i]), applies[i], rewrite[i]))
     return out, missing, late, missing_retro, resched_err
 
 
 def _dates(entry: Entry, known: dict[str, dict], relations: list[dict], present: Collection[str], places: Positions,
            seen: set[str], points: dict[tuple[str, str], bool], seen_effects: set[str] | None = None,
-           seen_resched: set[str] | None = None,
-           ) -> tuple[list[tuple[str, str | None, list[str], list[str], str | None]], str | None, list[str], list[str]]:
-    """`((valid_from, valid_to, amended_by_ref, effect_refs, applies_from), block, missing exc, missing retro)`."""
+           seen_resched: set[str] | None = None, seen_guidance: set[str] | None = None,
+           ) -> tuple[list[tuple[str, str | None, list[str], list[str], str | None, str]],
+                      str | None, list[str], list[str]]:
+    """`((valid_from, valid_to, amended_by_ref, effect_refs, applies_from, rewrite_from), block, ...)`."""
     out, missing, late, missing_retro, resched_err = _values(
-        entry, entry.chunks, known, relations, present, places, seen, points, seen_effects, seen_resched)
+        entry, entry.chunks, known, relations, present, places, seen, points, seen_effects, seen_resched,
+        seen_guidance)
     if resched_err:
         return [], resched_err, missing, missing_retro
-    for chunk, (start, end, ids, _, _) in zip(entry.chunks, out):
+    for chunk, (start, end, ids, _, _, _) in zip(entry.chunks, out):
         if end and start > end:
             return [], (f"ngày hiệu lực trái nhau ở {chunk['chunk_id'].split('#')[1]}: valid_from {start} sau "
                         f"valid_to {end} (relation_id: {', '.join(ids) or 'không có'})"), missing, missing_retro
@@ -183,6 +194,7 @@ def _lead_cuts(entry: Entry, known: dict[str, dict], relations: list[dict], pres
     home = known[own["parent_doc_id"]] if own["doc_type"] == "phu_luc" else own
     if not (home.get("effective_exceptions") or home.get("retroactive") or own.get("retroactive")
             or reschedules_on(home, relations) or relations_on(home, relations)
+            or guidance_date_relations_on(home, relations)
             or any(found.last_day for found in entry.amending)):
         return frozenset()
     leads = lead_spans(entry.text, entry.nodes)
@@ -192,7 +204,7 @@ def _lead_cuts(entry: Entry, known: dict[str, dict], relations: list[dict], pres
     values, _, late, _, resched_err = _values(entry, spans, known, relations, present, places, set(), {})
     if late or resched_err:  # the document is blocked, however it is cut
         return frozenset()
-    found = [None if end and start > end else (start, end, app) for start, end, _, _, app in values]
+    found = [None if end and start > end else (start, end, app) for start, end, _, _, app, _ in values]
     return frozenset(cut for (_, cut, _), lead, rest in zip(leads, found[::2], found[1::2]) if lead != rest)
 
 
@@ -243,7 +255,8 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
     blocked = {doc_id: reason for doc_id, reason in {**first, **under_possible, **under_sure}.items()
                if doc_id not in sure}
 
-    warnings, seen, seen_effects, seen_resched, built, points = [], set(), set(), set(), [], {}
+    warnings, seen, seen_effects, seen_resched, seen_g = [], set(), set(), set(), set()
+    built, points = [], {}
     for entry in entries:
         doc_id = entry.meta["doc_id"]
         if doc_id in blocked:
@@ -251,18 +264,20 @@ def apply(entries: list[Entry], known: dict[str, dict], relations: list[dict]) -
         chosen = fitted(entry, sure)
         entry.chunks, entry.warnings = chosen.chunks, chosen.warnings
         dates, _, missing, missing_retro = _dates(
-            entry, known, relations, sure, places(entry), seen, points, seen_effects, seen_resched)
-        for chunk, (start, end, ids, effects, app) in zip(entry.chunks, dates):
+            entry, known, relations, sure, places(entry), seen, points, seen_effects, seen_resched, seen_g)
+        for chunk, (start, end, ids, effects, app, _) in zip(entry.chunks, dates):
             chunk["valid_from"], chunk["valid_to"], chunk["effect_refs"] = start, end, effects
             if ids:
                 chunk["amended_by_ref"] = ids
             if app is not None:
                 chunk["applies_from"] = app
+        entry.rewrite_from = [d[5] for d in dates]
         warnings += [{"code": "effective_exception_not_found", "detail": loc, "doc_id": doc_id} for loc in missing]
         warnings += [{"code": "retroactive_target_not_found", "detail": loc, "doc_id": doc_id}
                      for loc in missing_retro]
         built.append(entry)
     warnings += reschedule_warnings(relations, built, known, seen_resched)
+    warnings += guidance_date_warnings(relations, built, known, seen_g)
     for relation in sorted(relations, key=lambda r: r["relation_id"]):
         target = target_of(relation)[0]
         if relation["type"] == "suspends":

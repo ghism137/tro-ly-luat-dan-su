@@ -37,7 +37,7 @@ _PAGE_STATUS = {
 }
 _ENDING = ("repeals", "replaces", "ends_guidance")
 _EFFECT_CHANGES = ("repeals", "replaces", "amends", "ends_guidance")
-_CHANGING = (*_EFFECT_CHANGES, "reschedules")
+_CHANGING = (*_EFFECT_CHANGES, "reschedules", "continues")
 REPORT_COLUMNS = ("id", "official_number", "old_status", "new_status", "evidence", "evidence_file", "date")
 
 
@@ -131,9 +131,10 @@ def conclude_status(
     catalog = catalog_status or UNKNOWN
     relations = sorted((r for r in relations if r["type"] in _CHANGING), key=_order)
     for relation in relations:
-        if not relation.get("effective_from"):
-            raise ValueError("status: quan hệ bãi bỏ, thay thế, sửa đổi phải có effective_from")
-        _day(relation["effective_from"])
+        if relation["type"] != "continues":
+            if not relation.get("effective_from"):
+                raise ValueError("status: quan hệ bãi bỏ, thay thế, sửa đổi phải có effective_from")
+            _day(relation["effective_from"])
 
     own = valid_from_provenance or {}
     own_end = valid_to_provenance or {}
@@ -144,9 +145,15 @@ def conclude_status(
 
     reschedules = [r for r in relations if r["type"] == "reschedules"]
     eff_vf, vf_basis, eff_vt, vt_basis, resched_clash = apply_reschedules(
-        reschedules, valid_from, started, valid_to, ended_own, part_ends,
-        day_fn=_day, relation_basis=_relation_basis,
-    )
+        reschedules, valid_from, started, valid_to, ended_own, part_ends, day_fn=_day, relation_basis=_relation_basis)
+    for rel in (r for r in relations if r["type"] == "continues" and r.get("effective_to") is not None):
+        end = _day(rel["effective_to"])
+        if not rel.get("target_locator") and "__pl" not in rel["target_doc_id"]:
+            if eff_vt is None or end < _day(eff_vt):
+                eff_vt, vt_basis = rel["effective_to"], _relation_basis(rel)
+        elif (loc := rel.get("target_locator") or rel["target_doc_id"]) not in part_ends or end < _day(
+                part_ends[loc][0]):
+            part_ends[loc] = (rel["effective_to"], _relation_basis(rel))
 
     changes = [r for r in relations if r["type"] in _EFFECT_CHANGES]
     ending = [r for r in changes if r["type"] in _ENDING and not r.get("target_locator") and not r.get("partial")]

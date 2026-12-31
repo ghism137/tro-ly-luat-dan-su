@@ -81,9 +81,10 @@ def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt
     lines = proposed.read_text(encoding="utf-8-sig").split("\n") if proposed.exists() else []
     manifest = restore(_jsonl(Path(relations_path).parent / "manifest.jsonl"), "doc_id", (undo or {}).get("manifest"))
     # A source's approved dates or guided law's structure decide relations, so its row makes the report stale.
-    guided = {r.get("target_doc_id") for r in inputs.approved_relations if r.get("type") == "guides"}
-    used = [row for row in manifest
-            if any(str(row.get("doc_id")) in line for line in lines) or row.get("doc_id") in guided]
+    guided = {r.get(k) for r in inputs.approved_relations if r.get("type") == "guides"
+              for k in ("source_doc_id", "target_doc_id")}
+    used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)
+            or row.get("doc_id") in guided or row.get("consolidates") in guided]
     stored = of_document(manifest, inputs.intake["doc_id"])
     inputs = replace(inputs, stored=stored)
     if differs(inputs.intake, stored, unreadable(inputs.appendices)):  # the approved files the report names
