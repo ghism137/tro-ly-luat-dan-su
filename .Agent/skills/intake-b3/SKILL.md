@@ -146,7 +146,7 @@ Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `tar
 | "Sửa đổi, bổ sung khoản 2 Điều 10 như sau" trong luật sửa đổi | `amends` (thêm mới hẳn một Điều/Khoản: `supplements`) | luật sửa đổi, vị trí câu đó → văn bản bị sửa, `d10k2` |
 | "Bãi bỏ Điều 5", "… hết hiệu lực kể từ ngày …" | `repeals` | văn bản bãi bỏ → văn bản/điều bị bãi bỏ |
 | "Nghị định này thay thế Nghị định số …" | `replaces` | văn bản mới → văn bản cũ (`target_locator: null`) |
-| "quy định chi tiết …", "hướng dẫn thi hành … của Bộ luật …" | `guides` | văn bản hướng dẫn → luật được hướng dẫn |
+| "quy định chi tiết …", "hướng dẫn thi hành … của Bộ luật …" | `guides` | văn bản hướng dẫn, Điều của nó → luật được hướng dẫn, Điều của luật (mục Văn bản hướng dẫn) |
 | Chú thích VBHN "Khoản này được sửa đổi theo quy định tại khoản 1 Điều 1 của Luật số …, có hiệu lực kể từ ngày …" | `amends` | luật sửa đổi (vị trí trong luật sửa đổi nếu chú thích nêu) → văn bản gốc, vị trí khoản được chú thích |
 | VBHN | `consolidates` | VBHN → văn bản gốc |
 | Câu bãi bỏ, thay thế trong thân VBHN (không phải chú thích) | `repeals`, `replaces` | **văn bản gốc** (`consolidates`) → văn bản bị tác động |
@@ -235,6 +235,22 @@ Câu ở **bất kỳ Điều nào** (không riêng điều khoản thi hành) l
   `new_valid_to`: ngày mới, giá trị không đổi thì `null`, ít nhất một giá trị khác `null`; `new_valid_to` là ngày cuối còn hiệu
   lực. Mỗi văn bản bị đổi một dòng. Câu chỉ trao thẩm quyền ("trường hợp Quốc hội quyết định kéo dài …") thì không ghi.
 
+### Văn bản hướng dẫn (spec 001 FR-037, spec 002 FR-041)
+
+Văn bản tự ghi là quy định chi tiết hoặc hướng dẫn thi hành văn bản khác (ở tên, hoặc ở Điều về phạm vi điều chỉnh) phải có
+quan hệ `guides`, thiếu thì B4 chặn (`guides_missing`). `effective_from` để `null`.
+
+- Văn bản **có liệt kê** Điều được hướng dẫn: `source_locator` là Điều của văn bản đang làm, `target_locator` là vị trí được
+  hướng dẫn; mỗi cặp một dòng. Ghi theo Chương, Mục của luật thì mỗi Điều trong đó một dòng.
+- Văn bản chỉ ghi "một số điều", **không liệt kê** Điều nào: một dòng cho cả văn bản (hai `locator` đều `null`), và mỗi cặp
+  Điều của văn bản đang làm với Điều luật được dẫn trong đó một dòng. Điều không dẫn luật thì không ghi, B4 tự liệt kê cho
+  người duyệt (`guides_unlisted`). Dẫn cả Chương, Mục mà không biết gồm những Điều nào: không đoán, ghi `not_found`.
+- Hướng dẫn hai luật thì ghi riêng từng luật, gồm cả dòng cho cả văn bản.
+- VBHN: `source_doc_id` là chính VBHN.
+- Câu trích phải chứa số hiệu của luật. Văn bản chỉ gọi luật bằng tên, không ghi số hiệu ở chỗ nào thì không ghi quan hệ: đưa
+  vào `not_found` (`"field": "relation"`), `reason` nêu tên luật và câu trích.
+- **Không bao giờ** tự ghi `ends_guidance`, `continues`, `unaffected_by`: ba quyết định này của người duyệt.
+
 ### Chú thích của VBHN
 
 Đọc **từng** mục `footnotes`. Mục nào ghi một sửa đổi ("được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ",
@@ -281,6 +297,7 @@ Văn bản không có quan hệ nào: vẫn tạo file rỗng, để B4 biết B
 - [ ] Đã rà **mọi Điều**: mỗi số hiệu bị bãi bỏ, thay thế có dòng `repeals`/`replaces`, đúng vị trí.
 - [ ] Văn bản tự ghi ngày hết hiệu lực thì đã ghi `valid_to`; chỉ một phần hết thì ghi `valid_to` trong `effective_exceptions`.
 - [ ] Câu áp dụng từ ngày sớm hơn `valid_from` đã có trong `retroactive`; câu đổi ngày của văn bản khác đã có `reschedules`.
+- [ ] Văn bản tự ghi là hướng dẫn thì đã có `guides` theo từng Điều, hoặc mục `not_found` nêu tên luật.
 - [ ] Mỗi câu hết hiệu lực có "trừ …" thì đã ghi `exceptions` hoặc `expiry_exceptions`, `condition` chép nguyên văn.
 - [ ] Mỗi giá trị đọc ra được từ câu trích của nó; ngày dạng `YYYY-MM-DD`.
 - [ ] `status` chỉ ghi khi có trang nguồn đã lưu; `het_hieu_luc_mot_phan` thì có ít nhất một quan hệ `repeals`/`replaces`/`amends` nhắm vào vị

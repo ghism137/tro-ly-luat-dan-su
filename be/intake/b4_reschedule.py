@@ -225,8 +225,9 @@ def reschedule_items(text: str, nodes: list[dict], file_name: str, relations: It
 
 def extra_document_items(inputs, context, relations: list[dict], stored: list[dict],
                          merged_meta: Mapping) -> list[dict]:
-    """Document-level relation checks: repeals, reschedules, and VBHN footnote/body/original checks."""
+    """Document-level relation checks: repeals, reschedules, guidance, and VBHN footnote/body/original checks."""
     from intake.b4_body_amend import vbhn_extra_items
+    from intake.b4_guidance import guidance_items
     from intake.b4_repeal import repeal_items
 
     all_cats = (*inputs.catalog_rows, inputs.catalog_row)
@@ -235,6 +236,7 @@ def extra_document_items(inputs, context, relations: list[dict], stored: list[di
                        original=context.original, consolidated=context.is_vbhn, catalog_rows=all_cats)
     out += reschedule_items(inputs.text, context.nodes, context.files.text_name, combined, doc_id=context.doc_id,
                             original=context.original, consolidated=context.is_vbhn, catalog_rows=all_cats)
+    out += guidance_items(inputs, context, combined, merged_meta)
     if context.is_vbhn:
         out += vbhn_extra_items(inputs.text, inputs.structure, context.files.text_name, relations, stored,
                                 inputs.approved_relations, doc_id=context.doc_id, original=context.original,

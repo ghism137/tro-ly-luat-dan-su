@@ -51,6 +51,12 @@
     "exceptions": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/exceptions"
     },
+    "resolves": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/resolves"
+    },
+    "unaffected_by": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/unaffected_by"
+    },
     "provenance": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/provenance"
     }
@@ -75,17 +81,25 @@
     },
     {
       "if": {
-        "anyOf": [
-          {
-            "required": [
-              "effective_to"
-            ]
-          },
-          {
-            "required": [
-              "effective_to_provenance"
+        "required": [
+          "effective_to"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "suspends",
+              "continues"
             ]
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to_provenance"
         ]
       },
       "then": {
@@ -155,12 +169,65 @@
     },
     {
       "if": {
+        "required": [
+          "resolves"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ends_guidance",
+              "continues"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ends_guidance",
+              "continues"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolves"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "unaffected_by"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "guides"
+          }
+        }
+      }
+    },
+    {
+      "if": {
         "not": {
           "properties": {
             "type": {
               "enum": [
                 "suspends",
-                "reschedules"
+                "reschedules",
+                "ends_guidance",
+                "continues"
               ]
             },
             "provenance": {

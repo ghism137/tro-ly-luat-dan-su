@@ -34,6 +34,12 @@ CODES: dict[str, tuple[str, str]] = {
                            "`reschedules` (`add_relations`, gồm `new_valid_from`, `new_valid_to` với ít nhất một ngày, "
                            "`effective_from` là ngày quyết định có hiệu lực), hoặc `drop` kèm `note` nếu câu không "
                            "đổi ngày hiệu lực. Không `accept`, `override` được."),
+    "guides_missing": ("Văn bản hướng dẫn chưa có quan hệ guides", "Thêm quan hệ `guides` bằng `add_relations` (source "
+                       "là chính văn bản này), hoặc `drop` kèm `note` khi văn bản này không hướng dẫn "
+                       "văn bản khác. Không `accept`, `override` được."),
+    "guides_unlisted": ("Văn bản hướng dẫn không liệt kê Điều được hướng dẫn", "Kiểm từng Điều được liệt kê (đặc "
+                        "biệt các Điều có dẫn luật mà B3 chưa ghi): thêm quan hệ `guides` bằng `add_relations`, hoặc "
+                        "`accept` một lần cho cả danh sách kèm `note` không rỗng. Không `drop`, `override` được."),
     "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "
@@ -48,6 +54,9 @@ CODES: dict[str, tuple[str, str]] = {
     "partial_repeal_without_relation": ("Hết hiệu lực một phần nhưng chưa rõ phần nào", "Nếu biết phần đã hết, thêm "
                                         "quan hệ nhắm vào đúng vị trí đó."),
     "unknown_target": ("Quan hệ trỏ tới văn bản ngoài danh mục", "Kiểm số hiệu văn bản đích."),
+    "guidance_affected": ("Phần hướng dẫn chờ xác nhận", "Văn bản được hướng dẫn thay đổi từ ngày D: thêm quan hệ "
+                          "`ends_guidance` hoặc `continues` bằng `add_relations`, hoặc `override` dòng `guides` thêm "
+                          "`unaffected_by` (`resolves`, `note` không rỗng, `checked_at`). Máy không tự đổi `valid_to`."),
     "duplicate_document": ("Trùng văn bản", "Chọn file đúng, hoặc xác nhận việc ghi đè bản đã duyệt."),
     "doc_type_mismatch": ("Loại văn bản không thống nhất", "Xem văn bản và xác nhận loại đúng."),
     "agent_conflict": ("Agent ghi nhận mâu thuẫn", "Đọc ghi chú, kiểm trong văn bản xem giá trị nào đúng."),

@@ -28,7 +28,8 @@ _OTHERS = "status|"  # keys of the other documents whose status approving would 
 _KINDS = {"field": "trường", "relation": "quan hệ", "document": "cả văn bản"}
 _RELATIONS = {"amends": "sửa đổi", "supplements": "bổ sung", "repeals": "bãi bỏ", "replaces": "thay thế",
               "guides": "hướng dẫn", "consolidates": "hợp nhất", "suspends": "tạm ngưng",
-              "reschedules": "đổi ngày hiệu lực"}
+              "reschedules": "đổi ngày hiệu lực", "ends_guidance": "hết hiệu lực theo văn bản được hướng dẫn",
+              "continues": "tiếp tục có hiệu lực"}
 _META = {
     "doc_id": "Mã văn bản", "official_number": "Số hiệu", "doc_type": "Loại", "issuer": "Cơ quan ban hành",
     "signers": "Người ký", "official_title": "Tên đầy đủ", "short_name": "Tên ngắn", "issued_date": "Ngày ban hành",

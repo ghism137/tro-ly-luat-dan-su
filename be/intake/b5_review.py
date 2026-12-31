@@ -23,6 +23,8 @@ from intake.legal_sources import is_allowed_source
 from intake.schemas import validate
 from intake.snapshots import snapshot_problems
 
+_GUIDES_CODES = ("guides_missing", "guides_unlisted")
+
 
 class ApproveError(ValueError):
     """The approval is refused and nothing was written."""
@@ -92,7 +94,8 @@ def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: 
             raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
         decisions[key] = decision
     open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]
-                    if e["severity"] == BLOCK and e["code"] not in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE)
+                    if e["severity"] == BLOCK
+                    and e["code"] not in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE, *_GUIDES_CODES)
                     and e["key"] not in decisions})
     if open_:
         raise ApproveError("mục block chưa có quyết định: " + "; ".join(open_))

@@ -35,8 +35,8 @@ _PAGE_STATUS = {
     "hết hiệu lực một phần": PARTLY,
     "hết hiệu lực toàn bộ": EXPIRED,
 }
-_ENDING = ("repeals", "replaces")
-_EFFECT_CHANGES = ("repeals", "replaces", "amends")
+_ENDING = ("repeals", "replaces", "ends_guidance")
+_EFFECT_CHANGES = ("repeals", "replaces", "amends", "ends_guidance")
 _CHANGING = (*_EFFECT_CHANGES, "reschedules")
 REPORT_COLUMNS = ("id", "official_number", "old_status", "new_status", "evidence", "evidence_file", "date")
 

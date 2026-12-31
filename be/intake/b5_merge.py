@@ -16,6 +16,7 @@ from intake.b5_appendix import settle
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
 from intake.b4_expiry import EXCEPTION, OWN, expiry_items, has_self_expiry, settled_exception_keys
 from intake.b4_expiry_dates import extra_date_errors, vbhn_original_expiry_items
+from intake.b4_guidance import GUIDES_MISSING, GUIDES_UNLISTED
 from intake.b4_items import BLOCK, structure_key
 from intake.b4_merge import Merge
 from intake.b4_relations import check_relations, line_key
@@ -25,7 +26,7 @@ from intake.b4_retro_resched import RETROACTIVE, check_retroactive_vs_valid_from
 from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS, settle_suspensions
 from intake.b4_values import Files
 from intake.b5_fields import apply_field, apply_special_override, blank_fields, check_override
-from intake.b5_relation_lines import relation_lines
+from intake.b5_relation_lines import preserve_unaffected, relation_lines
 from intake.b5_review import ApproveError, Review, check_human
 from intake.html_text import SourcePage
 from intake.legal_sources import has_link_flag
@@ -35,6 +36,10 @@ from intake.status_rules import EXPIRED
 _UNPLACED = "amendment_without_position"
 _STATUS_CODES = ("status_conflict", "status_unconfirmed")
 _FROM_META = "Meta ghép không đạt schema"
+
+_DROPPABLE = frozenset({SUSPENSION, REPEAL, OWN, EXCEPTION, RETROACTIVE, RESCHEDULE, GUIDES_MISSING})
+_ACCEPT_ONLY = frozenset({"structure_error", "duplicate_document", "amendment_without_relation", "checklist",
+                          GUIDES_UNLISTED})
 
 
 @dataclass(frozen=True)
@@ -49,10 +54,14 @@ class Merged:
 
 
 def linked_rows(inputs: Inputs) -> dict[str, str]:
-    """`{key: relation_id}` of the stored relations of this document a person recorded by a link (data-model §5)."""
+    """`{key: relation_id}` of link-recorded rows and `unaffected_by` decisions for this document."""
     own = {inputs.intake["doc_id"], *(row.get("consolidates") for row in inputs.stored)} - {None}
-    return {line_key(r): r["relation_id"] for r in inputs.approved_relations
-            if not r["provenance"].get("evidence_file") and {r["source_doc_id"], r["target_doc_id"]} & own}
+    out = {line_key(r): r["relation_id"] for r in inputs.approved_relations
+           if not r["provenance"].get("evidence_file") and {r["source_doc_id"], r["target_doc_id"]} & own}
+    for r in inputs.approved_relations:
+        if r.get("unaffected_by") and {r["source_doc_id"], r["target_doc_id"]} & own:
+            out[f"{line_key(r)}|unaffected_by"] = r["relation_id"]
+    return out
 
 
 def _noted(decision: Mapping) -> bool:
@@ -74,8 +83,10 @@ def _settled(entry: Mapping, decision: Mapping, meta: Mapping) -> bool:
         return _noted(decision) if action == "drop" else action == "override" and decision["value"] is not None
     if code == RETROACTIVE:
         return (action == "drop" and _noted(decision)) or (action == "override" and decision["value"] is not None)
-    if code == RESCHEDULE:
+    if code == RESCHEDULE or code == GUIDES_MISSING:
         return action == "drop" and _noted(decision)
+    if code == GUIDES_UNLISTED:
+        return action == "accept" and _noted(decision)
     if code == "structure_error":
         return action == "accept" and _noted(decision)
     if entry["kind"] == "relation" or code in ("catalog_mismatch", "missing_required", "amendment_without_relation"):
@@ -153,7 +164,8 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
     for entry in items:
         by_key.setdefault(entry["key"], []).append(entry)
     open_ = [e for e in items if e["severity"] == BLOCK
-             and not (e["code"] in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE) and e["key"] not in review.decisions)
+             and not (e["code"] in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE, GUIDES_MISSING, GUIDES_UNLISTED)
+                      and e["key"] not in review.decisions)
              and not _settled(e, review.decisions[e["key"]], meta)]
     _refuse(open_)
     notes = tuple(f["text"] for f in inputs.structure["footnotes"])
@@ -172,15 +184,17 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
             continue
         if apply_special_override(meta, key, codes, decision, files, nodes, inputs.text):
             continue
-        if codes <= {SUSPENSION, REPEAL, OWN, EXCEPTION, RETROACTIVE, RESCHEDULE} and decision["action"] == "drop":
+        if codes <= _DROPPABLE and decision["action"] == "drop":
             continue
-        if codes & {"structure_error", "duplicate_document", "amendment_without_relation", "checklist"}:
+        if codes & _ACCEPT_ONLY:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
         apply_field(meta, provenance, decision, entries, files, nodes, today=today,
                     blank=blank_fields(inputs.structure["issues"]),
                     catalog_number=inputs.catalog_row.get("official_number") or "")
-    dropped_links = frozenset(relation_id for key, relation_id in linked_rows(inputs).items()
-                              if review.decisions.get(key, {}).get("action") == "drop")
+    all_linked = linked_rows(inputs)
+    unlinked = {k: rid for k, rid in all_linked.items() if review.decisions.get(k, {}).get("action") == "drop"}
+    dropped_links = frozenset(rid for k, rid in unlinked.items() if not k.endswith("|unaffected_by"))
+    dropped_unaffected = frozenset(rid for k, rid in unlinked.items() if k.endswith("|unaffected_by"))
     reviewed = replace(inputs, approved_relations=with_reviewed(inputs.approved_relations, review.add_relations,
                                                                 dropped_links))
     still_open, by_person = _status(out, reviewed, pages, review.decisions.get("status"), files, today)
@@ -191,11 +205,19 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
         raise ApproveError(bad_retro[0]["detail"])
     meta["provenance"] = provenance
 
-    new_lines, written = relation_lines(list(lines), review, items)
+    raw_lines = list(lines)
+    if any(e["code"] == GUIDES_UNLISTED for e in items):
+        pre_checked, _ = check_relations(inputs, raw_lines, merged_meta=meta, manifest=manifest)
+        now_unlisted = {e["key"]: e.get("value") for e in pre_checked if e["code"] == GUIDES_UNLISTED}
+        seen_unlisted = {e["key"]: e.get("value") for e in items if e["code"] == GUIDES_UNLISTED}
+        if now_unlisted != seen_unlisted:
+            raise ApproveError("danh sách Điều chưa có guides đã đổi so với report.json, chạy lại B4 rồi accept lại")
+    new_lines, written = relation_lines(raw_lines, review, items, today=today, files=files)
     ours = replace(inputs, approved_relations=tuple(
         r for r in inputs.approved_relations
         if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))
     checked, relations = check_relations(ours, new_lines, merged_meta=meta, manifest=manifest, by_person=written)
+    relations = preserve_unaffected(relations, inputs.approved_relations, dropped_unaffected)
 
     # Held against today's entries too, whatever the report said.
     shown = {(e["key"], e["code"]) for e in items}
@@ -226,11 +248,16 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
 
     unplaced = {e["key"] for e in items if e["code"] == _UNPLACED
                 and review.decisions.get(e["key"], {}).get("action") == "accept"}
+    accepted_unlisted = {e["key"] for e in items if e["code"] == GUIDES_UNLISTED
+                         and review.decisions.get(e["key"], {}).get("action") == "accept"
+                         and _noted(review.decisions[e["key"]])}
     dropped = {e["key"] for e in items if e["key"] in review.decisions
-               and (e["code"] in (REPEAL, RESCHEDULE) or (e["code"] == OWN and e["key"].startswith("valid_to|")))}
+               and (e["code"] in (REPEAL, RESCHEDULE, GUIDES_MISSING)
+                    or (e["code"] == OWN and e["key"].startswith("valid_to|")))}
     still_open += [e for e in checked if e["severity"] == BLOCK
                    and not (e["code"] == _UNPLACED and e["key"] in unplaced)
-                   and not (e["code"] in (REPEAL, RESCHEDULE, OWN) and e["key"] in dropped)]
+                   and not (e["code"] == GUIDES_UNLISTED and e["key"] in accepted_unlisted)
+                   and not (e["code"] in (REPEAL, RESCHEDULE, OWN, GUIDES_MISSING) and e["key"] in dropped)]
     _refuse(still_open)
 
     errors = {structure_key(e): e for e in inputs.structure["errors"]}

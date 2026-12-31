@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from intake.b4_appendix import appendix_items
 from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
@@ -54,6 +55,7 @@ class Inputs:
     appendices: tuple = ()  # separate appendix files (`b4_appendix`)
     stored: tuple = ()  # this document's rows of `van_ban/manifest.jsonl` (`replace`)
     snapshot_dates: Mapping[str, str] = field(default_factory=dict)  # saved source page -> YYYY-MM-DD
+    store: Path | None = None  # `van_ban/` folder, for reading approved law structure
 
 
 @dataclass(frozen=True)

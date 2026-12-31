@@ -93,7 +93,9 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict], dropped: Co
 
 def _said(row: Mapping) -> tuple:
     return (row["effective_from"], bool(row.get("partial")), row.get("effective_to"),
-            row.get("new_valid_from"), row.get("new_valid_to"))
+            row.get("new_valid_from"), row.get("new_valid_to"),
+            json.dumps(row.get("resolves"), sort_keys=True) if row.get("resolves") is not None else None,
+            json.dumps(row.get("unaffected_by"), sort_keys=True) if row.get("unaffected_by") is not None else None)
 
 
 def _other_date(rows: Rows, new: Mapping) -> Mapping | None:

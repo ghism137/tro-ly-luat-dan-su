@@ -12,6 +12,7 @@ from collections.abc import Collection, Iterable, Mapping
 from intake.b4_body_amend import said_by_body
 from intake.b4_check import Inputs
 from intake.b4_dates import date_failure, preamble_date, source_valid_from
+from intake.b4_guidance import check_guidance_relation
 from intake.b4_headings import renamed_targets
 from intake.b4_items import WARN, item
 from intake.b4_lead import lead_names
@@ -32,15 +33,15 @@ from intake.status_affected import own_file_names
 from intake.status_rules import PARTLY
 
 _CHANGES = ("amends", "supplements", "repeals", "replaces")
-_DATED = (*_CHANGES, "suspends", "reschedules")
-_LINKED = ("suspends", "reschedules")
+_DATED = (*_CHANGES, "suspends", "reschedules", "ends_guidance")
+_LINKED = ("suspends", "reschedules", "ends_guidance", "continues")
 _PERSON_METHODS = ("file_text", "source_page", "agent")
 
 
 class _Context:
     def __init__(self, inputs: Inputs, meta: Mapping, manifest: Iterable[Mapping]):
         self.doc_id, self.meta, self.manifest = inputs.intake["doc_id"], meta, list(manifest)
-        self.today = inputs.today
+        self.today, self.approved_relations = inputs.today, inputs.approved_relations
         self.is_vbhn = inputs.intake["doc_type"] == "vbhn"
         self.original = meta.get("consolidates") if self.is_vbhn else None
         rows = [*inputs.catalog_rows, inputs.catalog_row]
@@ -147,6 +148,8 @@ def _check_proof(proof: Mapping, context: _Context, by_person: bool, *,
 
 def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str] | None:
     proof, row_type = row["provenance"], row["type"]
+    if not by_person and (row_type in ("ends_guidance", "continues") or "unaffected_by" in row):
+        return "value_mismatch", "Máy không được tự ghi ends_guidance, continues hay unaffected_by"
     human_link = by_person and row_type in _LINKED and proof.get("method") == "human" and not proof.get("evidence_file")
     if failure := _check_proof(proof, context, by_person, allow_human_link=(row_type in _LINKED)):
         return failure
@@ -168,22 +171,26 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
         if place and end in (context.doc_id, context.original) and place not in context.tree:
             return "value_mismatch", f"Văn bản không có vị trí {place}"
     to_proof = row.get("effective_to_provenance")
-    if to_proof is not None:
-        if failure := _check_proof(to_proof, context, by_person, allow_human_link=(row_type == "suspends")):
-            return failure
+    if to_proof is not None and (failure := _check_proof(to_proof, context, by_person,
+                                                         allow_human_link=(row_type == "suspends"))):
+        return failure
     for exc in row.get("exceptions") or ():
         raw_method = exc["provenance"].get("method")
         exc_m = raw_method if by_person and raw_method in _PERSON_METHODS else "agent"
         if failure := exception_failure(exc, context.files, context.tree, method=exc_m,
                                        target_in_tree=(target in (context.doc_id, context.original))):
             return failure
-    if row["effective_from"] is None:
-        return ("schema", "Loại quan hệ này bắt buộc có effective_from") if row_type in _DATED else None
+    if row["effective_from"] is None and row_type in _DATED:
+        return "schema", "Loại quan hệ này bắt buộc có effective_from"
     source = row["source_doc_id"]
     meta = _source_meta(source, context)
     named = next((n for n in NUMBER.findall(join_numbers(normalize(quote))) if _quoted_doc_ids(n) == {source}), None)
     number = context.numbers.get(source) or meta.get("official_number") or named
     source_from = source_valid_from(meta, row["source_locator"]) or _from_preamble(row, number, context)
+    if row_type in ("ends_guidance", "continues") or "unaffected_by" in row:
+        return check_guidance_relation(row, context, by_person, number, source_from, human_link)
+    if row["effective_from"] is None:
+        return None
     if row_type == "suspends":
         why = suspends_date_failure(row, quote, number, source_from, to_proof["evidence"] if to_proof else None)
     elif row_type == "reschedules":
