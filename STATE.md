@@ -45,18 +45,18 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2026-12-30 · **Nhánh:** `ide/fix-parser-luat-moi` · **Handoff:** [2026-12-30-01](docs/handoffs/2026-12-30-01-parser-new-rules.md)
+**Cập nhật:** 2026-12-31 · **Nhánh:** `ide/fix-parser-hieu-luc` (chưa push) · **Handoff:** [2026-12-31-01](docs/handoffs/2026-12-31-01-parser-validity-and-guidance.md)
 
-- **Đang dở:** T073, T075, T076, T077, T078 viết và kiểm xong, đã ghép `main` sau PR #121, #122, #123; PR #125 chờ chủ dự án merge. B3 chưa chạy bằng model thật.
-- **Tiếp theo:** nhánh vào `main` rồi mở nhánh mới viết T079 → T080 → T084 → T085 theo spec sửa ở PR #123: báo kế hoạch dùng model và chờ duyệt. Đề nghị T024 chạy sau T085, vì LD-15b có câu áp dụng trở về trước (T084), còn LD-15b, LD-31 hướng dẫn luật đã sửa (T085); chờ chủ dự án chốt.
-- **Chờ người khác:** người lập đáp án T074; phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục), thiếu thì B1 dừng.
+- **Đang dở:** T079, T080, T084, T090, T091 viết và kiểm xong; T085 xong nửa đầu (T085a). T085b chờ quota Gemini đặt lại lúc 11:48 ngày 31/12, rồi tới lượt kiểm T085.
+- **Tiếp theo:** xong T085 thì xin phép push và mở PR; sau đó T024.
+- **Chờ người khác:** chủ dự án trả lời chín câu ở handoff mục 5; người lập đáp án T074; phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục), thiếu thì B1 dừng.
 
 Nhật ký:
+- 31/12: xong T085a, sửa lỗi T080, T084 sau kiểm độc lập; 1676 ca, còn 2 ca hỏng chờ quyết; thêm 20 ca hồi quy. LD-15, LD-15b, LD-31 chưa ghi được `guides` vì chỉ gọi luật bằng tên.
+- 30/12: PR #125 vào `main`; mở nhánh mới, viết T090, T091, T079, T080, T084 bằng Gemini; bổ sung spec 002 (FR-016 ý 17, FR-017, FR-041).
 - 30/12: đọc PR #121 đến #123, ghép `main`, đổi kế hoạch. Hai trong năm câu ở handoff đã có lời giải trong spec; còn ba câu.
 - 30/12: xong code năm task của spec sửa ở PR #119, mỗi task có model khác kiểm; 1460 test qua; 12 văn bản mẫu vẫn duyệt được như trước; có 32 ca hồi quy cho lượt chạy cả kho.
 - 29/12: chủ dự án chốt giữ văn bản hết hiệu lực trong kho vector, lọc theo ngày (như spec 012 FR-004); duyệt 6 lượt model cho ba điểm: điểm 1, 3 Sonnet 5.6 high viết, Hydrogen high kiểm; điểm 2 Hydrogen high viết, Sonnet 5.6 medium kiểm.
-- 29/12: Gemini kiểm lượt hai T070 đến T072, thêm 11 ca, không thấy lỗi.
-- 29/12: Gemini kiểm T070 đến T072, 24 ca, tìm 1 lỗi, đã sửa; 1191 test qua; push và mở PR. Chủ dự án đồng ý sửa ba điểm từ review spec 001, 002.
 <!-- phien:parser:end -->
 
 <!-- phien:kien-truc:begin -->
@@ -109,10 +109,8 @@ Nhật ký:
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
-| `parser` | PR #125 (T073, T075–T078) | Xem và merge (chỉ chủ dự án merge); xác nhận một ca thử T073 đã đổi kỳ vọng |
-| `parser` | T076, T078 | Còn ba câu ở [handoff 2026-12-30-01](docs/handoffs/2026-12-30-01-parser-new-rules.md) mục 5: bản lưu trang nguồn bị xóa; "có hiệu lực đến hết ngày …" cho cả văn bản; câu tự hết hiệu lực trong VBHN |
-| `parser` | T024 | Chạy lô thử sau T085, thay vì không chờ như handoff 2026-12-30-02? |
-| `parser` | T085, spec 002 FR-041 | Văn bản chỉ ghi hướng dẫn "một số điều" của luật, không nêu Điều nào, thì cả văn bản có thành chờ xác nhận không? |
+| `parser` | T079–T085 | Chín câu ở [handoff 2026-12-31-01](docs/handoffs/2026-12-31-01-parser-validity-and-guidance.md) mục 5; gấp nhất là câu 8: văn bản hướng dẫn chỉ gọi luật bằng tên thì ghi `guides` thế nào |
+| `parser` | Nhánh `ide/fix-parser-hieu-luc` | Cho phép push và mở PR khi xong T085 |
 | `parser` | #117 | Chốt năm điểm còn lại (4, 6, 7, 8, 9) |
 | `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | T074, T083, T086 | Ai lập đáp án? Người này không xem kết quả của máy, và không duyệt B5 của cùng văn bản |
@@ -129,96 +127,77 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-30 18:02, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2026-12-31 07:36, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 1 PR mở · 17 worktree trên máy này
+**Sức khỏe:** CI main đỏ · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 0 PR mở · 5 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-duyet-model` | chore-duyet-model | — | 0/0 | +0 / −106 | — | — | — |
-| `ide/chore-handoff-1224` | chore-handoff-1224 | — | 0/0 | +0 / −312 | — | — | — |
-| `ide/chore-handoff-1225` | chore-handoff-1225 | — | 0/0 | +0 / −296 | — | — | — |
-| `ide/chore-handoff-1228` | chore-handoff-1228 | — | 0/0 | +0 / −108 | — | — | — |
-| `ide/chore-handoff-1228b` | chore-handoff-1228b | — | 0/0 | +0 / −104 | — | — | — |
-| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −81 | — | — | — |
-| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −81 | — | — | — |
-| `ide/fix-b1-nhan-lai` | fix-b1-nhan-lai | — | 0/0 | +0 / −82 | — | — | — |
-| `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 0/0 | +0 / −6 | — | — | — |
-| `ide/fix-spec-001-002-review` | fix-spec-001-002-review | — | 0/0 | +0 / −60 | — | — | — |
-| `ide/fix-spec-009-ocr` | fix-spec-009-ocr | — | 0/0 | +0 / −57 | — | — | — |
-| `ide/fix-spec-parser-ld` | fix-spec-parser-ld | — | 0/0 | +0 / −111 | — | — | — |
-| `ide/fix-spec-quyet-dinh-2012` | fix-spec-quyet-dinh-2012 | — | 0/0 | +0 / −34 | — | — | — |
-| `ide/fix-spec-r5-pdf` | fix-spec-r5-pdf | — | 0/0 | +0 / −57 | — | — | — |
-| `ide/fix-spec-sau-van-de` | fix-spec-sau-van-de | — | 5/72 | +2 / −0 | [#126](https://github.com/ghism137/tro-ly-luat-dan-su/pull/126) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-spec-sau-van-de/specs/002-ingestion-v2/tasks.md) |
-| `ide/fix-spec-truc-thoi-gian` | fix-spec-truc-thoi-gian | — | 0/0 | +0 / −47 | — | — | — |
-| `ide/fix-sua-doi-ngung-trich` | fix-sua-doi-ngung-trich | — | 0/0 | +0 / −66 | — | — | — |
+| `ide/chore-handoff-3012` | chore-handoff-3012 | — | 0/0 | +0 / −0 | — | — | — |
+| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −87 | — | — | — |
+| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −87 | — | — | — |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | — | 5/72 | +19 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 0/0 | +0 / −12 | — | — | — |
 
 ### Agent đang giữ việc
 
 | Agent | Loại | Job | Trạng thái | Nhánh |
 |---|---|---|---|---|
-| gemini | code | T076 | review | `ide/fix-spec-sau-van-de` |
-| gemini | code | T077 | review | `ide/fix-spec-sau-van-de` |
-| gemini | search | T044 | review | `ide/fix-spec-sau-van-de` |
-| opus | code | T010 | review | `ide/fix-spec-sau-van-de` |
-| opus | code | T012 | review | `ide/fix-spec-sau-van-de` |
-| opus | test | T059 | chạy | `ide/fix-spec-sau-van-de` |
-| opus | think | T058 | chạy | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T001 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T004 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T006 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T007 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T011 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T013 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T014 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T016 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T017 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T018 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T019 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T020 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T021 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T022 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T023 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T025 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T032 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T033 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T034 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T038 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T041 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T057 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T060 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T064 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T065 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T066 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T067 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T068 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T069 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T070 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T071 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T072 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T073 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T075 | review | `ide/fix-spec-sau-van-de` |
-| sonnet | code | T078 | review | `ide/fix-spec-sau-van-de` |
+| gemini | code | T076 | review | `ide/fix-parser-hieu-luc` |
+| gemini | code | T077 | review | `ide/fix-parser-hieu-luc` |
+| gemini | code | T079 | review | `ide/fix-parser-hieu-luc` |
+| gemini | code | T080 | review | `ide/fix-parser-hieu-luc` |
+| gemini | code | T084 | review | `ide/fix-parser-hieu-luc` |
+| gemini | code | T085 | chạy | `ide/fix-parser-hieu-luc` |
+| gemini | code | T090 | review | `ide/fix-parser-hieu-luc` |
+| gemini | search | T044 | review | `ide/fix-parser-hieu-luc` |
+| gemini | test | T091 | review | `ide/fix-parser-hieu-luc` |
+| opus | code | T010 | review | `ide/fix-parser-hieu-luc` |
+| opus | code | T012 | review | `ide/fix-parser-hieu-luc` |
+| opus | test | T059 | chạy | `ide/fix-parser-hieu-luc` |
+| opus | think | T058 | chạy | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T001 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T004 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T006 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T007 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T011 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T013 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T014 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T016 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T017 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T018 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T019 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T020 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T021 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T022 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T023 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T025 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T032 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T033 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T034 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T038 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T041 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T057 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T060 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T064 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T065 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T066 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T067 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T068 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T069 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T070 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T071 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T072 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T073 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T075 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T078 | review | `ide/fix-parser-hieu-luc` |
 
 ### Cảnh báo
 
-- `ide/chore-duyet-model` lệch main 106 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1224` lệch main 312 commit, commit cuối 5 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1225` lệch main 296 commit, commit cuối 5 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1228` lệch main 108 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-1228b` lệch main 104 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-crawl` lệch main 81 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-kiem-pr` lệch main 81 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/fix-b1-nhan-lai` lệch main 82 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/fix-spec-001-002-review` lệch main 60 commit, commit cuối 1 ngày trước: chạy `wt.py sync`
-- `ide/fix-spec-009-ocr` lệch main 57 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
-- `ide/fix-spec-parser-ld` lệch main 111 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/fix-spec-quyet-dinh-2012` lệch main 34 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
-- `ide/fix-spec-r5-pdf` lệch main 57 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
-- `ide/fix-spec-truc-thoi-gian` lệch main 47 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
-- `ide/fix-sua-doi-ngung-trich` lệch main 66 commit, commit cuối 1 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-crawl` lệch main 87 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-kiem-pr` lệch main 87 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
 <!-- status:end -->
 
 ## Đi sâu
