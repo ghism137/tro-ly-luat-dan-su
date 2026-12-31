@@ -18,7 +18,8 @@ from intake.b4_vbhn_repeal import footnote_repeal_items
 from intake.evidence import _ANY_NUMBER
 from intake.locators import overlaps, position_unknown
 
-_AMEND_VERB = re.compile(r"sửa\s+đổi(?:\s*,\s*bổ\s+sung)?|bổ\s+sung", re.I)
+_PHRASE_VERB = r"(?:thay\s+thế|thay|bãi\s+bỏ|bỏ)\s+(?:một\s+số\s+)?(?:các\s+)?(?:cụm\s+từ|từ\s+ngữ|từ(?=\s*§))"
+_AMEND_VERB = re.compile(rf"sửa\s+đổi(?:\s*,\s*bổ\s+sung)?|bổ\s+sung|{_PHRASE_VERB}", re.I)
 _PASSIVE_OPEN = re.compile(r"\s*(?:,\s*bổ\s+sung)?\s+như\s+sau(?:\s*[:.]|$)", re.I)
 _INSERT = re.compile(r"bổ\s+sung\b.*?\b(?:vào\s+)?(?:sau|trước)\b", re.I)
 _ONLY_REPEAL = re.compile(r"bãi\s+bỏ|thay\s+thế|hết\s+hiệu\s+lực", re.I)
@@ -85,20 +86,20 @@ def _read_amends(segment: str, verbs: list[re.Match[str]]) -> list[Mention]:
     out: list[Mention] = []
     mode: str | None = None
     head = None
-    kind, pending, plural, prev, inside = None, "", False, 0, 0
+    kind, pending, plural, prev, inside, repealing = None, "", False, 0, 0, False
     for at, found in enumerate(numbers):
         number = "".join(found[0].split()).rstrip("-/")
         gap, prev = segment[prev:found.start()], found.end()
         gap_start = found.start() - len(gap)
         cut = max((end - gap_start for end in verb_ends if gap_start < end <= found.start()), default=0)
         rcut = max((end - gap_start for end in repeal_ends if gap_start < end <= found.start()), default=0)
-        if rcut > cut:
-            mode = "ref"  # preceded by "bãi bỏ"/"thay thế", not by an amendment verb
+        if rcut > cut and not cut:
+            mode, repealing = None, True  # preceded by "bãi bỏ"/"thay thế", not by an amendment verb
             fresh = gap[rcut:]
         else:
             fresh = gap[cut:]
             if cut:
-                mode, pending = None, ""
+                mode, pending, repealing = None, "", False
         if kinds := list(KIND.finditer(gap)):
             kind = kinds[-1][0]
         here = _head(kind, number)
@@ -129,7 +130,7 @@ def _read_amends(segment: str, verbs: list[re.Match[str]]) -> list[Mention]:
                 mode = "desc"
             else:
                 mode = None
-        role = mode or "target"
+        role = mode or ("ref" if repealing else "target")
         mention = Mention(number, role)
         if role == "target":
             zone = pending + fresh
@@ -179,9 +180,9 @@ class _AmendReader:
             found = [(doc, m) for m in mentions if (doc := self.resolve(m.number)) and doc not in self.own
                      and m.role == "target"]
             docs.update({doc: (m.number, m.parts) for doc, m in found})
-            if not (verbs or above):
+            if not (verbs or above or phrase_only(segment)):
                 continue
-            if not verbs and _ONLY_REPEAL.search(segment):
+            if not verbs and _ONLY_REPEAL.search(segment) and not phrase_only(segment):
                 continue
             insert = bool(_INSERT.search(segment))
             for doc, mention in found:

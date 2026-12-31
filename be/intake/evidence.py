@@ -40,9 +40,19 @@ _DOC_TYPE_NAMES = {
 _ANY_DOC_KIND = "|".join(dict.fromkeys(_DOC_TYPE_NAMES.values()))
 _SIGNING_TAIL = (r"có\s+hiệu\s+lực(?:\s+thi\s+hành)?\s+(?:kể\s+)?từ\s+ngày\s+(?:ký(?:\s+ban\s+hành)?|ban\s+hành)(?!\w)"
                  r"(?=\s*(?:$|[.;,:)]|(?:và|trừ|đến|cho\s+đến)(?!\w)))")  # not "ngày ký hợp đồng"
-# "Điều 5 của Nghị định này có hiệu lực …": the subject is a part of the text, or a paper it speaks of.
-_NOT_SUBJECT = re.compile(r"(?:(?<!\w)(?:của|tại|trong|thuộc|theo|với|về)|(?<!\w)(?:điều|khoản|điểm|mục|chương|phần"
-                          r"|phụ\s+lục|mẫu(?:\s+số)?)\s+[\w.]+)\s*$", re.IGNORECASE)
+# "Điều 5 của Nghị định này có hiệu lực …": the subject is a part of the text (or a list/range of parts),
+# or a paper it speaks of. "Điều 1. Nghị định này…" (with "." or ":") is an article label, not a part subject.
+_UNIT_WORD = r"(?:điều|khoản|điểm|mục|tiểu\s+mục|chương|phần|phụ\s+lục|mẫu(?:\s+số)?)"
+_UNIT_ID = r"(?:\d+[a-zđ]?|(?-i:[IVXL]+)|[a-zđ])"
+_UNIT_REF = (rf"(?<!\w)(?:{_UNIT_WORD}\s+(?:số\s+)?{_UNIT_ID}"
+             rf"(?:\s*(?:,|(?<!\w)(?:và|đến(?:\s+hết)?|tới|từ)(?!\w)|[-–])"
+             rf"\s*(?:(?:các\s+)?{_UNIT_WORD}\s+(?:số\s+)?)?{_UNIT_ID}"
+             rf"|\s+{_UNIT_WORD}\s+(?:số\s+)?{_UNIT_ID})*)")
+_SOME_PART = r"(?<!\w)(?:một\s+phần|một\s+số\s+(?:điều|khoản|điểm|chương|mục|phụ\s+lục|quy\s+định|nội\s+dung))"
+_NOT_SUBJECT = re.compile(
+    rf"(?:(?<!\w)(?:của|tại|trong|thuộc|theo|với|về|cho)|{_UNIT_REF}|{_SOME_PART})\s*$",
+    re.IGNORECASE,
+)
 # PDF text breaks a number after a hyphen ("TT- ABC"): it goes on when a whole upper-case code follows.
 _ANY_NUMBER = re.compile(r"(?<![\w/.])\d+/(?:\d{4}/)?[^\W\d_](?:[\w\-/]|(?<=-)\s+(?=[A-ZĐ]{2}[A-ZĐ0-9]*(?!\w)))*")
 

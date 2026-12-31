@@ -244,7 +244,6 @@ class T080IndependentCheckTests(unittest.TestCase):
         self.assertEqual(b1, b2)
 
     # Trái spec FR-014, FR-016 ý 13: câu "Điều 3, 4 Nghị định này..." bị lấy làm valid_from của cả văn bản.
-    @unittest.expectedFailure
     def test_10_bug_y13_multi_article_subject_signing_date_pollutes_doc_valid_from(self):
         out = _rep(_std("Điều 1. Hiệu lực thi hành",
                         "1. Nghị định này có hiệu lực thi hành sau 45 ngày kể từ ngày ký.",
@@ -252,27 +251,23 @@ class T080IndependentCheckTests(unittest.TestCase):
         self.assertNotIn("valid_from", out["merged_meta"])
 
     # Trái spec FR-015, FR-016 ý 13: ngắt dòng giữa câu hiệu lực làm b4_dates cắt đứt câu và bỏ sót valid_from.
-    @unittest.expectedFailure
     def test_11_bug_y13_line_break_inside_signing_date_sentence_missed(self):
         out = _rep(_std("Điều 1. Hiệu lực", "Nghị định này có hiệu lực thi hành\nkể từ ngày ký."))
         self.assertEqual(out["merged_meta"].get("valid_from"), "2099-03-02")
 
     # Trái spec FR-014, FR-015, FR-016 ý 13: câu trích bắt đầu bằng đầu mục "Điều 1." bị bác nhầm chủ ngữ.
-    @unittest.expectedFailure
     def test_12_bug_y13_article_heading_in_signing_date_quote_rejected(self):
         line_str = "Điều 1. Nghị định này có hiệu lực kể từ ngày ký."
         out = _rep(_std(line_str, extra={"valid_from": {"value": "2099-03-02", "provenance": _q(line_str)}}))
         self.assertNotIn(("value_mismatch", "block"), codes(out, "valid_from"))
 
     # Trái spec FR-016 ý 13: khoản ngoại lệ "Khoản 1 Điều 1 của Nghị định này..." làm mất valid_from kể từ ngày ký.
-    @unittest.expectedFailure
     def test_13_bug_y13_clause_exception_date_cancels_general_signing_date(self):
         out = _rep(_std("Điều 1. Quy định", "Điều 2. Hiệu lực thi hành", f"1. {S_EFF}",
                         "2. Khoản 1 Điều 1 của Nghị định này có hiệu lực từ ngày 01/07/2099."))
         self.assertEqual(out["merged_meta"].get("valid_from"), "2099-03-02")
 
     # Trái spec FR-016 ý 14: chú thích VBHN có nhiều đoạn/xuống dòng trước "quy định như sau" bị bỏ sót cảnh báo.
-    @unittest.expectedFailure
     def test_14_bug_y14_multiline_copied_footnote_repeal_missed(self):
         fn = (f"Khoản này được bổ sung theo Luật số {NUM_A}, có hiệu lực từ ngày 01/01/2096.\n"
               f"Điều 4 Luật số {NUM_A}\nquy định như sau: “Điều 4. Bãi bỏ Nghị định số {OTHER_NUM}.”")
@@ -281,6 +276,7 @@ class T080IndependentCheckTests(unittest.TestCase):
         self.assertEqual([i["key"] for i in r_items if i["key"].startswith("repeal|")], [f"repeal|[^1]|{OTHER_ID}"])
 
     # Trái spec FR-016 ý 7, 17: câu vừa sửa văn bản A vừa bãi bỏ văn bản B vẫn cảnh báo đòi amends cho văn bản B.
+    # The code is fixed (test_spec002_t080_sua); the filter below also catches the `agent_value` item of the valid line.
     @unittest.expectedFailure
     def test_15_bug_y17_mixed_amend_and_repeal_two_docs_falsely_warns_amends(self):
         c1 = f"1. Sửa đổi khoản 1 Điều 3 của Luật số {NUM_A} và bãi bỏ khoản 2 Điều 8 của Luật số {NUM_B}."

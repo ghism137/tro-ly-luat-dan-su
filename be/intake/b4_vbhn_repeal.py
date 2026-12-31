@@ -6,26 +6,32 @@ import re
 from collections.abc import Iterable, Mapping
 
 from intake.b4_items import WARN, item
-from intake.b4_phrases import unquoted
 from intake.b4_repeal import ENDING, _Reader, _covered, _resolver, mask
 from intake.b4_repeal_text import KIND
 from intake.structure.amending import quote_spans
 
-_COPIED_NOTE = re.compile(
-    rf"^(?:(?:{KIND.pattern})\b|(?:các\s+)?(?:điều|khoản)\s+\d[^§]*?(?:\bcủa\b|{KIND.pattern}))"
-    r".*?(?:có\s+căn\s+cứ\s+ban\s+hành|quy\s+định\s+như\s+sau)", re.I)
+_COPIED_LEAD = re.compile(
+    rf"(?:^|[\n.!?;])\s*(?:[-+–•]\s*|[a-zđ]\)\s*)?"
+    rf"(?:(?:{KIND.pattern})\b|(?:các\s+)?(?:điều|khoản|điểm|mục|chương)\s+\d[^.!?;§]*?(?:\bcủa\b|{KIND.pattern}))"
+    r"[^.!?;§]*?(?:có\s+căn\s+cứ\s+ban\s+hành|quy\s+định\s+như\s+sau)\s*:?\s*$",
+    re.I,
+)
 _SHOWN = 300
 
 
 def _unwrap_copied(note: str) -> str:
-    """Expose the body of a copied amending clause inside outer quotation marks while keeping nested quotes."""
-    if not _COPIED_NOTE.search(unquoted(note)):
-        return note
+    """Expose only the quoted body immediately following a copied-rule lead-in, keeping other/nested quotes."""
     spans = quote_spans(note)[0]
     if not spans:
         return note
+    masked = mask(note)
     chars = list(note)
+    prev_end = 0
     for start, end in spans:
+        matched = _COPIED_LEAD.search(masked[prev_end:start])
+        prev_end = end
+        if not matched:
+            continue
         if chars[start] in ('“', '"'):
             chars[start] = " "
         if end > start and chars[end - 1] in ('”', '"'):

@@ -5,15 +5,22 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
-from intake.evidence import (_ANY_NUMBER, _D_STROKE, _DATE, _DOC_TYPE_NAMES, _effect_dates, _number_pattern,
-                             from_signing_date, join_numbers, normalize, read_effective_date)
+from intake.b4_expiry_dates import read_period_start_date
+from intake.evidence import (_AFTER_APPLY, _AFTER_EFFECT, _ANY_NUMBER, _D_STROKE, _DATE, _DOC_TYPE_NAMES,
+                             _NOT_SUBJECT, _effect_dates, _number_pattern, from_signing_date, join_numbers,
+                             normalize, read_effective_date)
 from intake.locators import contains, depth
 from intake.structure.amending import quote_spans
 
 _FROM = re.compile(r"\btừ(?:\s+ngày)?\s*$", re.IGNORECASE)
 _SAME_LEN = re.compile(r'\[\^[^\]\s]+\]|"[^"\n]*"')
-_SENTENCE_CUT = re.compile(r"(?<=[.!?;])\s+|\n+")
-_LABEL_START = re.compile(r"^(?:Điều\s+\d+[a-zđ]?\s*[.:]|\d+[a-zđ]?\.|[a-zđ]{1,2}\)|[-+–•])\s*")
+_CLAUSE_CUT = re.compile(r"(?<=[.!?;])\s+")
+_LABEL_START = re.compile(r"^(?:(?i:điều)\s+\d+[a-zđ]?\s*[.:]|\d+[a-zđ]?\.|[a-zđ]{1,2}\)|[-+–•])\s*")
+_ARTICLE_LINE = re.compile(r"^(?i:điều)\s+\d+[a-zđ]?\s*[.:]")
+_NEW_ITEM = re.compile(r"^(?:(?i:điều)\s+\d|\d+[a-zđ]?\.(?!\d)|[a-zđ]{1,2}\)|[-+–•]|[“\"§])")
+_SENTENCE_END = re.compile(r"[.;:!?][§\s”\"]*$")
+_UNFINISHED_TITLE = re.compile(r"(?:,|(?<!\w)(?i:của|và|hoặc|tại|theo|bởi|bằng|số|ngày|từ|đến|các))$")
+_EXPIRY_LEAD = re.compile(r"\bhết\s+" + _AFTER_EFFECT.pattern, re.IGNORECASE)
 
 
 def source_valid_from(meta: Mapping, locator: str | None) -> str | None:
@@ -87,6 +94,66 @@ def _trim_quote(raw: str) -> str:
     return ""
 
 
+def _paragraphs(masked: str, start: int, end: int) -> list[tuple[int, int]]:
+    """Paragraph `[start, end)` spans in `masked[start:end]`; joins wrapped lines inside one paragraph."""
+    out: list[list[int]] = []
+    at, blank = start, True
+    for raw in masked[start:end].split("\n"):
+        body = raw.strip()
+        if body:
+            first = at + raw.index(body)
+            last = first + len(body)
+            if out and not blank:
+                prev = masked[out[-1][0]:out[-1][1]]
+                joins = (not _SENTENCE_END.search(prev) and not _NEW_ITEM.match(body)
+                         and not (_ARTICLE_LINE.match(prev) and body[0].isupper()
+                                  and not _UNFINISHED_TITLE.search(prev)))
+                if joins:
+                    out[-1][1] = last
+                    at += len(raw) + 1
+                    continue
+            out.append([first, last])
+            blank = False
+        else:
+            blank = True
+        at += len(raw) + 1
+    return [(a, b) for a, b in out]
+
+
+def _clauses(masked: str, start: int, end: int):
+    for p_start, p_end in _paragraphs(masked, start, end):
+        at = p_start
+        for cut in _CLAUSE_CUT.finditer(masked, p_start, p_end):
+            yield at, cut.start()
+            at = cut.end()
+        if at < p_end:
+            yield at, p_end
+
+
+def _whole_mentions(norm: str, self_nay: re.Pattern[str], self_num: re.Pattern[str] | None) -> list[int]:
+    ends = [m.end() for m in self_nay.finditer(norm) if not _NOT_SUBJECT.search(norm[:m.start()])]
+    if self_num:
+        plain = norm.translate(_D_STROKE)
+        ends += [m.end() for m in self_num.finditer(plain) if not _NOT_SUBJECT.search(plain[:m.start()])]
+    return ends
+
+
+def _has_whole_numeric_date(clause: str, self_nay: re.Pattern[str], self_num: re.Pattern[str] | None) -> bool:
+    if read_effective_date(clause) is None and read_period_start_date(clause) is None:
+        return False
+    norm = join_numbers(normalize(clause))
+    ends = _whole_mentions(norm, self_nay, self_num)
+    if not ends:
+        return False
+    for match in _DATE.finditer(norm):
+        before = norm[:match.start()]
+        if not any(lead.search(before) for lead in (_AFTER_EFFECT, _AFTER_APPLY)) or _EXPIRY_LEAD.search(before):
+            continue
+        if any(end <= match.start() and not _ANY_NUMBER.search(norm[end:match.start()]) for end in ends):
+            return True
+    return False
+
+
 def signing_valid_from(text: str, nodes: Sequence[Mapping], doc_type: str,
                        official_number: str | None = None) -> str | None:
     """Quote from a `dieu` node proving effect on the signing/issue date, else `None` (spec 002 FR-016 item 13)."""
@@ -101,19 +168,12 @@ def signing_valid_from(text: str, nodes: Sequence[Mapping], doc_type: str,
     for node in nodes:
         if node.get("level") != "dieu" or node["char_end"] <= node["char_start"]:
             continue
-        start, end = node["char_start"], node["char_end"]
-        pos = start
-        for piece in _SENTENCE_CUT.split(masked[start:end]):
-            p_start = masked.find(piece, pos, end)
-            p_end = p_start + len(piece)
-            pos = p_end
-            clause = piece
+        for p_start, p_end in _clauses(masked, node["char_start"], node["char_end"]):
+            clause = masked[p_start:p_end]
             if label := _LABEL_START.match(clause):
                 p_start += label.end()
                 clause = clause[label.end():]
-            norm = join_numbers(normalize(clause))
-            has_self = bool(self_nay.search(norm) or (self_num and self_num.search(norm.translate(_D_STROKE))))
-            if has_self and read_effective_date(clause) is not None:
+            if _has_whole_numeric_date(clause, self_nay, self_num):
                 return None  # the text also states a numeric effective date for itself
             if from_signing_date(clause, doc_type=doc_type, official_number=official_number):
                 if trimmed := _trim_quote(text[p_start:p_end]):
