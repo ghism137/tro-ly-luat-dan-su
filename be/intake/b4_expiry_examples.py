@@ -4,23 +4,36 @@ from __future__ import annotations
 
 import re
 
-_EXAMPLE = re.compile(r"[ \t]*(?:ví\s+dụ|thí\s+dụ)(?:[ \t]+\d+)?[ \t]*:", re.I)
-_BULLET = re.compile(r"[ \t]*[-–+•]\s")  # never "2." or "a)": those can be a real Khoản or điểm of the text
+# The label may stand behind the number of a Khoản, the letter of a điểm or a dash.
+_EXAMPLE = re.compile(r"[ \t]*(?:(?P<mark>\d+(?:\.\d+)*[.)]|[a-zđ]\)|[-–+•])[ \t]+)?"
+                      r"(?:ví\s+dụ|thí\s+dụ)(?:[ \t]+\d+)?[ \t]*:", re.I)
+_BULLET = re.compile(r"[ \t]*([-–+•])\s")  # never "2." or "a)": those can be a real Khoản or điểm of the text
+# A line that opens a unit of the text, whatever stands above it.
+_UNIT_LINE = re.compile(r"[ \t]*(?:\d+(?:\.\d+)*[.)]|[a-zđ]\)|(?:Điều|Chương|Mục|Phụ\s+lục)[ \t]+[\dIVX])", re.I)
 
 
 def example_ranges(text: str) -> list[tuple[int, int]]:
-    """Character ranges of the example paragraphs: the line, and its bullets when the line ends with a colon."""
+    """Character ranges of the example paragraphs: the line; the sentence right below it when it holds only the
+    label; and its bullets when it ends with a colon. A numbered or lettered line after it is read again, and so is
+    a bullet like the one the label stands behind: it may be the next item."""
     out: list[tuple[int, int]] = []
-    start, colon = 0, False
+    start, colon, bare, mark = 0, False, False, None
     for line in text.split("\n"):
         end = start + len(line)
-        if _EXAMPLE.match(line):
+        found, bullet = _EXAMPLE.match(line), _BULLET.match(line)
+        sibling = bullet is not None and bullet[1] == mark
+        if found:
             colon = line.rstrip().endswith(":")
+            bare, mark = not line[found.end():].strip(), found["mark"]
             out.append((start, end))
-        elif colon and _BULLET.match(line):
+        elif bare and not line.strip():
+            pass  # the sentence is still to come
+        elif (colon and bullet and not sibling) or (bare and not sibling and not _UNIT_LINE.match(line)):
             out[-1] = (out[-1][0], end)
+            colon = colon if bullet else line.rstrip().endswith(":")
+            bare = False
         else:
-            colon = False
+            colon = bare = False
         start = end + 1
     return out
 

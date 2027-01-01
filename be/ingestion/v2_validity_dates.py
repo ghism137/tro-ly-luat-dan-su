@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 
 from intake.locators import depth, is_range
 
@@ -13,6 +13,13 @@ def target_of(relation: dict) -> tuple[str, str | None]:
     """(document, position) a relation acts on; an appendix filed on its own is a position of its parent."""
     doc_id, _, appendix = relation["target_doc_id"].partition("__pl")
     return (doc_id, f"pl{appendix}") if appendix else (doc_id, relation["target_locator"])
+
+
+def family_root(doc_id: str, metas: Mapping[str, Mapping]) -> str:
+    """The text `doc_id` stands for: a consolidated text is the text it consolidates, an appendix its parent."""
+    base = doc_id.partition("__pl")[0]
+    meta = metas.get(base)
+    return meta["consolidates"] if meta and meta.get("is_consolidated") and meta.get("consolidates") else base
 
 
 def reschedules_on(meta: dict, relations: Iterable[dict]) -> list[dict]:

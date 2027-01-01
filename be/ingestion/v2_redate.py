@@ -3,6 +3,8 @@
     redate(metas, relations) -> (metas, relations); those that follow the moved day carry the new one
     movers(metas, relations) -> {relation_id: the `reschedules` that moved it}
 
+A source that is in the store only as its consolidated text takes its days from there. Reviewer decisions whose
+change now falls on another day are retired (`v2_lapsed`), and `movers` names what moved that change too.
 Neither file is touched: the quotes of `relations.jsonl` state the old day. Chunk dates, the day D of FR-041, the
 B4 checks and the `status` conclusion (R19) all read both through here. Running it twice changes nothing more.
 """
@@ -14,6 +16,7 @@ from datetime import date, timedelta
 
 from intake.locators import contains, depth, is_range
 
+from .v2_lapsed import lapsed_decisions, retire
 from .v2_validity_dates import exc_start, reschedule_conflict, reschedules_on, target_of
 
 _DATED_BY_SOURCE = ("amends", "supplements", "repeals", "replaces", "ends_guidance")
@@ -32,25 +35,36 @@ def _rank(position: str) -> tuple[int, bool]:
     return depth(position), not is_range(position)
 
 
+def _records(doc_id: str, metas: Mapping[str, Mapping]) -> list[Mapping]:
+    """The records that state the days of the text `doc_id`: its own, else those of its consolidated texts, in
+    `doc_id` order so that the answer does not depend on the order of the store."""
+    if doc_id in metas:
+        return [metas[doc_id]]
+    return [metas[key] for key in sorted(metas) if metas[key].get("consolidates") == doc_id]
+
+
 def _new_day(relation: Mapping, metas: Mapping[str, Mapping], reschedules: list[dict]
              ) -> tuple[str, Mapping] | None:
     """`(day, reschedules)`: the day `relation` takes effect when its source was moved, and what moved it."""
     if relation["type"] not in _DATED_BY_SOURCE:
         return None
     doc_id, _, appendix = relation["source_doc_id"].partition("__pl")
-    meta = metas.get(doc_id)
-    old = meta.get("valid_from") if meta else None
-    if not old:
-        return None
     position = f"pl{appendix}" if appendix else relation.get("source_locator")
-    own = [(loc, start) for entry in meta.get("effective_exceptions") or () if position
-           if (start := exc_start(entry, old)) is not None for loc in entry["locators"] if _holds(loc, position)]
-    # A position with a day of its own had that day, and only a decision aimed at that very place moves it: one for
-    # the whole text, or for a wider place, does not. Any other position had the general day.
-    place, day = max(own, key=lambda p: (_rank(p[0]), p[1], p[0])) if own else (None, old)
-    if relation.get("effective_from") != day:  # the quote states another day
-        return None
-    moves = reschedules_on(meta, reschedules)
+    for meta in _records(doc_id, metas):
+        old = meta.get("valid_from")
+        if not old:
+            continue
+        own = [(loc, start) for entry in meta.get("effective_exceptions") or () if position
+               if (start := exc_start(entry, old)) is not None for loc in entry["locators"] if _holds(loc, position)]
+        # A position with a day of its own had that day, and only a decision aimed at that very place moves it: one
+        # for the whole text, or for a wider place, does not. Any other position had the general day.
+        place, day = max(own, key=lambda p: (_rank(p[0]), p[1], p[0])) if own else (None, old)
+        if relation.get("effective_from") == day:  # else the quote states another day
+            return _moved_to(day, place, position, reschedules_on(meta, reschedules))
+    return None
+
+
+def _moved_to(day: str, place: str | None, position: str | None, moves: list[dict]) -> tuple[str, Mapping] | None:
     if reschedule_conflict(moves):  # the source is blocked for it: no day is better than the other
         return None
     starts = [m for m in moves if m.get("new_valid_from") is not None]
@@ -67,13 +81,32 @@ def _new_day(relation: Mapping, metas: Mapping[str, Mapping], reschedules: list[
     return move["new_valid_from"], move
 
 
-def movers(metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> dict[str, Mapping]:
-    """`relation_id` -> the `reschedules` that moved it. `relations` as stored, not yet redated."""
-    relations = list(relations)
+def _moves(metas: Mapping[str, Mapping], relations: list[dict]) -> tuple[list[dict], dict[str, Mapping], list]:
+    """(relations on the moved days, `relation_id` -> what moved it, the pairs that end a whole text)."""
     reschedules = [r for r in relations if r["type"] == "reschedules"]
     if not reschedules:
-        return {}
-    return {r["relation_id"]: found[1] for r in relations if (found := _new_day(r, metas, reschedules))}
+        return relations, {}, []
+    out, moved, ended = [], {}, []
+    for relation in relations:
+        found = _new_day(relation, metas, reschedules)
+        if found is None:
+            out.append(relation)
+            continue
+        out.append({**relation, "effective_from": found[0]})
+        if rid := relation.get("relation_id"):
+            moved[rid] = found[1]
+        if not relation.get("target_locator") and not relation.get("partial") and relation["type"] in _ENDING:
+            ended.append((relation, out[-1]))
+    ended.sort(key=lambda pair: pair[0].get("relation_id") or "")
+    return out, moved, ended
+
+
+def movers(metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> dict[str, Mapping]:
+    """`relation_id` -> the `reschedules` that moved it, or moved the change it had resolved. `relations` as stored,
+    not yet redated."""
+    out, moved, _ = _moves(metas, list(relations))
+    lapsed = lapsed_decisions(metas, out, moved)
+    return moved | {rid: move for rid, move in lapsed.items() if move}
 
 
 def _day_before(day: str) -> str:
@@ -96,17 +129,7 @@ def _moved_end(meta: Mapping, moved: list[tuple[dict, dict]]) -> Mapping:
 
 def redate(metas: Mapping[str, Mapping], relations: Iterable[dict]) -> tuple[dict[str, Mapping], list[dict]]:
     """`metas`: manifest records by `doc_id`. What moves is a copy; the inputs are left as they are."""
-    relations = list(relations)
-    reschedules = [r for r in relations if r["type"] == "reschedules"]
-    if not reschedules:
-        return dict(metas), relations
-    out, ended = [], []
-    for relation in relations:
-        found = _new_day(relation, metas, reschedules)
-        day = found[0] if found else None
-        out.append(relation if day is None else {**relation, "effective_from": day})
-        whole = not relation.get("target_locator") and not relation.get("partial")
-        if day is not None and whole and relation["type"] in _ENDING:
-            ended.append((relation, out[-1]))
-    ended.sort(key=lambda pair: pair[0]["relation_id"])
-    return {doc_id: _moved_end(meta, ended) for doc_id, meta in metas.items()}, out
+    out, moved, ended = _moves(metas, list(relations))
+    dated = {doc_id: _moved_end(meta, ended) for doc_id, meta in metas.items()}
+    lapsed = lapsed_decisions(dated, out, moved)
+    return retire(dated, out, lapsed) if lapsed else (dated, out)

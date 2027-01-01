@@ -6,14 +6,13 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from intake.b4_guidance_refs import _articles_of
-from intake.b4_items import WARN, item
+from intake.b4_guidance_refs import _articles_of, _stored_nodes
 from intake.locators import overlaps
 
+from .v2_guidance_b4 import appendix_units, waiting_items
 from .v2_guidance_dates import (Change, Unit, apply_guidance_dates, fallback_units, family_root,
                                 guidance_date_relations_on, guidance_date_warnings, primary_changes)
-from .v2_guidance_match import (change_order, guide_src, is_resolved, joint_end, line_key, matches_guides,
-                                only_elsewhere)
+from .v2_guidance_match import guide_src, is_resolved, joint_end, line_key, matches_guides, only_elsewhere
 from .v2_guidance_summary import PendingHit, chunk_units, summarize_guidance, with_days_remaining
 from .v2_redate import redate
 from .v2_validity_dates import target_of
@@ -63,22 +62,25 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
     seen_minor: set[tuple] = set()
     queue: list[Change] = [replace(ch, from_end=ch.is_whole_end) for ch in changes]
     visited_changes: set[tuple] = set()
-    waits: dict[str, dict[Unit, Change]] = {}  # only for texts that ended whole
+    waits: dict[str, dict[Unit, set[Change]]] = {}  # only for texts that ended whole
     whole_from: dict[str, str] = {}
 
-    while queue or (joint := joint_end(waits, units_by_doc, whole_from, metas)):
+    while queue or (joint := joint_end(waits, units_by_doc, whole_from, metas, changes)):
         if not queue:
-            whole_from[joint[0]] = joint[1].from_date
-            queue.append(joint[1])
+            whole_from[joint[0]] = joint[1][0].from_date
+            queue += joint[1]
         ch = queue.pop(0)
+        # Two texts that expire by themselves on one day share `change` null: each keeps its own chain, so that
+        # B4 of either names every level below it.
+        expired = ch.root_doc_id if ch.change_id is None else None
         ckey = (ch.target_root, ch.locator, ch.change_id, ch.from_date, ch.is_minor, ch.is_whole_end,
-                ch.from_end, ch.joint)
+                ch.from_end, ch.joint, expired)
         if ckey in visited_changes:
             continue
         visited_changes.add(ckey)
         for doc_id, by_root in guides_by_doc.items():
             g_list = by_root.get(ch.target_root, ())
-            has_per_art = any(r.get("target_locator") is not None or guide_src(r) is not None for r in g_list)
+            has_per_art = any(target_of(r)[1] is not None or guide_src(r) is not None for r in g_list)
             if ch.joint and not has_per_art:  # the line for the whole text was reached by every part already
                 continue
             if not (matching := [g for g in g_list if matches_guides(g, ch, has_per_art)]):
@@ -89,7 +91,7 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
             onward: list[Change] = []
             waiting: set[Unit] = set()
             others = [g for root, lines in by_root.items() if root != ch.target_root for g in lines]
-            for guide, g_src, unaffected, covered in _reach(matching, g_list, others, units, ch):
+            for guide, g_src, unaffected, covered, unlined in _reach(matching, g_list, others, units, ch):
                 if ch.joint and g_src is not None:  # so was every place with a line of its own
                     continue
                 eligible = [u for u in covered
@@ -106,15 +108,14 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                         continue
                     waiting.add(u)
                     if ch.from_end:
-                        known = waits.setdefault(doc_id, {})
-                        known[u] = min(known.get(u, ch), ch, key=change_order)
-                    pkey = (doc_id, u.chunk_id, u.locator, guide["relation_id"], ch.change_id, ch.from_date)
+                        waits.setdefault(doc_id, {}).setdefault(u, set()).add(ch)
+                    pkey = (doc_id, u.chunk_id, u.locator, guide["relation_id"], ch.change_id, ch.from_date, expired)
                     if pkey in seen_pending:
                         continue
                     seen_pending.add(pkey)
                     pending.append(PendingHit(doc_id, u.chunk_id, u.locator, guide["relation_id"], line_key(guide),
                                               g_src, ch.change_id, ch.from_date, ch.root_change_id, ch.root_doc_id,
-                                              ch.unplaced))
+                                              ch.unplaced, unlined))
                     prop_loc = u.locator.split("~", 1)[0] if u.locator else g_src
                     prop_whole = u.locator is None and g_src is None
                     onward.append(Change(doc_root, prop_loc, ch.change_id, ch.from_date, False,
@@ -130,8 +131,9 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
 
 
 def _reach(matching: list[dict], g_list: list[dict], others: list[dict], units: list[Unit], ch: Change
-           ) -> list[tuple[dict, str | None, tuple, list[Unit]]]:
-    """(line, its place in the guiding text, its `unaffected_by`, the units it reaches) for one guiding text.
+           ) -> list[tuple[dict, str | None, tuple, list[Unit], bool]]:
+    """(line, its place in the guiding text, its `unaffected_by`, the units it reaches, whether no line names
+    them) for one guiding text.
     `g_list`, `others`: the lines of that text to the changed text, and to every other text."""
     named = [loc for r in g_list if (loc := guide_src(r)) is not None]
     left_out = only_elsewhere(units, named, [loc for r in others if (loc := guide_src(r)) is not None])
@@ -139,14 +141,15 @@ def _reach(matching: list[dict], g_list: list[dict], others: list[dict], units: 
     for guide in matching:
         g_src = guide_src(guide)
         covered = [u for u in units if g_src is None or u.locator is None or overlaps(g_src, u.locator)]
-        if g_src is None:  # the line for the whole document leaves the places with lines of their own, here or elsewhere
+        if g_src is None:  # the line for the whole document leaves places with lines of their own, here or elsewhere
             covered = [u for u in covered if u not in left_out
                        and (u.locator is None or not any(overlaps(p, u.locator) for p in named))]
-        out.append((guide, g_src, guide.get("unaffected_by") or (), covered))
+        out.append((guide, g_src, guide.get("unaffected_by") or (), covered, False))
     if ch.is_whole_end:  # the guided text ends or waits as a whole: so does every Điều here, whatever the lines say
-        reached = {u for *_, covered in out for u in covered}
+        reached = {u for *_, covered, _ in out for u in covered}
         if rest := [u for u in units if u not in reached and u not in left_out]:
-            out.append((matching[0], None, (), rest))
+            # Listed under the first line; `unaffected_by` of a line says nothing about a part it does not name.
+            out.append((matching[0], None, (), rest, True))
     return out
 
 
@@ -212,8 +215,13 @@ def b4_guidance_affected(inputs, checked: list[dict], stored: list[dict], manife
 
     def load(doc_id: str) -> list[Unit]:
         meta = metas[doc_id]
-        nodes = inputs.structure["nodes"] if doc_id == own_id else (_articles_of(store, meta) if store else None)
-        return fallback_units(meta, relations, nodes)
+        if doc_id == own_id:
+            nodes = inputs.structure["nodes"]
+        elif nodes := (_articles_of(store, meta) if store else None):
+            nodes = [*nodes, *(n for n in _stored_nodes(store, meta) if n["level"] == "phu-luc")]
+        under_review = getattr(inputs, "appendices", ()) if doc_id == own_id else ()
+        return fallback_units(meta, relations, nodes) + appendix_units(
+            doc_id, metas, relations, under_review, {n["locator"] for n in nodes or ()})
 
     pending, _ = _evaluate(metas, relations, _LazyUnits(load))
     checked_ids = {r["relation_id"] for r in checked}
@@ -222,15 +230,4 @@ def b4_guidance_affected(inputs, checked: list[dict], stored: list[dict], manife
         caused = (hit.root_change_id in checked_ids) or (hit.root_change_id is None and hit.root_doc_id in own_family)
         if caused or hit.doc_id == own_id:
             by_key.setdefault((hit.guides_key, hit.change_id, hit.from_date), []).append(hit)
-    out = []
-    for (gkey, change_id, day), hits in sorted(by_key.items(), key=lambda p: (p[0][2], p[0][0], p[0][1] or "")):
-        locs = sorted({h.locator for h in hits if h.locator})
-        where = f"tại {', '.join(locs)}" if locs else "cả văn bản"
-        change_txt = change_id or "tự hết hiệu lực"
-        if hits[0].unplaced:
-            change_txt += " (chưa rõ vị trí sửa)"
-        detail = (f"Hướng dẫn {hits[0].doc_id} ({where}) chờ xác nhận từ {day} do thay đổi {change_txt}: "
-                  f"thêm ends_guidance hoặc continues, hay override thêm unaffected_by "
-                  f"(resolves change={change_id or 'null'}, from={day})")
-        out.append(item("guidance_affected", gkey, detail, severity=WARN, kind="relation"))
-    return out
+    return waiting_items(by_key, metas, own_id, checked_ids)

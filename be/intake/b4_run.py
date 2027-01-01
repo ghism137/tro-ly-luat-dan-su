@@ -70,6 +70,20 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
     )
 
 
+def _reschedule_lines(lines: Iterable[str]) -> list[dict]:
+    """The proposed `reschedules` that name their target; a broken line is reported by the relation check."""
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line) if line.strip() else None
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("type") == "reschedules" and isinstance(row.get("target_doc_id"), str):
+            out.append({"type": "reschedules", "target_doc_id": row["target_doc_id"],
+                        "target_locator": row.get("target_locator")})
+    return out
+
+
 def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
             status_override: str | None = None, undo: Mapping | None = None) -> tuple[Inputs, list[str], list[dict]]:
     """`(inputs, lines of proposed.relations.jsonl, rows of manifest.jsonl)`; `inputs_sha256` covers all three.
@@ -84,7 +98,8 @@ def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt
     # A source's approved dates or guided law's structure decide relations, so its row makes the report stale.
     guided = {r.get(k) for r in inputs.approved_relations if r.get("type") == "guides"
               for k in ("source_doc_id", "target_doc_id")}
-    guided |= rescheduled(inputs.approved_relations)
+    # Also what a line of this work item reschedules: its consolidated text may be all the store has of it.
+    guided |= rescheduled([*inputs.approved_relations, *_reschedule_lines(lines)])
     used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)
             or row.get("doc_id") in guided or row.get("consolidates") in guided]
     stored = of_document(manifest, inputs.intake["doc_id"])

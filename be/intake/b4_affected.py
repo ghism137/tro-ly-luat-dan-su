@@ -11,8 +11,8 @@ from pathlib import Path
 from ingestion.v2_redate import movers, redate
 from intake.b4_check import Inputs
 from intake.b4_items import WARN, item
-from intake.status_affected import (Outcome, follows_reschedules, judge, listed_rows, own_file_names, reached,
-                                    read_catalogs, rescheduled, saved_pages)
+from intake.status_affected import (Outcome, follows_reschedules, judge, listed_rows, moved_end_notice,
+                                    own_file_names, reached, read_catalogs, rescheduled, saved_pages)
 from intake.status_rules import EXPIRED, status_as_of
 
 KEY_PREFIX = "status|"
@@ -29,7 +29,7 @@ def _entry(doc_id: str, row: Mapping | None, listed: list, found: Outcome) -> di
     now = [f"kho đang ghi {row['status']}"] if row else []
     now += [f"danh mục đang ghi {c['status'] or '(trống)'}" for _, c in listed]
     state = "; ".join(now)
-    if found.result is None:
+    if found.result is None or found.notice:
         return item("status_conflict", key, f"Văn bản {where}: {found.reason}. status của văn bản này giữ nguyên, "
                     f"cần người xem ({state})", severity=WARN, kind="document", catalog_value=found.current,
                     source_url=url)
@@ -38,8 +38,22 @@ def _entry(doc_id: str, row: Mapping | None, listed: list, found: Outcome) -> di
     end = f", valid_to = {result.valid_to}" if result.status == EXPIRED and result.valid_to else ""
     proof = result.basis[0]
     return item("status_conflict", key, f"Duyệt văn bản này sẽ đổi status của {where}: {old or '(trống)'} → "
-                f"{result.status}{end} ({state})", severity=WARN, kind="document", value=result.status, catalog_value=old,
-                method=proof.method, evidence=proof.quote, evidence_file=proof.evidence_file, source_url=url)
+                f"{result.status}{end} ({state})", severity=WARN, kind="document", value=result.status,
+                catalog_value=old, method=proof.method, evidence=proof.quote,
+                evidence_file=proof.evidence_file, source_url=url)
+
+
+def _own_notice(row: Mapping | None, days: list, moved: set, moved_by: Mapping, mark: str) -> list[dict]:
+    """The document under review, already stored: its status is concluded with its fields, but a day a person wrote
+    that a moved relation no longer backs still has to be pointed out (R19)."""
+    if not row:
+        return []
+    targets = {row["doc_id"], row.get("consolidates")}
+    why = moved_end_notice(row, [r for r in days if r["target_doc_id"] in targets], moved, moved_by, mark)
+    if not why:
+        return []
+    return [item("status_conflict", KEY_PREFIX + row["doc_id"], f"Văn bản đang xét: {why}", severity=WARN,
+                 kind="document", catalog_value=row["status"], source_url=row.get("source_url"))]
 
 
 def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Iterable[Mapping], store: Path,
@@ -58,14 +72,14 @@ def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Itera
     # A row another document owns stays as it is stored, also when this one states the same relation.
     after.update({r["relation_id"]: r for r in stored if r["provenance"].get("evidence_file") not in own})
     every, changed = list(after.values()), [*mine, *relations]
-    affected = reached(rows, [*changed, *follows_reschedules(changed, every)]) - {doc_id}
-    if not affected:
-        return []
-    catalogs = read_catalogs(catalog_folder, undo or {})
     mark = status_as_of(inputs.today, inputs.status_override)
     metas = {**rows, doc_id: meta}
-    days, moved_by, moved = redate(metas, every)[1], movers(metas, every), rescheduled(changed)
-    out = []
+    days, moved_by, moved = redate(metas, every)[1], movers(metas, every), rescheduled(changed, metas)
+    out = _own_notice(rows.get(doc_id), days, moved, moved_by, mark)
+    affected = reached(rows, [*changed, *follows_reschedules(changed, every, metas)]) - {doc_id}
+    if not affected:
+        return out
+    catalogs = read_catalogs(catalog_folder, undo or {})
     for target in sorted(affected):
         row, listed = rows.get(target), listed_rows(catalogs, target)
         if row is None and not listed:

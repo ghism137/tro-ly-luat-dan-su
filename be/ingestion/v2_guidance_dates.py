@@ -6,15 +6,17 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from intake.locators import clause_of, overlaps, position_unknown
-from intake.status_reschedule import apply_reschedules, collect_part_ends, own_dates
+from intake.locators import clause_of, contains, depth, is_range, overlaps, position_unknown
+from intake.status_basis import quotes
+from intake.status_reschedule import apply_reschedules, collect_part_ends
 
 from .v2_positions import Positions
 from .v2_redate import redate
-from .v2_validity_dates import reschedules_on, target_of
+from .v2_validity_dates import exc_start, family_root, reschedules_on, target_of
 
 _TRIGGER_REL = ("amends", "repeals", "replaces", "ends_guidance")
 _WHOLE_END = ("repeals", "replaces", "ends_guidance")
+_CLOSING = ("amends", *_WHOLE_END)  # of one place; `supplements` adds to it (`closes`)
 
 
 @dataclass(frozen=True)
@@ -58,12 +60,6 @@ def day_after(day: str) -> str:
     return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
 
 
-def family_root(doc_id: str, metas: Mapping[str, Mapping]) -> str:
-    base = doc_id.partition("__pl")[0]
-    meta = metas.get(base)
-    return meta["consolidates"] if meta and meta.get("is_consolidated") and meta.get("consolidates") else base
-
-
 def guidance_date_relations_on(meta: Mapping, relations: Iterable[Mapping]) -> list[dict]:
     """`ends_guidance` and dated `continues` acting on `meta` or the text it consolidates."""
     family = {meta["doc_id"], meta.get("consolidates")} - {None}
@@ -104,15 +100,24 @@ def guidance_date_warnings(relations: Iterable[Mapping], built: list, known: dic
     return warnings
 
 
+def _own_end(meta: Mapping, family: set[str], relations: list[dict]) -> str | None:
+    """`valid_to` of `meta` unless it was copied from a relation that is here: that relation gives its own change.
+    A day from the text, a saved page or a person stands, and the text expires on it."""
+    proof = (meta.get("provenance") or {}).get("valid_to")
+    if proof and any(quotes(proof, r) for r in relations if r["type"] in (*_WHOLE_END, "continues", "reschedules")
+                     and target_of(r)[0] in family):
+        return None
+    return meta.get("valid_to")
+
+
 def _own_and_rescheduled_ends(meta: Mapping, relations: list[dict]
                               ) -> tuple[str | None, str | None, dict[str, str], bool]:
     """`(eff_valid_from, eff_valid_to, part_ends_by_loc, clash)` using T084b's `status_reschedule` helpers."""
     family = {meta["doc_id"], meta.get("consolidates")} - {None}
-    dates = own_dates(meta, meta.get("provenance") or {}, meta.get("file_name") or "")
     part_ends_raw = collect_part_ends(meta.get("effective_exceptions") or (), lambda *_, **__: None)
     rescheds = sorted(reschedules_on(meta, relations), key=lambda r: (r["effective_from"], r["relation_id"]))
     eff_vf, _, eff_vt, _, clash = apply_reschedules(
-        rescheds, dates["valid_from"], None, dates["valid_to"], None, part_ends_raw,
+        rescheds, meta.get("valid_from"), None, _own_end(meta, family, relations), None, part_ends_raw,
         day_fn=date.fromisoformat, relation_basis=lambda *_, **__: None)
     part_ends = {loc: day for loc, (day, _) in part_ends_raw.items()}
     for rel in relations:
@@ -167,6 +172,27 @@ def _node_parts(node: dict) -> tuple[str, ...]:
     return tuple(loc for kid in kids for loc in _node_parts(kid))
 
 
+def _position_starts(meta: Mapping, relations: list[dict]) -> list[tuple[str, str]]:
+    """(position, first day) in the order `apply_position_dates` applies them: a narrower position comes later and
+    wins, and at one position `reschedules` wins over `effective_exceptions`."""
+    ops = [(depth(loc), not is_range(loc), 0, day, loc)
+           for entry in meta.get("effective_exceptions") or () if (day := exc_start(entry, meta.get("valid_from")))
+           for loc in entry.get("locators") or ()]
+    moved: dict[str, str] = {}
+    for rel in sorted(reschedules_on(meta, relations), key=lambda r: (r["effective_from"], r.get("relation_id", ""))):
+        if target_of(rel)[1] is not None and rel.get("new_valid_from") is not None:
+            moved[target_of(rel)[1]] = rel["new_valid_from"]
+    ops += [(depth(loc), not is_range(loc), 1, day, loc) for loc, day in moved.items()]
+    return [(loc, day) for *_, day, loc in sorted(ops)]
+
+
+def _start_of(part: str, general: str, starts: list[tuple[str, str]]) -> str:
+    for loc, day in starts:
+        if contains(loc, part):
+            general = day
+    return general
+
+
 def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | None) -> list[Unit]:
     """Effective `(rewrite_from, valid_to)` per leaf unit when chunks have not been built yet (B4)."""
     doc_id = meta["doc_id"]
@@ -185,9 +211,7 @@ def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | Non
     merged_from = [r for r in relations if r["type"] in ("amends", "replaces") and not r.get("partial")
                    and target_of(r)[0] in family and meta.get("is_consolidated")
                    and r["source_doc_id"] in (meta.get("consolidated_through") or ())]
-    excs = [(loc, e["valid_from"]) for e in meta.get("effective_exceptions") or () for loc in e.get("locators") or ()]
-    resched_starts = [(target_of(r)[1], r["new_valid_from"]) for r in reschedules_on(meta, relations)
-                      if target_of(r)[1] is not None and r.get("new_valid_from") is not None]
+    starts = _position_starts(meta, relations)
     leaves: list[tuple[str, tuple[str, ...]]] = []
     for art in (n for n in nodes if n.get("level") == "dieu"):
         clauses = [c for c in art.get("children") or () if c.get("level") == "khoan"]
@@ -199,21 +223,21 @@ def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | Non
         leaves.append((app["locator"], (app["locator"],)))
     units: list[Unit] = []
     for loc, parts in leaves:
-        vf, vt = base_vf, eff_vt
-        for e_loc, e_vf in excs + resched_starts:
-            if overlaps(e_loc, loc) and e_vf > vf:
-                vf = e_vf
+        # The earliest of its parts: one part in force before a change is enough to wait for it.
+        vf, vt = min(_start_of(part, base_vf, starts) for part in parts), eff_vt
         for r in merged_from:
             r_loc = target_of(r)[1]
             if (r_loc is None or overlaps(r_loc, loc)) and r["effective_from"] > vf:
                 vf = r["effective_from"]
-        for p_loc, p_vt in part_ends.items():
-            if overlaps(p_loc, loc) and (vt is None or p_vt < vt):
-                vt = p_vt
+        # The unit lasts as long as one of its parts does.
+        ends = [min((day for p_loc, day in part_ends.items() if contains(p_loc, part)), default=None)
+                for part in parts]
+        if all(ends) and (vt is None or max(ends) < vt):
+            vt = max(ends)
         for r in relations:
-            if r["type"] in _WHOLE_END and target_of(r)[0] in family:
+            if r["type"] in _CLOSING and target_of(r)[0] in family:
                 r_loc = target_of(r)[1]
-                if r_loc is not None and closes(r, r_loc) and overlaps(r_loc, loc) and not (
+                if r_loc is not None and closes(r, r_loc) and contains(r_loc, loc) and not (
                         meta.get("is_consolidated") and r["source_doc_id"] in (meta.get("consolidated_through") or ())):
                     end = day_before(r["effective_from"])
                     if vt is None or end < vt:

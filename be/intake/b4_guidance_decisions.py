@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 
-from ingestion.v2_guidance_dates import family_root, primary_changes
+from ingestion.v2_guidance_dates import primary_changes
+from ingestion.v2_lapsed import guided_texts
 from intake.b4_items import WARN, item
 from intake.ids import resolves_suffix
 
@@ -37,22 +38,6 @@ def dedupe_relations(rows: list[tuple[int, dict]], items: list[dict]) -> list[di
     return out
 
 
-def _guided_targets(doc_id: str, metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:
-    roots: set[str] = set()
-    frontier = [family_root(doc_id, metas)]
-    seen = set(frontier)
-    while frontier:
-        cur = frontier.pop()
-        for rel in relations:
-            if rel.get("type") == "guides" and family_root(rel["source_doc_id"], metas) == cur:
-                tgt = family_root(rel["target_doc_id"], metas)
-                roots.add(tgt)
-                if tgt not in seen:
-                    seen.add(tgt)
-                    frontier.append(tgt)
-    return roots
-
-
 def _fail(row: Mapping, detail: str, items: list[dict]) -> None:
     proof = row["provenance"]
     items.append(item("value_mismatch", _line_key(row), detail, kind="relation", value=row["effective_from"],
@@ -69,10 +54,7 @@ def check_batch_guidance_decisions(context, relations: list[dict], stored: list[
     metas[context.doc_id] = {"doc_id": context.doc_id, **context.meta}
     all_rels = [*(r for r in stored if r.get("relation_id")), *relations]
     changes = primary_changes(metas, all_rels)
-    day_by_change = {c.change_id: c.from_date for c in changes if c.change_id is not None}
-    for rel in all_rels:
-        if rel.get("effective_from"):
-            day_by_change.setdefault(rel["relation_id"], rel["effective_from"])
+    known = {r["relation_id"] for r in all_rels}
     self_days: dict[str, set[str]] = {}
     for ch in changes:
         if ch.change_id is None:
@@ -82,22 +64,26 @@ def check_batch_guidance_decisions(context, relations: list[dict], stored: list[
     for row in relations:
         entries = ([row["resolves"]] if row["type"] in ("ends_guidance", "continues")
                    else [e["resolves"] for e in row.get("unaffected_by") or ()])
+        g_doc = row["source_doc_id"] if "unaffected_by" in row else row["target_doc_id"]
+        targets = guided_texts(g_doc, metas, all_rels)
         bad = None
         for res in entries:
             change, day = res.get("change"), res.get("from")
-            if change is not None:
-                expected = day_by_change.get(change)
-                if expected is not None and expected != day:
-                    bad = f"resolves.from ({day}) khác ngày hiệu lực của thay đổi {change} ({expected})"
-                    break
-            else:
-                g_doc = row["source_doc_id"] if "unaffected_by" in row else row["target_doc_id"]
-                targets = _guided_targets(g_doc, metas, all_rels)
+            if change is None:
                 if targets and all(t in metas for t in targets):
                     days = {d for t in targets for d in self_days.get(t, ())}
                     if days and day not in days:
                         bad = f"resolves.from ({day}) khác ngày hết hiệu lực D ({', '.join(sorted(days))})"
-                        break
+            elif change in known:  # an id that names no relation is refused by B5 (`b5_resolves`)
+                found = {ch.from_date for ch in changes if ch.change_id == change and not ch.is_minor
+                         and (not targets or ch.target_root in targets)}
+                if not found:
+                    bad = (f"resolves.change {change} không phải một thay đổi của văn bản được hướng dẫn "
+                           "(FR-041 ý 3)")
+                elif day not in found:
+                    bad = f"resolves.from ({day}) khác ngày hiệu lực của thay đổi {change} ({', '.join(sorted(found))})"
+            if bad:
+                break
         if bad:
             _fail(row, bad, items)
             continue

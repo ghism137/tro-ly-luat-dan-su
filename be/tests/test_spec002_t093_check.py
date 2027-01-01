@@ -20,7 +20,7 @@ from tests.fixtures_b5 import DOC, NEW_DOC
 from tests.fixtures_t093 import EXPIRED, IN_FORCE, PARTLY, link_move
 from tests.test_spec002_t085_check import BODY, GUIDE_ID, GUIDE_NUM, LAW_A, LAW_A_ID, SCOPE
 from tests.test_spec002_t085_check import _guide_rel as _b5_guide
-from tests.test_spec002_t085b_chunks import _CIRC, _CIRC_LINES, _GUIDE, _LAW_A, _R1, _guide_rel
+from tests.test_spec002_t085b_chunks import _CIRC, _CIRC_LINES, _GUIDE, _R1, _guide_rel
 from tests.test_spec002_t093_guidance import _2_D2, _A_D1, _ALL, _CIRC_ALL, _CIRC_D1, _D, _END_A, _G, _LAW_2, _Case
 from tests.test_spec002_t093_joint import _LATER, _end_2
 
@@ -32,7 +32,6 @@ class LawEndedByItsSourcePageTests(_Case):
     """B4 takes the last day of a law from its saved source page; nothing in the store says what ended it."""
 
     # FR-041 ý 2: luật hết hiệu lực cả văn bản thì mọi Điều hướng dẫn chờ xác nhận, dù ngày hết lấy từ trang nguồn.
-    @unittest.expectedFailure
     def test_chunks_and_report_list_the_decree(self):
         law = self._law(valid_to="2097-02-28")
         law["provenance"]["valid_to"] = {"method": "source_page", "evidence": "28/02/2097",
@@ -42,7 +41,6 @@ class LawEndedByItsSourcePageTests(_Case):
 
 class LawEndedByItsSourcePageFlowTests(b5.DataCase):
     # FR-041 ý 4: cùng ca đó qua B4, B5 thật; báo cáo B4 của văn bản hướng dẫn phải nêu.
-    @unittest.expectedFailure
     def test_b4_names_the_decree(self):
         page = b5.file_name(LAW_A).removesuffix(".docx") + "__nguon.html"
         html = ("<html><body><p>Tình trạng hiệu lực: Hết hiệu lực toàn bộ</p>"
@@ -55,20 +53,22 @@ class LawEndedByItsSourcePageFlowTests(b5.DataCase):
 
 
 class WaitingListTests(_Case):
-    # FR-041 ý 3, 4: B4 bảo ghi `unaffected_by` trên dòng `guides` cho cả d1, d2, d3; ghi xong d2, d3 vẫn chờ.
-    @unittest.expectedFailure
-    def test_unaffected_by_as_b4_says_clears_every_place_it_names(self):
+    # FR-041 ý 3, 4: `unaffected_by` của một dòng `guides` chỉ gỡ vị trí của dòng đó; B4 nói rõ d2, d3 (không có
+    # dòng riêng) phải gỡ bằng cách khác, và chúng vẫn chờ.
+    def test_unaffected_by_clears_only_the_place_of_its_line_as_b4_says(self):
         law, guide = self._law(), self._doc(_GUIDE)
         inputs = SimpleNamespace(intake={"doc_id": _GUIDE}, approved_relations=[],
                                  structure={"nodes": [{"locator": loc, "level": "dieu"} for loc in _ALL]})
         [entry] = b4_guidance_affected(inputs, [_A_D1], [_END_A], [law], guide, None)
         self.assertIn("(tại d1, d2, d3)", entry["detail"])
-        self.assertIn("unaffected_by", entry["detail"])
+        self.assertIn("unaffected_by cho d1.", entry["detail"])
+        self.assertIn("d2, d3 chưa có dòng guides riêng nên không gỡ được bằng unaffected_by, "
+                      "chỉ bằng ends_guidance hoặc continues", entry["detail"])
         done = [{"resolves": {"change": _R1, "from": _D}, "note": "không chạm", "checked_at": "2096-05-30"}]
-        self.assertEqual(self._run(law, guide, relations=[{**_A_D1, "unaffected_by": done}, _END_A]), {})
+        self.assertEqual(self._run(law, guide, relations=[{**_A_D1, "unaffected_by": done}, _END_A]),
+                         {_GUIDE: ["d2", "d3"]})
 
     # FR-041 ý 4: hai luật cùng tự hết một ngày; B4 của luật thứ hai phải nêu cả thông tư, như B4 của luật thứ nhất.
-    @unittest.expectedFailure
     def test_two_laws_expiring_on_one_day_are_reported_alike(self):
         laws = [self._law(valid_to="2097-02-28"), self._law(_LAW_2, valid_to="2097-02-28")]
         others = [self._doc(_GUIDE), self._circular()]
@@ -121,7 +121,6 @@ class StatusTests(unittest.TestCase):
         return {**meta, "status": status, **changes, "provenance": {**meta["provenance"], "status": proof, **ended}}
 
     # R19: dời ngày phải đổi `status` của văn bản đích, cả khi kho chỉ có VBHN của văn bản bị dời.
-    @unittest.expectedFailure
     def test_ending_by_a_text_stored_as_its_consolidated_text(self):
         proof = self._proof("Câu thay thế mẫu")
         ends = fm.relation("1" * 16, type="replaces", source_doc_id=NEW_DOC, target_doc_id=DOC, target_locator=None,
@@ -134,7 +133,6 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(self._judge(merged, [ends], row).result.status, IN_FORCE)
 
     # Spec 001 FR-014, R19: còn hết hiệu lực một phần vì văn bản khác thì căn cứ phải là câu của văn bản khác đó.
-    @unittest.expectedFailure
     def test_partly_ended_for_another_reason_takes_the_proof_of_that_reason(self):
         first, second = self._proof("Câu sửa đổi thứ nhất"), self._proof("Câu sửa đổi thứ hai")
         relations = [fm.relation("1" * 16, type="amends", source_doc_id=NEW_DOC, target_doc_id=DOC,

@@ -10,6 +10,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from ingestion.v2_lapsed import DECISIONS, LAPSED, guided_texts
 from ingestion.v2_validity_dates import target_of
 from intake.b5_review import ApproveError
 from intake.catalog import read_catalog, row_doc_id
@@ -82,16 +83,39 @@ def reached(rows: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[st
     return {doc_id for doc_id in found if not _APPENDIX_ID.search(doc_id)}
 
 
-def rescheduled(relations: Iterable[Mapping]) -> set[str]:
-    """Documents whose days a `reschedules` of `relations` sets."""
-    return {target_of(r)[0] for r in relations if r.get("type") == "reschedules"}
+def rescheduled(relations: Iterable[Mapping], metas: Mapping[str, Mapping] | None = None) -> set[str]:
+    """Documents whose days a `reschedules` of `relations` sets. One aimed at a consolidated text that is all the
+    store has of its original sets the days of that original too, as `v2_redate` reads it."""
+    found = {target_of(r)[0] for r in relations if r.get("type") == "reschedules"}
+    originals = {(metas or {}).get(doc_id, {}).get("consolidates") for doc_id in found}
+    return found | {doc_id for doc_id in originals if doc_id and doc_id not in metas}
 
 
-def follows_reschedules(changed: Iterable[Mapping], relations: Iterable[Mapping]) -> list[Mapping]:
+def follows_reschedules(changed: Iterable[Mapping], relations: Iterable[Mapping],
+                        metas: Mapping[str, Mapping] | None = None) -> list[Mapping]:
     """The relations to reconsider when the `reschedules` among `changed` are approved, changed or dropped: those
-    whose source is a document it dates, as what they target may now change at another time (R19)."""
-    moved = rescheduled(changed)
-    return [r for r in relations if r["source_doc_id"].partition("__pl")[0] in moved]
+    whose source is a document it dates, as what they target may now change at another time (R19), and the reviewer
+    decisions on what they change, or on the expiry of a guided document it dates (FR-041 item 3)."""
+    relations, moved = list(relations), rescheduled(changed, metas)
+    if not moved:
+        return []
+    found = [r for r in relations if r["source_doc_id"].partition("__pl")[0] in moved]
+    ids = {r.get("relation_id") for r in found} - {None}
+    decisions = [r for r in relations if r["type"] in DECISIONS and r.get("resolves")]
+    for rel in decisions:
+        if rel["resolves"]["change"] is None \
+                and moved & guided_texts(target_of(rel)[0], metas or {}, relations):
+            found.append(rel)
+            ids.add(rel.get("relation_id"))
+    grown = True
+    while grown:  # a decision on a decision follows it
+        grown = False
+        for rel in decisions:
+            if rel["resolves"]["change"] in ids and rel not in found:
+                found.append(rel)
+                ids.add(rel.get("relation_id"))
+                grown = True
+    return found
 
 
 def without_derived_end(row: Mapping, relations: Iterable[Mapping]) -> Mapping:
@@ -99,9 +123,32 @@ def without_derived_end(row: Mapping, relations: Iterable[Mapping]) -> Mapping:
     day, also when that relation was recorded by a link and so names no file."""
     proof = row["provenance"].get("valid_to")
     if not proof or proof.get("evidence_file") == row["file_name"] \
-            or not any(r["type"] in _ENDING and quotes(proof, r) for r in relations):
+            or not any(r["type"] in (*_ENDING, LAPSED) and quotes(proof, r) for r in relations):
         return row
     return {**row, "valid_to": None, "provenance": {k: v for k, v in row["provenance"].items() if k != "valid_to"}}
+
+
+def moved_end_notice(row: Mapping | None, relations: Iterable[Mapping], moved: Collection[str],
+                     moved_by: Mapping[str, Mapping] | None, mark: str) -> str | None:
+    """Why a person has to look: `row` is ended on a `valid_to` recorded from a link or a saved page, not from a
+    relation, while the relation that ends the whole text was moved past the mark (R19). Nothing is changed.
+
+    `relations`: those targeting the document or its original, on the moved days.
+    """
+    proof = ((row or {}).get("provenance") or {}).get("valid_to") or {}
+    if not row or row.get("status") != EXPIRED or not row.get("valid_to") \
+            or proof.get("method") not in ("human", "source_page") \
+            or any(quotes(proof, r) for r in relations if r["type"] in (*_ENDING, "continues", "reschedules")):
+        return None
+    ending = [r for r in relations if r["type"] in _ENDING and not r.get("target_locator") and not r.get("partial")
+              and "__pl" not in r["target_doc_id"]]
+    if any(r["effective_from"] <= mark for r in ending):
+        return None
+    if not any(r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {})
+               for r in ending):
+        return None
+    return (f"valid_to = {row['valid_to']} do người duyệt ghi theo link hoặc nguồn khác, mà quan hệ làm văn bản hết "
+            "hiệu lực nay đã được dời sang sau mốc xét: không tự đổi, cần kiểm lại valid_to và status")
 
 
 def listed_rows(catalogs: Iterable[tuple[Path, Mapping]], doc_id: str) -> list[tuple[Path, Mapping]]:
@@ -124,7 +171,20 @@ class Outcome:
     undecided: bool = False
     conflict: bool = False
     stale: bool = False  # the stored ending was moved past the mark and nothing proves the new status
+    notice: bool = False  # to say also of the document under review, whose own status this approval settles
     base: Mapping | None = None  # the stored meta to write the conclusion into
+
+
+def _proof_moved(row: Mapping, result: StatusResult, hits: list, moved: Collection[str],
+                 moved_by: Mapping[str, Mapping] | None, mark: str) -> bool:
+    """The stored `provenance.status` quotes a relation that was moved past the mark, or a decision that lapsed,
+    while the same status stands on another ground: the proof has to be that of the other ground (FR-014)."""
+    held = row["provenance"].get("status")
+    if not held or not result.basis or result.basis[0].provenance() == held:
+        return False
+    return any(quotes(held, r) for r in hits if r["type"] == LAPSED or (
+        r["type"] in _EFFECT_CHANGES and r["effective_from"] > mark
+        and (r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {}))))
 
 
 def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Mapping],
@@ -141,7 +201,7 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
     if current not in STATUS:
         return Outcome(current, reason="status trong danh mục không hợp lệ")
     targets = {doc_id, row.get("consolidates") if row else None} - {None}
-    hits = [r for r in relations if r["target_doc_id"] in targets and r["type"] in _CHANGING]
+    hits = [r for r in relations if r["target_doc_id"] in targets and r["type"] in (*_CHANGING, LAPSED)]
     pages = pages_of()
     base = without_derived_end(row, hits) if row else None
     dates = own_dates(base, base["provenance"], base["file_name"]) if row else {}
@@ -154,17 +214,23 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
             **held, moved_by=moved_by)
 
     result = combine_pages(conclude, pages, current)
+    if why := moved_end_notice(row, hits, {*moved, *rescheduled(relations)}, moved_by, mark):
+        # Nothing is written; the conclusion is kept only when it leaves the stored status as it is.
+        kept = result if result.status == current else None
+        return Outcome(current, kept, reason=why, undecided=kept is None, stale=True, notice=True)
     if result.status is None:
         moved = {*moved, *rescheduled(relations)}
         if not result.conflict and current in (EXPIRED, PARTLY) and any(
                 r["type"] in _EFFECT_CHANGES and r["effective_from"] > mark
-                and r["source_doc_id"].partition("__pl")[0] in moved for r in hits):
+                and (r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {}))
+                for r in hits):
             return Outcome(current, undecided=True, stale=True, reason="quan hệ làm văn bản hết hiệu lực đã được dời "
                            "sang sau mốc xét, không đủ căn cứ để tự đổi status")
         return Outcome(current, reason=result.reason if hits or dropped else "", undecided=True,
                        conflict=result.conflict)
     differs = bool(row) and (
         result.status != row["status"] or (base is not row and result.status != EXPIRED)
+        or _proof_moved(row, result, hits, {*moved, *rescheduled(relations)}, moved_by, mark)
         or (result.status == EXPIRED and row["valid_to"] != result.valid_to
             and not keeps_own_end(base, base["provenance"], base["file_name"], result)))
     if differs and result.valid_to_missing:

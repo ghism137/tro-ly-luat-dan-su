@@ -40,7 +40,6 @@ class AmenderStoredAsMergedTextTests(_RedateCase):
         return self._dates(result, actor["doc_id"])["d1"][0], self._dates(result, _LAW)["d1"][1]
 
     # R12: quan hệ có nguồn là văn bản bị dời ngày tính theo ngày mới, cả khi kho chỉ có VBHN của văn bản đó.
-    @unittest.expectedFailure
     def test_its_repeal_moves_with_it(self):
         for new, last in (("2099-09-01", "2099-08-31"), ("2099-05-01", "2099-04-30")):
             with self.subTest(new=new):
@@ -75,7 +74,6 @@ class SameListTests(_WaitingCase):
         return {x["locator"] for x in result.guidance_pending if x["doc_id"] == _GUIDE}
 
     # FR-041 ý 4: B4 cũng phải nêu phần chờ xác nhận nằm ở phụ lục lưu riêng, như IngestReport.
-    @unittest.expectedFailure
     def test_separate_appendix(self):
         law, guide = self._law(), self._doc(_GUIDE)
         appendix = self.add(_PL, docx(*_APPENDIX_LINES), doc_type="phu_luc", parent_doc_id=_GUIDE,
@@ -86,7 +84,6 @@ class SameListTests(_WaitingCase):
         self.assertEqual(self._b4(by, _LAW_LINES, [change], [line], [law, guide, appendix]), {"pl01"})
 
     # FR-041 ý 2, 4: Điều có hiệu lực riêng sớm hơn ngày chung và trước D thì đang chờ; B4 lấy ngày chung nên bỏ sót.
-    @unittest.expectedFailure
     def test_article_in_force_before_the_rest_of_its_text(self):
         early = [{"locators": ["d1"], "valid_from": "2096-01-01", "provenance": _quote()}]
         law, guide = self._law(), self._doc(_GUIDE, valid_from="2097-06-01", effective_exceptions=early)
@@ -95,7 +92,6 @@ class SameListTests(_WaitingCase):
         self.assertEqual(self._b4(guide, _GUIDE_LINES, [_A_D1], [change], [law]), {"d1"})
 
     # FR-041 ý 3: phần đã hết trước ngày D (ở đây bị sửa trọn Điều từ trước) thì không liệt kê; B4 vẫn nêu.
-    @unittest.expectedFailure
     def test_article_already_replaced_by_an_earlier_amendment(self):
         law, guide = self._law(), self._doc(_GUIDE)
         earlier = fm.relation(_G[4], type="amends", source_doc_id=_OTHER, target_doc_id=_GUIDE, target_locator="d1",
@@ -107,7 +103,6 @@ class SameListTests(_WaitingCase):
 
 class AppendixLineTests(_WaitingCase):
     # FR-041 ý 2: dòng tới phụ lục của luật (`__plNN`) không phải dòng tới cả luật; sửa Điều 54 không chạm phụ lục.
-    @unittest.expectedFailure
     def test_line_to_an_appendix_of_the_law_is_not_a_line_to_the_whole_law(self):
         line = _guide_rel(_G[2], _GUIDE, f"{_LAW_A}__pl01", "d1")
         change = _change("amends", _LAW_A, "d54")

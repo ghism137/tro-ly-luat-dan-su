@@ -17,7 +17,7 @@ _END_UNTIL = re.compile(r"(?:cho\s+)?đến(?:\s+hết)?(?:\s+ngày)?\s*$", re.I
 _END_BEFORE = re.compile(
     r"(?:đến\s+trước|hết\s+hiệu\s+lực(?:\s+một\s+phần)?[^;.]*?(?:kể\s+)?từ)(?:\s+ngày)?\s*$", re.I)
 _START_LEAD = re.compile(
-    r"(?:có\s+hiệu\s+lực(?:\s+thi\s+hành)?|thi\s+hành|áp\s+dụng)"
+    r"(?:có\s+hiệu\s+lực(?:\s+thi\s+hành)?|thi\s+hành|áp\s+dụng|(?<=được\s)thực\s+hiện)"
     r"(?:\s+(?:kể|bắt\s+đầu))?(?:\s+từ|\s+vào)?(?:\s+ngày|\s*:)*\s*$", re.I)
 _FROM_ONLY = re.compile(r"(?:^|[:,])\s*(?:kể\s+)?từ(?:\s+ngày)?\s*$", re.I)
 _TO_UNTIL = re.compile(r"^\s*(?:,?\s*(?:cho\s+)?đến(?:\s+hết)?\s+(?:ngày\s+)?\d)")

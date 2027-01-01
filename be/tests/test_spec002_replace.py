@@ -271,9 +271,7 @@ class ForeignRelationsOnReplaceTests(fb5.DataCase):
         g_num, g_txt = "12/2099/NĐ-CP", f"Nghị định này hướng dẫn thi hành Nghị định số {fb5.NEW}."
         g_rel = fb5.relation("guides", g_num, g_txt, g_num, target_doc_id=fb5.NEW_DOC, effective=None)
         self.item("LD-04", g_num, extra=(g_txt,), lines=(g_rel,), effect=fb5.LATER, day="2099-05-15")
-        unlisted = {"key": f"guides|{fb5.NEW_DOC}", "action": "accept",
-                    "note": "Hướng dẫn cả văn bản, không theo Điều."}
-        self.approved("LD-04", [fb5.ACCEPT_STATUS, unlisted])
+        self.approved("LD-04", [fb5.ACCEPT_STATUS])
         kept_ids = {r["relation_id"] for r in self.lines("relations.jsonl") if r["type"] != "replaces"}
         self.item("LD-02", fb5.NEW, content=b"ban docx moi thay the", lines=(),
                   row={"download_status": "da_duyet"}, effect=fb5.LATER, day="2099-05-15")

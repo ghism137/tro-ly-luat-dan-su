@@ -242,6 +242,16 @@ def _read(lines: Iterable[str], context: _Context, items: list[dict],
     return out
 
 
+def _names_a_place(row: Mapping, ours: set) -> bool:
+    """A change of one place of this document, so which part has ended is known (spec 001 FR-018). `ends_guidance`
+    may name an appendix filed apart, which is a place of its parent."""
+    if row["type"] == "ends_guidance":
+        doc_id, _, appendix = row["target_doc_id"].partition("__pl")
+        return doc_id in ours and bool(appendix or row["target_locator"])
+    return row["type"] in ("repeals", "replaces", "amends") and bool(row["target_locator"]) \
+        and row["target_doc_id"] in ours
+
+
 def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mapping,
                     manifest: Iterable[Mapping] = (), by_person: Collection[int] = ()) -> tuple[list[dict], list[dict]]:
     """`(queue entries, relations that passed)`.
@@ -275,8 +285,7 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
                               kind="relation"))
     ours = {context.doc_id, context.original}
     if merged_meta.get("status") == PARTLY and not any(
-            r["type"] in ("repeals", "replaces", "amends") and r["target_locator"] and r["target_doc_id"] in ours
-            for r in [*relations, *inputs.approved_relations]):
+            _names_a_place(r, ours) for r in [*relations, *inputs.approved_relations]):
         items.append(item("partial_repeal_without_relation", "status",
                           "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
     items += extra_document_items(inputs, context, relations, stored, merged_meta)

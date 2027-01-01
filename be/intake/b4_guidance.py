@@ -6,6 +6,7 @@ import datetime as dt
 import re
 from collections.abc import Iterable, Mapping
 
+from ingestion.v2_validity_dates import target_of
 from intake.b4_expiry_dates import end_date_matches, scan_effect_dates
 from intake.b4_guidance_refs import article_of, law_citations, load_law_nodes
 from intake.b4_items import WARN, item
@@ -122,7 +123,9 @@ def self_identifies_guiding(text: str, nodes: list[dict], merged_meta: Mapping) 
     return False
 
 
-def _resolves_failure(res: object, approved: Iterable[Mapping]) -> str | None:
+def _resolves_failure(res: object) -> str | None:
+    """The shape only. Which change it names and on which day is checked once, over the whole batch, on the days
+    `reschedules` gives (`b4_guidance_decisions`)."""
     if not isinstance(res, Mapping) or set(res) != {"change", "from"}:
         return "resolves phải gồm change và from"
     change, day = res.get("change"), res.get("from")
@@ -132,14 +135,10 @@ def _resolves_failure(res: object, approved: Iterable[Mapping]) -> str | None:
         dt.date.fromisoformat(day or "")
     except ValueError:
         return "resolves.from không phải ngày có thật"
-    if change is not None:
-        hit = next((r for r in approved if r.get("relation_id") == change), None)
-        if hit and hit.get("effective_from") and hit["effective_from"] != day:
-            return f"resolves.from ({day}) khác ngày hiệu lực của thay đổi {change} ({hit['effective_from']})"
     return None
 
 
-def guidance_relation_failure(row: Mapping, today: dt.date, approved: Iterable[Mapping], by_person: bool, *,
+def guidance_relation_failure(row: Mapping, today: dt.date, by_person: bool, *,
                               source_number: str | None, source_from: str | None,
                               human_link: bool) -> tuple[str, str] | None:
     """Validate `ends_guidance`, `continues`, and `unaffected_by` (spec 001 FR-037, spec 002 FR-041)."""
@@ -153,7 +152,7 @@ def guidance_relation_failure(row: Mapping, today: dt.date, approved: Iterable[M
         return "schema", "Quyết định của người duyệt không được ghi method = agent"
     if "unaffected_by" in row:
         for entry in row["unaffected_by"]:
-            if why := _resolves_failure(entry.get("resolves"), approved):
+            if why := _resolves_failure(entry.get("resolves")):
                 return "value_mismatch", why
             if not isinstance(entry.get("note"), str) or not entry["note"].strip():
                 return "schema", "unaffected_by.note không được trống"
@@ -164,7 +163,7 @@ def guidance_relation_failure(row: Mapping, today: dt.date, approved: Iterable[M
             if checked > today:
                 return "value_mismatch", "unaffected_by.checked_at sau ngày kiểm"
         return None
-    if why := _resolves_failure(row.get("resolves"), approved):
+    if why := _resolves_failure(row.get("resolves")):
         return "value_mismatch", why
     quote = row["provenance"]["evidence"]
     if row_type == "ends_guidance":
@@ -217,7 +216,7 @@ def guidance_relation_failure(row: Mapping, today: dt.date, approved: Iterable[M
 def check_guidance_relation(row: Mapping, context, by_person: bool, number: str | None,
                             source_from: str | None, human_link: bool) -> tuple[str, str] | None:
     """Context-taking wrapper around `guidance_relation_failure` for `b4_relations`."""
-    return guidance_relation_failure(row, context.today, context.approved_relations, by_person,
+    return guidance_relation_failure(row, context.today, by_person,
                                      source_number=number, source_from=source_from, human_link=human_link)
 
 
@@ -239,12 +238,12 @@ def guidance_items(inputs, context, relations: Iterable[Mapping], merged_meta: M
     known = {row_doc_id(r) for r in (*inputs.catalog_rows, inputs.catalog_row) if row_doc_id(r)}
     known |= {r["doc_id"] for r in context.manifest if r.get("doc_id")}
     by_law: dict[str, list[Mapping]] = {}
-    for rel in guides_rels:
-        by_law.setdefault(rel["target_doc_id"], []).append(rel)
+    for rel in guides_rels:  # a line to an appendix of the law filed apart is a line to one place of it
+        by_law.setdefault(target_of(rel)[0], []).append(rel)
     out = []
     for law_id in sorted(by_law):
         law_guides = by_law[law_id]
-        if not any(r.get("target_locator") is None for r in law_guides):
+        if not any(target_of(r)[1] is None for r in law_guides):
             continue
         law_nodes = load_law_nodes(inputs.store, context.manifest, law_id)
         citations = law_citations(inputs.text, context.nodes, doc_id=context.doc_id,
@@ -253,16 +252,16 @@ def guidance_items(inputs, context, relations: Iterable[Mapping], merged_meta: M
         unlisted, missed, unk_divs = [], {}, {}
         for art in candidates:
             loc = art["locator"]
-            art_guides = [r for r in law_guides if r.get("source_locator") and r.get("target_locator")
-                          and overlaps(r["source_locator"], loc)]
-            covered = {article_of(r["target_locator"]) for r in art_guides}
+            lines = [r for r in law_guides if r.get("source_locator") and overlaps(r["source_locator"], loc)]
+            art_guides = [r for r in lines if (target_of(r)[1] or "").startswith("d")]
+            covered = {article_of(target_of(r)[1]) for r in art_guides}
             cited, divs = citations.get(loc, (set(), []))
             missing = sorted(cited - covered)
             if missing:
                 missed[loc] = missing
             if divs:
                 unk_divs[loc] = divs
-            if not art_guides and not missing and not divs:
+            if not lines and not missing and not divs:  # a line to the whole law is a line too
                 unlisted.append(loc)
         if not (unlisted or missed or unk_divs):
             continue

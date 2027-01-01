@@ -173,8 +173,9 @@ def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: s
         found = judge(doc_id, row, listed, days,
                       lambda: own_pages if doc_id == own else saved_pages(root, row) if row else {}, mark,
                       dropped=doc_id in dropped, moved_by=moved_by, moved=moved)
-        if found.result is None:
-            settled = doc_id == own and found.undecided and (own_by_person or not found.conflict)
+        if found.result is None or found.notice:
+            settled = doc_id == own and found.undecided and not found.notice \
+                and (own_by_person or not found.conflict)
             if found.reason and not settled:
                 out.unconcluded.append(f"{doc_id}: {found.reason}")
             continue

@@ -74,19 +74,24 @@ def load_law_nodes(store: Path | None, manifest: Iterable[Mapping], law_doc_id: 
 
 
 def _articles_of(store: Path, row: Mapping) -> list[dict] | None:
+    return [n for n in _stored_nodes(store, row) if n.get("level") == "dieu"] or None
+
+
+def _stored_nodes(store: Path, row: Mapping) -> list[dict]:
+    """Top-level nodes of a stored text; none when its files cannot be read."""
     from intake.status_affected import folder_of
 
     try:
         folder = folder_of(store.parent, row)
         files = tuple((folder / name).read_bytes() for name, _ in file_list(row))
         genre = "consolidated" if row.get("is_consolidated") else "standard"
-        return _parsed_articles(files, row["file_format"], genre)
+        return _parsed_nodes(files, row["file_format"], genre)
     except Exception:
-        return None
+        return []
 
 
 @lru_cache(maxsize=64)
-def _parsed_articles(files: tuple[bytes, ...], file_format: str, genre: str) -> list[dict] | None:
+def _parsed_nodes(files: tuple[bytes, ...], file_format: str, genre: str) -> list[dict]:
     """Same bytes, same nodes: B4 and B5 ask for one text several times. Callers must not change the result."""
     docs = []
     for data in files:
@@ -95,8 +100,8 @@ def _parsed_articles(files: tuple[bytes, ...], file_format: str, genre: str) -> 
         elif file_format == "pdf" and data.lstrip().startswith(b"%PDF"):
             docs.append(read_pdf(data))
         else:
-            return None
-    return [n for n in parse_document(join(docs).text, genre).nodes if n.get("level") == "dieu"] or None
+            return []
+    return parse_document(join(docs).text, genre).nodes
 
 
 def _owner_id(clean: str, end: int, aliases: dict[str, set[str]], known: Collection[str],

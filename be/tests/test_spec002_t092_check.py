@@ -27,7 +27,6 @@ _MOVED = "2099-07-01"
 class OwnExpiryTests(unittest.TestCase):
     # FR-016 ý 12: "Nghị định này được áp dụng (hoặc được thực hiện) đến hết ngày X" chặn khi thiếu ngày; câu có thêm
     # ngày bắt đầu, hoặc "cho đến hết ngày", vẫn là câu đó.
-    @unittest.expectedFailure
     def test_applied_from_one_day_until_another_is_blocked(self):
         for sentence in (f"Nghị định này được áp dụng từ ngày 01/5/2099 đến hết ngày {DAY}.",
                          f"Nghị định này được thực hiện từ ngày 01/5/2099 đến hết ngày {DAY}.",
@@ -36,18 +35,15 @@ class OwnExpiryTests(unittest.TestCase):
                 self.assertEqual(_own(f"1. {sentence}"), ["valid_to"])
 
     # FR-016 ý 12 (spec 001 FR-031): cùng chỗ sót đó với một vị trí của chính văn bản.
-    @unittest.expectedFailure
     def test_a_part_applied_from_one_day_until_another_is_blocked(self):
         sentence = f"Khoản 1 Điều 1 của Nghị định này được áp dụng từ ngày 01/5/2099 đến hết ngày {DAY}."
         self.assertEqual(_own(f"1. {sentence}"), ["effective_exceptions|d1k1"])
 
     # FR-016 ý 12: chỉ xét khi chủ ngữ là chính văn bản; ở đây là mức hỗ trợ.
-    @unittest.expectedFailure
     def test_a_thing_the_text_regulates_is_not_the_text(self):
         self.assertEqual(_own(f"1. Nghị định này quy định mức hỗ trợ được áp dụng đến hết ngày {DAY}."), [])
 
     # FR-016 ý 12: câu nằm trong ví dụ thì không xét, kể cả khi "Ví dụ:" đứng sau số Khoản, dấu gạch, hay ở dòng trên.
-    @unittest.expectedFailure
     def test_an_example_after_a_number_or_on_the_line_above_is_not_read(self):
         said = f"Nghị định này hết hiệu lực kể từ ngày {DAY}."
         for lines in ((f"1. Ví dụ: {said}",), ("1. Nội dung thử.", f"- Ví dụ: {said}"),
@@ -80,7 +76,6 @@ class DecisionAfterMoveTests(MoveCase):
                 "unaffected_by": ([ACCEPT_STATUS, _override(entry)], [])}
 
     # FR-041 ý 3 và R12: `resolves.from` là ngày D đã dời, đúng như B4 hướng dẫn; B5 lại đòi ngày cũ.
-    @unittest.expectedFailure
     def test_the_decision_b4_asks_for_is_accepted(self):
         for kind in ("continues", "ends_guidance", "unaffected_by"):
             with self.subTest(kind):
@@ -101,7 +96,6 @@ class DecisionAfterMoveTests(MoveCase):
 
 class ListsTests(b5.DataCase):
     # FR-041 ý 2 và 7: dòng có Điều nguồn tới cả luật là dòng theo Điều, nên Điều đó không còn là "chưa có dòng".
-    @unittest.expectedFailure
     def test_an_article_with_a_line_to_the_whole_law_is_not_unlisted(self):
         scope = f"Nghị định này quy định chi tiết một số điều của Luật số {LAW_A}."
         two = f"Hướng dẫn chung về Luật số {LAW_A}."
@@ -113,7 +107,6 @@ class ListsTests(b5.DataCase):
         self.assertEqual(entry["value"]["unlisted"], ["d1"])
 
     # Spec 001 FR-018: `ends_guidance` nhắm vào vị trí cụ thể cũng cho biết phần nào đã hết.
-    @unittest.expectedFailure
     def test_a_part_ended_by_ends_guidance_is_known(self):
         self.item("LD-08", LAW_A, doc_type="luat")
         self.approved("LD-08")

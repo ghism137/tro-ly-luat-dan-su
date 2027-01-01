@@ -85,6 +85,8 @@ def conclude_status(
     if valid_to is not None:
         _day(valid_to)
     catalog = catalog_status or UNKNOWN
+    relations = list(relations)
+    lapsed = sorted((r for r in relations if r["type"] == "lapsed"), key=_order)  # `v2_lapsed`
     relations = sorted((r for r in relations if r["type"] in _CHANGING), key=_order)
     for relation in relations:
         if relation["type"] != "continues":
@@ -205,10 +207,13 @@ def conclude_status(
         return result(IN_FORCE, [vf_basis], "Danh mục ghi chưa có hiệu lực nhưng đã đến ngày có hiệu lực")
 
     if held_status in (EXPIRED, PARTLY) and held_proof:  # the ending it was stored for is now after the mark
-        for relation in changes:
-            if _day(relation["effective_from"]) > mark and quotes(held_proof, relation):
+        later = [r for r in changes if _day(r["effective_from"]) > mark]
+        for relation in [*later, *lapsed]:  # or it was a decision on a change that has moved
+            if quotes(held_proof, relation):
                 move = (moved_by or {}).get(relation.get("relation_id"))
                 return result(IN_FORCE, [relation_basis(move or relation)],
+                              "Quyết định hết hiệu lực theo nói về một thay đổi đã dời ngày"
+                              if relation["type"] == "lapsed" else
                               "Quan hệ làm văn bản hết hiệu lực nay có hiệu lực sau mốc xét")
 
     end = page_end.isoformat() if page_end else None

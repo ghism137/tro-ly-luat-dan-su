@@ -23,6 +23,7 @@ class PendingHit:
     root_change_id: str | None
     root_doc_id: str
     unplaced: bool = False
+    unlined: bool = False  # no line names this part: it is listed under a line of its text
 
 
 def _collect_parts(node: dict, start: int, end: int) -> list[str]:
