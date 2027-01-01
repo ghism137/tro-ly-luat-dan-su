@@ -18,7 +18,7 @@
     "relation_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{16}$",
-      "description": "16 ký tự đầu sha256 của type|source|target, để chạy lại không nhân đôi"
+      "description": "16 ký tự đầu sha256 của type|source_doc_id#source_locator|target_doc_id#target_locator, để chạy lại không nhân đôi; continues, ends_guidance nối thêm |resolves.change|resolves.from (change null ghi rỗng)"
     },
     "type": {
       "enum": [
