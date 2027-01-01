@@ -58,12 +58,16 @@ def lapsed_items(inputs, checked: list[dict], stored: list[dict], manifest: Iter
     if not notes:
         return []
     before = lapse_notes(without, [r for r in stored if r["source_doc_id"].partition("__pl")[0] != own_id])
+    # As the store stands today. `before` has no row of this document, so a change it records would look gone there
+    # also when this approval is what takes it away, or gives it another id.
+    held = lapse_notes({r["doc_id"]: r for r in manifest if r.get("doc_id")}, list(inputs.approved_relations))
     own_root = family_root(own_id, metas)
     out = []
     for rid, note in notes.items():
         row = rows[rid]
         here = rid in checked_ids or row["provenance"].get("evidence_file") in own_files
-        if not (here or family_root(target_of(row)[0], metas) == own_root or before.get(rid) != note):
+        if not (here or family_root(target_of(row)[0], metas) == own_root
+                or note != before.get(rid) or note != held.get(rid)):
             continue
         detail = f"{detail_of(rid, *note)}. {_where_to_drop(row, here, manifest)}"
         out.append(item(CODE, line_key(row), detail, severity=WARN, kind="relation"))

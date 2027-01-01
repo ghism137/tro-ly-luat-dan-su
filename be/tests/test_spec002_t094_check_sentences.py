@@ -30,18 +30,15 @@ class PlaceLaterInTheSentenceTests(_Asked):
             f"Nghị định này có hiệu lực từ ngày 01/5/2099; riêng khoản 1 Điều này {_LATER}.": _at("d5k1"),
         })
 
-    # FR-016 ý 12: "khoản 1 Điều này" sau "riêng" là vị trí của chính văn bản; nay không hỏi gì.
-    @unittest.expectedFailure
+    # FR-016 ý 12: "khoản 1 Điều này" sau "riêng" là vị trí của chính văn bản: phải hỏi ngày hết của nó.
     def test_exception_to_the_first_day(self):
         self._each({f"Nghị định này có hiệu lực từ ngày 01/5/2099, riêng khoản 1 Điều này {_LATER}.": _at("d5k1")})
 
-    # FR-016 ý 12: như trên, với "trong đó"; cùng câu viết "Điều 5 Nghị định này" thì bị chặn.
-    @unittest.expectedFailure
+    # FR-016 ý 12: như trên, với "trong đó".
     def test_part_named_after_trong_do(self):
         self._each({f"Nghị định này có hiệu lực từ ngày 01/5/2099, trong đó khoản 1 Điều này {_LATER}.": _at("d5k1")})
 
-    # FR-016 ý 12: câu có hai ngày hết; nay chỉ hỏi `valid_to`, ngày hết muộn hơn của khoản 1 mất.
-    @unittest.expectedFailure
+    # FR-016 ý 12: câu có hai ngày hết: hỏi cả `valid_to` và ngày hết muộn hơn của khoản 1.
     def test_later_end_of_one_clause(self):
         self._each({f"Nghị định này {_ENDS}, riêng khoản 1 Điều này {_LATER}.": ["valid_to", *_at("d5k1")]})
 
@@ -72,8 +69,7 @@ class TwoSubjectsTests(_Asked):
     def test_an_article_of_this_text_and_this_clause(self):
         self._each({f"Điều 6 Nghị định này và khoản này {_ENDS}.": _at("d5k2", "d6")})
 
-    # FR-016 ý 12: "Điểm này và khoản này" là d5k1pa và d5k1; nay hỏi d5k1 và cả Điều 5.
-    @unittest.expectedFailure
+    # FR-016 ý 12: "Điểm này và khoản này" là d5k1pa và d5k1, không phải cả Điều 5.
     def test_this_point_and_this_clause_do_not_end_the_article(self):
         self.assertNotIn(*_at("d5"), _own("1. Nội dung.", f"a) Điểm này và khoản này {_ENDS}."))
 

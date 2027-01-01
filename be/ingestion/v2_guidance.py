@@ -7,13 +7,13 @@ from dataclasses import replace
 from pathlib import Path
 
 from intake.b4_guidance_refs import _articles_of, _stored_nodes
-from intake.locators import overlaps
+from intake.locators import contains, overlaps
 
 from .v2_guidance_b4 import appendix_units, waiting_items
 from .v2_guidance_dates import (Change, Unit, apply_guidance_dates, fallback_units, family_root,
                                 guidance_date_relations_on, guidance_date_warnings, primary_changes)
 from .v2_guidance_match import (guide_src, is_resolved, joint_end, line_key, matches_guides, newer, only_elsewhere,
-                                pointed_at, says_whole)
+                                pointed_at, released_places, says_whole)
 from .v2_guidance_summary import PendingHit, chunk_units, summarize_guidance, with_days_remaining
 from .v2_redate import redate
 from .v2_validity_dates import target_of
@@ -95,6 +95,8 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
             onward: list[Change] = []
             waiting: set[Unit] = set()
             others = [g for root, lines in by_root.items() if root != ch.target_root for g in lines]
+            # Places cleared of a text that was not read: its one unit still waits, they are not passed on.
+            released = released_places(ch, decs, g_list) if any(u.locator is None for u in units) else set()
             for guide, g_src, unaffected, covered, unlined in _reach(matching, g_list, others, units, ch):
                 if ch.joint and g_src is not None:  # so was every place with a line of its own
                     continue
@@ -111,7 +113,8 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                     if is_resolved(unaffected, g_src, u, ch, decs):
                         continue
                     waiting.add(u)
-                    if ch.from_end:
+                    cleared = released if u.locator is None else set()
+                    if ch.from_end and not cleared:
                         waits.setdefault(doc_id, {}).setdefault(u, set()).add(ch)
                     pkey = (doc_id, u.chunk_id, u.locator, guide["relation_id"], ch.change_id, ch.from_date, expired)
                     if pkey in seen_pending:
@@ -120,15 +123,16 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                     pending.append(PendingHit(doc_id, u.chunk_id, u.locator, guide["relation_id"], line_key(guide),
                                               g_src, ch.change_id, ch.from_date, ch.root_change_id, ch.root_doc_id,
                                               ch.unplaced, unlined))
-                    prop_loc = u.locator.split("~", 1)[0] if u.locator else g_src
-                    prop_whole = u.locator is None and g_src is None and not by_place
+                    prop_loc = u.locator.split("~", 1)[0] if u.locator else None if cleared else g_src
+                    prop_whole = u.locator is None and g_src is None and not by_place and not cleared
                     onward.append(Change(doc_root, prop_loc, ch.change_id, ch.from_date, False,
                                          prop_whole, ch.root_change_id, ch.root_doc_id, ch.unplaced, ch.from_end))
-                    if by_place and u.locator is None:
+                    if (by_place or cleared) and u.locator is None:
                         onward += [replace(onward[-1], locator=loc)
-                                   for loc in pointed_at(relations, doc_root, metas, u, ch.from_date)]
+                                   for loc in pointed_at(relations, doc_root, metas, u, ch.from_date)
+                                   if not any(contains(place, loc) for place in cleared)]
             # A text that waits as a whole passes that on: the texts guiding it wait whole too (FR-041 item 2).
-            if ch.is_whole_end and not by_place and waiting and all(u in waiting for u in live) \
+            if ch.is_whole_end and not by_place and not released and waiting and all(u in waiting for u in live) \
                     and says_whole(doc_id, metas, units_by_doc):
                 onward = [Change(doc_root, None, ch.change_id, ch.from_date, False, True,
                                  ch.root_change_id, ch.root_doc_id, from_end=True)]

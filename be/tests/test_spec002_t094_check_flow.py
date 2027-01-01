@@ -56,8 +56,7 @@ class LinkedDecisionFlowTests(_Flow):
                 self.setUp()
                 self.assertEqual(self._drop(*dropped), ((IN_FORCE, None), (IN_FORCE, None)))
 
-    # FR-041 ý 3, 4: làm đúng `detail` (drop) cho nghị định trước thì thông tư lại thành hết hiệu lực toàn bộ.
-    @unittest.expectedFailure
+    # FR-041 ý 3, 4: làm đúng `detail` (drop) cho nghị định trước thì thông tư cũng còn hiệu lực.
     def test_dropping_only_the_first_leaves_both_in_force(self):
         self.assertEqual(self._drop(GUIDE_ID), ((IN_FORCE, None), (IN_FORCE, None)))
 
@@ -79,8 +78,7 @@ class PlaceEndTests(b5.DataCase):
         self.assertEqual([(e["locators"], e["valid_to"]) for e in meta["effective_exceptions"]],
                          [(["d5k2"], "2100-12-30")])
 
-    # FR-016 ý 11, spec 001 FR-033: B4 đòi ghi ngoại lệ của khoản này, B5 lại từ chối; chỉ còn cách drop, mất ngoại lệ.
-    @unittest.expectedFailure
+    # FR-016 ý 11, spec 001 FR-033: B4 đòi ghi ngoại lệ của khoản này, làm theo thì B5 phải ghi được.
     def test_exception_to_the_end_of_this_clause_can_be_recorded(self):
         exception = {"key": "d5k2", "value": {"locators": None, "condition": "trường hợp mẫu", "until": None}}
         try:

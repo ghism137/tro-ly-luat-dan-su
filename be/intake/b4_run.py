@@ -9,6 +9,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
+from ingestion.v2_lapsed import flag_blocked
+from ingestion.v2_manifest import blocked_relations
 from intake import b4_appendix
 from intake.b4_affected import affected_items
 from intake.b4_check import Inputs, build_report, check_fields
@@ -58,13 +60,16 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
     files = [folder / name for name in (*WORK_FILES, *b4_appendix.work_files(intake), *names)]
     digest = json.dumps([inputs_sha256(p for p in files if p.exists()), found[0], relations],
                         ensure_ascii=False, sort_keys=True)
+    # The stored rows as the chunk build reads them: what its blocked lines leave unsure is marked.
+    path = Path(relations_path)
+    bad = blocked_relations(path.read_bytes()) if path.exists() else []
     return Inputs(
         intake=intake, structure=structure, text=(folder / "text.md").read_bytes().decode("utf-8"),
         catalog_row=found[0], catalog_rows=tuple(rows), today=today, status_override=status_override,
         inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest(),
         proposed=_json(proposed) if proposed.exists() else None,
         snapshots={name: (folder / name).read_text(encoding="utf-8-sig", errors="replace") for name in names},
-        approved_relations=tuple(relations), appendices=b4_appendix.load(folder, intake),
+        approved_relations=tuple(flag_blocked(relations, bad)), appendices=b4_appendix.load(folder, intake),
         snapshot_dates={n: day[:10] for n, day in intake.get("source_snapshot_saved_at", {}).items() if n in names},
         store=Path(relations_path).parent,
     )

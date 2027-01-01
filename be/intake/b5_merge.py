@@ -15,6 +15,7 @@ from intake.b4_affected import KEY_PREFIX
 from intake.b5_appendix import settle
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
 from intake.b4_expiry import EXCEPTION, OWN, expiry_items, has_self_expiry, settled_exception_keys
+from intake.b4_expiry_unread import PREFIX as UNREAD
 from intake.b4_expiry_dates import extra_date_errors, vbhn_original_expiry_items
 from intake.b4_guidance import GUIDES_MISSING, GUIDES_UNLISTED
 from intake.b4_items import BLOCK, structure_key
@@ -193,7 +194,7 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
             continue
         if apply_special_override(meta, key, codes, decision, files, nodes, inputs.text):
             continue
-        if codes <= _DROPPABLE and decision["action"] == "drop":
+        if decision["action"] == "drop" and (codes <= _DROPPABLE or key.startswith(UNREAD)):
             continue
         if codes & _ACCEPT_ONLY:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")

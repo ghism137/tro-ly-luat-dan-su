@@ -1,6 +1,7 @@
 """Read the approved documents and relations of `van_ban/` (spec 002 T011, FR-001).
 
     load_manifest(folder) -> Manifest
+    blocked_relations(content) -> the lines of a `relations.jsonl` that `load_manifest` blocks
 
 `manifest.jsonl` and `relations.jsonl` are checked line by line against the schemas of spec 001. A line that cannot
 be trusted is listed in `blocked` with the reason and never reaches `documents` or `relations` (constitution V).
@@ -21,6 +22,8 @@ from pathlib import Path
 
 from data_paths import docs_dir
 from intake.schemas import validate
+
+from .v2_lapsed import flag_blocked
 
 _MANIFEST = "manifest.jsonl"
 _RELATIONS = "relations.jsonl"
@@ -62,9 +65,13 @@ def load_manifest(folder: Path | None = None) -> Manifest:
             f"{_MANIFEST} not found in {folder}. It is written by `python -m intake approve`; "
             "set DATA_ROOT if the data folder is elsewhere."
         )
-    result.documents = _read(folder / _MANIFEST, "document-meta.schema.json", "doc_id", result.blocked)
+    result.documents = _read((folder / _MANIFEST).read_bytes(), _MANIFEST, "document-meta.schema.json", "doc_id",
+                             result.blocked)
     if (folder / _RELATIONS).is_file():
-        result.relations = _read(folder / _RELATIONS, "relation.schema.json", "relation_id", result.blocked)
+        content = (folder / _RELATIONS).read_bytes()
+        bad = blocked_relations(content)
+        result.blocked += bad
+        result.relations = flag_blocked(_read(content, _RELATIONS, "relation.schema.json", "relation_id", []), bad)
     else:
         result.warnings.append(f"{_RELATIONS} not found in {folder}: no relations loaded")
     if (folder / _REQUIREMENTS).is_file():
@@ -74,10 +81,16 @@ def load_manifest(folder: Path | None = None) -> Manifest:
     return result
 
 
-def _read(path: Path, schema_name: str, key: str, blocked: list[BlockedLine]) -> list[dict]:
-    """Valid records of one JSONL file; the other lines are appended to `blocked`."""
+def blocked_relations(content: bytes) -> list[BlockedLine]:
+    blocked: list[BlockedLine] = []
+    _read(content, _RELATIONS, "relation.schema.json", "relation_id", blocked)
+    return blocked
+
+
+def _read(content: bytes, name: str, schema_name: str, key: str, blocked: list[BlockedLine]) -> list[dict]:
+    """Valid records of the `content` of the JSONL file `name`; the other lines are appended to `blocked`."""
     rows = []  # (line number, record or None, identifier or None, errors)
-    content = path.read_bytes().removeprefix(codecs.BOM_UTF8)
+    content = content.removeprefix(codecs.BOM_UTF8)
     # Split on "\n" only and decode per line: one badly encoded line must not take the others with it.
     for number, raw in enumerate(content.split(b"\n"), start=1):
         if not raw.strip():
@@ -107,7 +120,7 @@ def _read(path: Path, schema_name: str, key: str, blocked: list[BlockedLine]) ->
             known = {key: identifier}
             if key == "relation_id" and isinstance(record, dict):
                 known |= {name: record[name] for name in _READABLE if isinstance(record.get(name), str)}
-            blocked.append(BlockedLine(path.name, number, "; ".join(errors), **known))
+            blocked.append(BlockedLine(name, number, "; ".join(errors), **known))
         else:
             records.append(record)
     return records

@@ -49,7 +49,6 @@ class LinkedDecisionTests(_Recheck):
             self.assertEqual(self._ends(*decisions), {_GUIDE: {None}, _CIRC: {None}})
 
     # FR-041 ý 3: quyết định của thông tư dựa vào quyết định đã drop của nghị định thì vẫn phải mất tác dụng.
-    @unittest.expectedFailure
     def test_dropping_only_the_first_decision_does_not_revive_the_second(self):
         self.assertEqual(self._ends(self._circ), {_GUIDE: {None}, _CIRC: {None}})
 
@@ -78,8 +77,7 @@ class UnreadDecreeTests(_Recheck):
     def test_circular_waits_when_an_unread_decree_has_no_later_place(self):
         self.assertEqual(self._circular_waits(_WHOLE, _circular_to("d2k2"), readable=False), (True, True))
 
-    # FR-041 ý 2, 4: một khoản mới của nghị định không gỡ cả Điều; đọc được thì thông tư chờ, không đọc được thì mất.
-    @unittest.expectedFailure
+    # FR-041 ý 2, 4: một khoản mới của nghị định không gỡ cả Điều, dù đọc được nghị định hay không.
     def test_one_later_clause_does_not_hide_the_circular(self):
         found = self._circular_waits(_WHOLE, _circular_to("d2k2"), readable=False, **_later("d2k2"))
         self.assertEqual(found, (True, True))
@@ -94,18 +92,15 @@ class UnreadDecreeTests(_Recheck):
         self.assertEqual(self._appendix(readable=True), (True, True))
 
     # FR-041 ý 4: thông tư hướng dẫn phụ lục của nghị định bị chặn: B4 nêu, chunk không có nhãn.
-    @unittest.expectedFailure
     def test_circular_guiding_an_appendix_of_a_blocked_decree(self):
         self.assertEqual(self._appendix(readable=False), (True, True))
 
-    # FR-041 ý 3: `continues` cho Điều 1 chỉ giữ Điều 1; nghị định không đọc được thì cả nhánh Điều 2 mất nhãn.
-    @unittest.expectedFailure
+    # FR-041 ý 3: `continues` cho Điều 1 chỉ giữ Điều 1, nhánh Điều 2 còn chờ khi không đọc được nghị định.
     def test_continues_for_one_article_leaves_the_others_waiting(self):
         kept = _dec_rel(_R2, "continues", _GUIDE, _RESOLVES, target_loc="d1")
         self.assertEqual(self._circular_waits(_A_D1, _circular_to("d2"), kept, readable=False), (True, True))
 
     # FR-041 ý 3: như trên, với `unaffected_by` ở dòng của Điều 1.
-    @unittest.expectedFailure
     def test_unaffected_line_of_one_article_leaves_the_others_waiting(self):
         line = {**_A_D1, "unaffected_by": [{"resolves": _RESOLVES, "note": "không chạm", "checked_at": "2096-05-30"}]}
         self.assertEqual(self._circular_waits(line, _circular_to("d2"), readable=False), (True, True))
@@ -113,8 +108,7 @@ class UnreadDecreeTests(_Recheck):
 
 class LastDayTests(_Recheck):
     # data-model §9: một văn bản ghi `valid_to` 9999-12-31 (B5 nhận "đến hết năm 9999") không được làm hỏng cả lần chia
-    # chunk; nay `day_after` ném OverflowError.
-    @unittest.expectedFailure
+    # chunk.
     def test_last_possible_day_does_not_stop_the_build(self):
         self.assertTrue(self.build(self._law(valid_to="9999-12-31"), relations=[]).chunks)
 

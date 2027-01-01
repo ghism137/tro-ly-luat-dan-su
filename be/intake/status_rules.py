@@ -44,6 +44,11 @@ def status_as_of(today: dt.date, override: str | None = None) -> str:
     return max(_day(MILESTONE), today).isoformat()
 
 
+def _last_or_next(shown: dt.date, last: dt.date) -> bool:
+    """`shown` is `last` or the day after it; no day is added, so 9999-12-31 does not overflow."""
+    return (shown - last).days in (0, 1)
+
+
 def _day(text: str) -> dt.date:
     if len(text) != 10:
         raise ValueError(f"status: ngày phải có dạng YYYY-MM-DD: {text!r}")
@@ -165,7 +170,7 @@ def conclude_status(
 
     if eff_vt is not None and _day(eff_vt) < mark:  # row 2
         last = _day(eff_vt)
-        if shown and (shown != EXPIRED or page_end not in (None, last, last + dt.timedelta(days=1))):
+        if shown and (shown != EXPIRED or page_end is not None and not _last_or_next(page_end, last)):
             return clash("Trang nguồn trái với ngày hết hiệu lực của văn bản", vt_basis, said, until)
         return result(EXPIRED, [vt_basis], "Văn bản đã hết hiệu lực theo thời hạn quy định", eff_vt, vt_basis)
 
@@ -198,7 +203,7 @@ def conclude_status(
                                  said, until)
             if eff_vt is not None:
                 last = _day(eff_vt)
-                if page_end not in (last, last + dt.timedelta(days=1)):
+                if page_end is None or not _last_or_next(page_end, last):
                     return clash("Trang nguồn trái ngày với ngày hết hiệu lực của văn bản", vt_basis, said, until)
         end = page_end.isoformat() if page_end else None
         return result(shown, [said], "Theo trang nguồn đã lưu", end, until)
@@ -212,7 +217,7 @@ def conclude_status(
             if quotes(held_proof, relation):
                 move = (moved_by or {}).get(relation.get("relation_id"))
                 return result(IN_FORCE, [relation_basis(move or relation)],
-                              "Quyết định hết hiệu lực theo nói về một thay đổi đã dời ngày"
+                              "Quyết định hết hiệu lực theo nói về một thay đổi đã dời ngày hoặc không còn"
                               if relation["type"] == "lapsed" else
                               "Quan hệ làm văn bản hết hiệu lực nay có hiệu lực sau mốc xét")
 

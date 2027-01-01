@@ -156,9 +156,13 @@ _OPENS = re.compile(r"\s*(?:(?:\d+[a-zđ]?[.)]|[a-zđ]\)|[-+–•])\s*)?"
                     r"(?:(?:và|còn|riêng|nhưng|đồng\s+thời|sau\s+đó|thì)\s+)*"
                     r"(?:(?:kể\s+)?từ\s+ngày\s[^;]*?\d{4}\s+)?(?:(?:toàn\s+bộ|các|những|mọi)\s+)*"
                     r"(?:(?:(?:quy\s+định|nội\s+dung)\s+)*(?:(?:nêu\s+)?(?:tại|của|trong))?)?\s*", re.I)
+# "…, riêng khoản 1 Điều này …", "…, trong đó khoản 1 Điều này …": the words set apart what comes right after.
+_SET_APART = re.compile(r".*,\s*(?:riêng|trong\s+đó)(?!\w)\s*,?(?P<rest>[^,]*)", re.I | re.S)
 
 
 def _opens(head: str) -> bool:
+    if (apart := _SET_APART.fullmatch(head)) and _OPENS.fullmatch(apart["rest"]):
+        return True
     *above, clause = head.split(",")
     return bool(_OPENS.fullmatch(clause)) and all(
         _OPENS.fullmatch(part) or _INTRODUCTORY.match(part) for part in above)

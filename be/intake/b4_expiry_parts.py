@@ -39,11 +39,15 @@ def here_locators(chains: Iterable[list[Atom]], span: tuple[int, int], masked: s
                 node = atoms[node].parent
             if None not in path.values() or RANGE in path.values() or path.get(3) is not None or "dieu" not in held:
                 continue
-            clause = path.get(2)
+            clause, point = path.get(2), path.get(1)
             if 2 in path and clause is None and not (clause := held.get("khoan")):
                 continue
+            if 1 in path and point is None:  # "Điểm này": the điểm holding the sentence, never the Điều or Khoản
+                if not (point := held.get("diem")):
+                    continue
+                clause = clause or held.get("khoan")
             try:
-                out.add(locator(article=held["dieu"].removeprefix("Điều "), clause=clause, point=path.get(1)))
+                out.add(locator(article=held["dieu"].removeprefix("Điều "), clause=clause, point=point))
             except ValueError:
                 continue
     return out

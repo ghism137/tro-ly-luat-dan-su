@@ -12,7 +12,7 @@ from intake.status_reschedule import apply_reschedules, collect_part_ends
 
 from .v2_positions import Positions
 from .v2_redate import redate
-from .v2_validity_dates import exc_start, family_root, reschedules_on, target_of
+from .v2_validity_dates import day_after, exc_start, family_root, reschedules_on, target_of
 
 _TRIGGER_REL = ("amends", "repeals", "replaces", "ends_guidance")
 _WHOLE_END = ("repeals", "replaces", "ends_guidance")
@@ -55,10 +55,6 @@ def closes(relation: Mapping, position: str | None, new_text_in_kho: bool = Fals
 
 def day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-
-
-def day_after(day: str) -> str:
-    return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
 
 
 def guidance_date_relations_on(meta: Mapping, relations: Iterable[Mapping]) -> list[dict]:
@@ -170,15 +166,15 @@ def primary_changes(metas: Mapping[str, Mapping], relations: list[dict]) -> list
         closing = [day_before(r["effective_from"]) for r in relations
                    if r["type"] in _WHOLE_END and target_of(r)[0] in family
                    and target_of(r)[1] is None and closes(r, None)]
-        if eff_vt is not None and eff_vt not in closing:
-            out.append(Change(root, None, None, day_after(eff_vt), False, True, None, doc_id))
+        if eff_vt is not None and eff_vt not in closing and (ended := day_after(eff_vt)):
+            out.append(Change(root, None, None, ended, False, True, None, doc_id))
         closed = min(filter(None, (kept_whole, *closing)), default=None)  # every part is over by then
         for loc in sorted({loc for loc, _ in ends} | {pos for pos, _ in kept if pos}):
             own = _dated(loc, None, ends)
             day = min(filter(None, (own, *(d for pos, d in kept if pos == loc))))
             # A part may end before its text, or outlive the day its text expires: either is a change (R12).
-            if day != eff_vt and (closed is None or day <= closed):
-                out.append(Change(root, loc, None, day_after(day), False, False, None, doc_id))
+            if day != eff_vt and (closed is None or day <= closed) and (start := day_after(day)):
+                out.append(Change(root, loc, None, start, False, False, None, doc_id))
     for rel in sorted(relations, key=lambda r: r["relation_id"]):
         rtype = rel["type"]
         if rtype not in (*_TRIGGER_REL, "supplements"):
