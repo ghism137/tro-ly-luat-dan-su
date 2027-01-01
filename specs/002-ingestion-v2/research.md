@@ -272,6 +272,8 @@ Chuyển sang spec 012 research R13.
 
   Ngày của mọi quan hệ trong bảng là ngày sau khi áp `reschedules` cho văn bản nguồn (R12), dù bị lùi hay đẩy sớm; `valid_to` suy ra từ quan hệ cũng theo ngày đó. Khi duyệt, sửa hoặc gỡ
   một quan hệ `reschedules`, B4 và B5 MUST xét lại cả các văn bản là đích của những quan hệ có nguồn là văn bản bị đổi ngày, kể cả VBHN của chúng (chủ dự án duyệt 2027-01-01).
+  `valid_to` do người duyệt ghi theo link hoặc nguồn khác, không suy ra từ quan hệ, mà quan hệ làm văn bản hết hiệu lực nay bị dời sang sau mốc: không tự đổi, B4 và B5 MUST nêu cho
+  người duyệt (chủ dự án duyệt 2027-01-01).
 
 - Trang nguồn đã lưu trái với quan hệ đã kiểm: không kết luận, cờ `status_conflict` mức `block`.
 - VBHN: quan hệ sửa đổi đã gộp (`consolidated_through`) không làm VBHN hết hiệu lực một phần; chỉ xét văn bản sửa đổi sau đó.
