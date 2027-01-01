@@ -45,19 +45,18 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2027-01-01 · **Nhánh:** `ide/fix-parser-hieu-luc` (PR #129) · **Handoff:** [2026-12-31-02](docs/handoffs/2026-12-31-02-parser-guidance-done.md)
+**Cập nhật:** 2027-01-01 · **Nhánh:** `ide/fix-parser-hieu-luc` (PR #129) · **Handoff:** [2027-01-01-02](docs/handoffs/2027-01-01-02-parser-t092-done-t093-next.md)
 
-- **Đang dở:** T092 viết xong cả phần A và B, chờ kiểm độc lập bằng Gemini Carbon từ 05/01.
-- **Tiếp theo:** kiểm A và B, sửa lỗi; sau đó T024.
-- **Chờ người khác:** người lập đáp án T074; phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục), thiếu thì B1 dừng.
+- **Đang dở:** PR #129 mới có T092 phần A; phần B đã commit trên máy, chưa push. Còn năm việc sau review, xem handoff mục 6.
+- **Tiếp theo:** đưa phần B lên PR, sửa lỗi bỏ sót câu tự hết hiệu lực; rồi T093, kiểm độc lập T092 cùng T093 (từ 05/01), sau cùng là T024.
+- **Chờ người khác:** người lập đáp án T074; phiên `crawl` lo bản lưu trang nguồn của LD-111 trước T024.
 
 Nhật ký:
+- 01/01: phiên `kiem-pr` review PR #129, ra một lỗi bỏ sót câu tự hết hiệu lực; chủ dự án chốt ba điểm về hiệu lực (T093).
 - 01/01: chủ dự án duyệt cả 14 câu (31/12), đã vào spec 002; xong code T092, mở PR #129; 1783 ca đạt, 12 văn bản mẫu không đổi.
 - 31/12: xong T085: luật đổi thì phần hướng dẫn được đánh dấu chờ xác nhận; kiểm độc lập ra 13 lỗi, sửa 12, một lỗi chờ quyết cách tính `relation_id`; 1730 ca, còn 2 ca hỏng chờ quyết.
 - 31/12: xong T085a, sửa lỗi T080, T084 sau kiểm độc lập; 1676 ca, còn 2 ca hỏng chờ quyết; thêm 20 ca hồi quy. LD-15, LD-15b, LD-31 chưa ghi được `guides` vì chỉ gọi luật bằng tên.
 - 30/12: PR #125 vào `main`; mở nhánh mới, viết T090, T091, T079, T080, T084 bằng Gemini; bổ sung spec 002 (FR-016 ý 17, FR-017, FR-041).
-- 30/12: đọc PR #121 đến #123, ghép `main`, đổi kế hoạch. Hai trong năm câu ở handoff đã có lời giải trong spec; còn ba câu.
-- 30/12: xong code năm task của spec sửa ở PR #119, mỗi task có model khác kiểm; 1460 test qua; 12 văn bản mẫu vẫn duyệt được như trước; có 32 ca hồi quy cho lượt chạy cả kho.
 <!-- phien:parser:end -->
 
 <!-- phien:kien-truc:begin -->
@@ -110,8 +109,7 @@ Nhật ký:
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
-| `parser` | T079–T085 | 14 câu ở [handoff 2026-12-31-02](docs/handoffs/2026-12-31-02-parser-guidance-done.md) mục 5; gấp nhất là câu 8: văn bản hướng dẫn chỉ gọi luật bằng tên thì ghi `guides` thế nào |
-| `parser` | Nhánh `ide/fix-parser-hieu-luc` | Cho phép push và mở PR khi xong T085 |
+| `parser` | PR #129 | Cho phép commit, push phần B và các sửa đổi sau review; sửa skill `intake-b3` cho khớp FR-016 ý 2 ([handoff 2027-01-01-02](docs/handoffs/2027-01-01-02-parser-t092-done-t093-next.md) mục 6) |
 | `parser` | #117 | Chốt năm điểm còn lại (4, 6, 7, 8, 9) |
 | `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | T074, T083, T086 | Ai lập đáp án? Người này không xem kết quả của máy, và không duyệt B5 của cùng văn bản |
@@ -128,19 +126,18 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2027-01-01 17:05, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2027-01-01 20:08, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main đỏ · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 2 PR mở · 5 worktree trên máy này
+**Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 1 PR mở · 4 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-handoff-3012` | chore-handoff-3012 | — | 0/0 | +0 / −0 | — | — | — |
-| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −87 | — | — | — |
-| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −87 | — | — | — |
-| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T092) | 5/73 | +30 / −0 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
-| `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 0/0 | +0 / −12 | — | — | — |
+| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −91 | — | — | — |
+| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −91 | — | — | — |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T092) | 5/73 | +31 / −4 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 0/0 | +0 / −16 | — | — | — |
 
 ### Agent đang giữ việc
 
@@ -194,12 +191,13 @@ Nhật ký:
 | sonnet | code | T073 | review | `ide/fix-parser-hieu-luc` |
 | sonnet | code | T075 | review | `ide/fix-parser-hieu-luc` |
 | sonnet | code | T078 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T092 | chạy | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T092 | review | `ide/fix-parser-hieu-luc` |
 
 ### Cảnh báo
 
-- `ide/chore-handoff-crawl` lệch main 87 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-kiem-pr` lệch main 87 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-crawl` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-kiem-pr` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
+- `ide/fix-parser-hieu-luc` khóa của opus đã 3 giờ: còn làm hay quên trả?
 <!-- status:end -->
 
 ## Đi sâu
