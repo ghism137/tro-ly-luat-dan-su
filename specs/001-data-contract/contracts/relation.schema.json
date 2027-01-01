@@ -18,7 +18,7 @@
     "relation_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{16}$",
-      "description": "16 ký tự đầu sha256 của type|source|target, để chạy lại không nhân đôi"
+      "description": "16 ký tự đầu sha256 của type|source_doc_id#source_locator|target_doc_id#target_locator, để chạy lại không nhân đôi; continues, ends_guidance nối thêm |resolves.change|resolves.from (change null ghi rỗng)"
     },
     "type": {
       "enum": [
@@ -27,7 +27,11 @@
         "repeals",
         "replaces",
         "guides",
-        "consolidates"
+        "consolidates",
+        "suspends",
+        "reschedules",
+        "ends_guidance",
+        "continues"
       ]
     },
     "source_doc_id": {
@@ -72,31 +76,408 @@
         }
       ]
     },
+    "effective_to": {
+      "oneOf": [
+        {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ngày ngưng hoặc ngày tiếp tục cuối cùng của quan hệ suspends, continues (tính cả ngày đó; null = chưa có ngày kết thúc) (FR-032, FR-037)"
+    },
+    "effective_to_provenance": {
+      "$ref": "common.schema.json#/$defs/provenance",
+      "required": [
+        "evidence"
+      ],
+      "description": "Căn cứ riêng của effective_to khi lấy từ văn bản khác (FR-032)"
+    },
+    "new_valid_from": {
+      "oneOf": [
+        {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ngày có hiệu lực mới của quan hệ reschedules (null khi không đổi) (FR-036)"
+    },
+    "new_valid_to": {
+      "oneOf": [
+        {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ngày hết hiệu lực mới của quan hệ reschedules (null khi không đổi) (FR-036)"
+    },
+    "exceptions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ngoại lệ của quan hệ repeals hoặc replaces (FR-033)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "locators",
+          "condition",
+          "until",
+          "provenance"
+        ],
+        "properties": {
+          "locators": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/locator"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "until": {
+            "oneOf": [
+              {
+                "$ref": "common.schema.json#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provenance": {
+            "$ref": "common.schema.json#/$defs/provenance",
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    },
+    "resolves": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "change",
+        "from"
+      ],
+      "description": "Thay đổi mà ends_guidance hoặc continues giải quyết: relation_id của thay đổi (null khi văn bản được hướng dẫn tự hết hiệu lực) và ngày D (FR-037)",
+      "properties": {
+        "change": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from": {
+          "$ref": "common.schema.json#/$defs/date"
+        }
+      }
+    },
+    "unaffected_by": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Các thay đổi ở văn bản được hướng dẫn không chạm tới phần hướng dẫn này (FR-037)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resolves",
+          "note",
+          "checked_at"
+        ],
+        "properties": {
+          "resolves": {
+            "$ref": "relation.schema.json#/properties/resolves"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checked_at": {
+            "$ref": "common.schema.json#/$defs/date"
+          }
+        }
+      }
+    },
     "provenance": {
       "$ref": "common.schema.json#/$defs/provenance",
       "required": [
-        "evidence",
-        "evidence_file"
+        "evidence"
       ]
     }
   },
-  "if": {
-    "properties": {
-      "type": {
-        "enum": [
-          "amends",
-          "supplements",
-          "repeals",
-          "replaces"
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "amends",
+              "supplements",
+              "repeals",
+              "replaces",
+              "suspends",
+              "reschedules",
+              "ends_guidance"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "effective_from": {
+            "$ref": "common.schema.json#/$defs/date"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "exceptions"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "repeals",
+              "replaces"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "suspends",
+              "continues"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to_provenance"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "suspends"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "new_valid_from"
+            ]
+          },
+          {
+            "required": [
+              "new_valid_to"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "reschedules"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reschedules"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "new_valid_from",
+          "new_valid_to"
+        ],
+        "anyOf": [
+          {
+            "properties": {
+              "new_valid_from": {
+                "$ref": "common.schema.json#/$defs/date"
+              }
+            }
+          },
+          {
+            "properties": {
+              "new_valid_to": {
+                "$ref": "common.schema.json#/$defs/date"
+              }
+            }
+          }
         ]
       }
-    }
-  },
-  "then": {
-    "properties": {
-      "effective_from": {
-        "$ref": "common.schema.json#/$defs/date"
+    },
+    {
+      "if": {
+        "required": [
+          "resolves"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ends_guidance",
+              "continues"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ends_guidance",
+              "continues"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolves"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "unaffected_by"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "guides"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "type": {
+              "enum": [
+                "suspends",
+                "reschedules",
+                "ends_guidance",
+                "continues"
+              ]
+            },
+            "provenance": {
+              "properties": {
+                "method": {
+                  "const": "human"
+                }
+              },
+              "required": [
+                "method"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "provenance"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to_provenance"
+        ],
+        "properties": {
+          "effective_to_provenance": {
+            "not": {
+              "properties": {
+                "method": {
+                  "const": "human"
+                }
+              },
+              "required": [
+                "method"
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "effective_to_provenance": {
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
       }
     }
-  }
+  ]
 }

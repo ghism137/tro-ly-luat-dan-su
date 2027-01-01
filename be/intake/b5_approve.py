@@ -20,14 +20,12 @@ from pathlib import Path
 
 from data_paths import data_root
 from intake import b4_appendix
-from intake.b4_affected import KEY_PREFIX, affected_items
-from intake.b4_check import build_report, check_fields
-from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
-from intake.b5_merge import Merged, merge_review
+from intake.b5_merge import Merged, linked_rows, merge_review
 from intake.b5_review import (ApproveError, check_approver, check_missing_snapshot, check_review, check_source_page,
                               read_record, tidy_name)
+from intake.b5_seen import check_seen
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
                              folder_of, merge_relations, own_change, read_catalogs, read_keyed, with_generated)
 from intake.catalog import update_row
@@ -35,7 +33,8 @@ from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_
 from intake.parts import file_list
 from intake.replace import considered, differs, of_document, unreadable
 from intake.schemas import load_schemas
-from intake.status_affected import own_file_names, reached
+from intake.status_affected import (follows_reschedules, own_file_names, reached, rescheduled, switched_decisions,
+                                    targets_of)
 from intake.status_rules import record_status, status_as_of
 
 __all__ = ["ApproveError", "Approved", "approve"]
@@ -52,6 +51,7 @@ class Approved:
     kept_foreign: list[str] = field(default_factory=list)  # relation_id with this source, owned by another document
     unconcluded: list[str] = field(default_factory=list)  # affected documents whose status needs a person
     leftover: list[str] = field(default_factory=list)  # files of the replaced version, not deleted
+    warnings: list[str] = field(default_factory=list)  # stored guidance decisions whose change is gone
 
 
 @dataclass
@@ -123,8 +123,8 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
     by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     check_source_page(folder, inputs.intake, row, self_approve=self_approve)
-    review = check_review(review_record, report, report_sha, catalog_id)
-    _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
+    review = check_review(review_record, report, report_sha, catalog_id, lines=lines, linked=linked_rows(inputs))
+    check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
     doc_id = inputs.intake["doc_id"]
     manifest = read_keyed(store / "manifest.jsonl", "doc_id")
@@ -147,30 +147,6 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
                   pending)
 
 
-def _check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping, store: Path,
-                cells: Mapping | None) -> None:
-    """The reviewer saw every entry B4 gives today: a new one (a later run date, an edited report) needs B4 again.
-
-    What the report says about other documents must still be exactly so: their status changes without a decision.
-    """
-    check = check_fields(inputs)
-    items, relations = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
-    items += affected_items(inputs, relations, manifest, store, store.parent / "danh_muc", undo=cells)
-
-    def others(entries: list) -> list[str]:
-        return sorted(json.dumps(e, sort_keys=True) for e in entries if e["key"].startswith(KEY_PREFIX))
-
-    if others(items) != others(report["items"]):
-        raise ApproveError("tình trạng văn bản bị tác động đã khác lúc chạy B4, chạy lại B4 rồi duyệt lại")
-    now = build_report(inputs, relation_items=items, relations=relations, check=check)
-
-    def keys(record: Mapping) -> set:
-        return {(e["kind"], e["key"], e["code"], e["severity"]) for e in record["items"]}
-
-    if keys(now) - keys(report):
-        raise ApproveError("report.json thiếu mục mà B4 hiện ra, chạy lại B4 rồi duyệt lại")
-
-
 def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | None, inputs, merged: Merged,
            manifest: dict, relations: dict, own_files: set[str], keys: dict, undo: Mapping,
            pending: Mapping) -> _Plan:
@@ -178,7 +154,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     meta = {**merged.meta, "verified_by": by} | ({"self_approved": True} if keys.get("self_approve") else {})
     if merged.accepted:
         meta["accepted_issues"] = merged.accepted
-    new_relations, mine = merge_relations(relations, own_files, merged.relations)
+    new_relations, mine = merge_relations(relations, own_files, merged.relations, merged.dropped)
     linked = [r for r, _ in new_relations.values()]
     old = manifest.get(doc_id, (None, None))[0]
     after = dict(manifest)
@@ -189,12 +165,20 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
 
     # Documents the relations of this one reach, before or after; a stopped run may have dropped some already.
     removed = [r for r in pending.get("relations", {}).values() if r]
-    targets = reached({k: v[0] for k, v in after.items()}, [*mine, *merged.relations, *removed])
+    stored_after = {k: v[0] for k, v in after.items()}
+    changed = [*mine, *merged.relations, *removed]
+    # A `reschedules` also reconsiders what the moved document's relations target, but not this one (R19).
+    before = ({k: v[0] for k, v in manifest.items()}, [r for r, _ in relations.values()])
+    follows = follows_reschedules(changed, [*linked, *mine, *removed], stored_after)
+    follows += switched_decisions(before, (stored_after, linked))
+    follows = reached(stored_after, follows) - {doc_id}
+    targets = reached(stored_after, changed) | follows
     affected = targets | (set() if merged.status_by_person else {doc_id})
     catalogs = read_catalogs(root / "danh_muc", undo.get("catalog", {}))
-    lost = {r["target_doc_id"] for r in [*mine, *removed] if r["relation_id"] not in new_relations}
+    lost = targets_of([r for r in [*mine, *removed] if r["relation_id"] not in new_relations], stored_after)
     statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
-                                 today=day, override=override, own_by_person=merged.status_by_person)
+                                 today=day, override=override, own_by_person=merged.status_by_person,
+                                 moved=rescheduled(changed, stored_after))
     place_appendices(after, manifest, doc_id, list(merged.appendices),
                      lambda record: checked_row(with_generated(record, linked)))
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)
@@ -246,9 +230,9 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
                      if (previous / n) not in files and (previous / n).exists()]
     result = Approved(
         catalog_id, doc_id, changed=True, unconcluded=statuses.unconcluded, leftover=leftover,
-        status_changed=sorted(row_id for _, row_id, _ in statuses.changes),
+        status_changed=sorted(row_id for _, row_id, _ in statuses.changes), warnings=list(merged.warnings),
         kept_foreign=sorted(r["relation_id"] for r in linked
-                            if r["source_doc_id"] == doc_id and r["provenance"]["evidence_file"] not in own_files))
+                            if r["source_doc_id"] == doc_id and r["provenance"].get("evidence_file") not in own_files))
     record = {**keys, **considered(inputs.intake, merged.appendices), "approved_on": stamp, "done": False, "undo": undo}
     return _Plan(result, record, folder / _JOURNAL, files, statuses.changes, catalog_path)
 

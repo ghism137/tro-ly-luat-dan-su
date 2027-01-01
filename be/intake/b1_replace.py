@@ -15,6 +15,7 @@ from intake.b5_store import read_keyed
 from intake.cli_common import read_json
 from intake.parts import file_list
 from intake.replace import differs, files_of, of_document, undecided
+from intake.snapshots import snapshot_problems
 from intake.status_affected import folder_of
 
 _TEXT_KINDS = ("docx", "doc", "pdf", "appendix")
@@ -84,7 +85,7 @@ class Approved:
             path = self.out / name
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != sha:
                 return False
-        return True
+        return not snapshot_problems(self.out, previous)  # B5 refuses a broken page and sends the reviewer here
 
     def emptied(self) -> bool:
         """The inbox has no file to read."""

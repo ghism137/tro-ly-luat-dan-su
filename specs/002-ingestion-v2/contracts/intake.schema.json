@@ -265,6 +265,30 @@
         "pattern": "__nguon(-[0-9]+)?\\.html$"
       }
     },
+    "source_snapshot_sha256": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Mã băm sha256 trên byte của từng bản lưu trang nguồn (FR-017)",
+      "propertyNames": {
+        "pattern": "__nguon(-[0-9]+)?\\.html$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "source_snapshot_saved_at": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Lúc lưu từng bản trang nguồn (giờ sửa của file người tải); B4, B5 dùng cho status_checked_at (spec 001 FR-034)",
+      "propertyNames": {
+        "pattern": "__nguon(-[0-9]+)?\\.html$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+      }
+    },
     "saved_from_url": {
       "oneOf": [
         {

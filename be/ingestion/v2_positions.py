@@ -3,11 +3,14 @@
     places = Positions(nodes)
     places.named("d2k1-k2")   the Khoản of the range
     places.unit("d2k1pa")     "d2k1": where a relation aimed there is applied
+    places.marked("d2k1pa", touched)   the chunks that carry a label of that point
 
 The index is built once and every answer is remembered: `v2_validity` asks for the same positions again and again.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from intake.locators import clause_of, contains, depth
 
@@ -31,6 +34,15 @@ class Positions:
         if position not in self._units:
             self._units[position] = self._unit(position)
         return self._units[position]
+
+    def marked(self, position: str, touched: Callable[[list[dict]], list[int]]) -> list[int]:
+        """Chunks that carry the label of a suspension or exception at `position` (R12). A point marks only the
+        chunks holding it; when none can be told, every chunk of its unit does: better a label too many than one lost.
+        `touched`: the chunks of the given units."""
+        if position.startswith("d") and clause_of(position) != position:
+            if hit := touched(self.named(position)):
+                return hit
+        return touched(self.named(self.unit(position)))
 
     def _unit(self, position: str) -> str:
         unit = clause_of(position)

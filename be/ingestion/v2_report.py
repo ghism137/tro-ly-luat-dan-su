@@ -20,12 +20,13 @@ from intake.jsonio import write_json
 from intake.structure import PARSER_VERSION
 
 from .v2_gaps import find_gaps
+from .v2_guidance import with_days_remaining
 from .v2_split import Options
 from .v2_status import outdated_statuses
 
 REPORT_NAME = "ingestion_v2_report.json"
 GAP_WARNINGS = ("amender_not_ingested", "current_text_missing", "possible_replacement", "amendment_position_unknown",
-                "amending_clause_expired", "amending_clause_unresolved", "status_outdated")
+                "amending_clause_expired", "amending_clause_unresolved", "status_outdated", "guidance_pending")
 _MAX_TEXT = 300
 _LEVELS = re.compile(r"d[0-9]+(?:dd|[a-z])?(?P<khoan>k[0-9]+(?:dd|[a-z])?(?:-k[0-9]+(?:dd|[a-z])?)?)?"
                      r"(?P<diem>p[a-z]{1,2}(?:-p[a-z]{1,2})?)?")
@@ -39,7 +40,9 @@ def build_report(result, *, catalog: list[dict] | None, as_of: date, chunks_sha2
                          "detail": "không đọc được catalog.csv: FR-035 chỉ xét relations.jsonl"})
     outdated, unchecked = outdated_statuses(result, as_of)
     warnings += unchecked
-    gaps = {**find_gaps(result, catalog, as_of), "status_outdated": outdated}
+    guidance_pending = with_days_remaining(getattr(result, "guidance_pending", ()), as_of)
+    minor_count = getattr(result, "guidance_minor_changes_count", 0)
+    gaps = {**find_gaps(result, catalog, as_of), "status_outdated": outdated, "guidance_pending": guidance_pending}
     counts = Counter(warning["code"] for warning in warnings)
     counts.update({code: len(gaps[code]) for code in GAP_WARNINGS if gaps[code]})
     return _cut({
@@ -59,6 +62,7 @@ def build_report(result, *, catalog: list[dict] | None, as_of: date, chunks_sha2
                        "cross_family_group_count": result.cross_family_groups},
         "warning_counts": dict(counts),
         "warnings": warnings,
+        "guidance_minor_changes_count": minor_count,
         **gaps,
     })
 

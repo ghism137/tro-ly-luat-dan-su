@@ -80,7 +80,7 @@ class AppendixCase(unittest.TestCase):
         keys = dict.fromkeys(i["key"] for i in report["items"] if i["severity"] == "block")
         path.write_text(json.dumps({
             "id": catalog_id, "report_sha256": hashlib.sha256((path.parent / "report.json").read_bytes()).hexdigest(),
-            "decisions": [{"key": k, "action": "accept", **extra} for k in keys]}, ensure_ascii=False),
+            "decisions": [e.accept_decision(k, TODAY.isoformat(), **extra) for k in keys]}, ensure_ascii=False),
             encoding="utf-8")
         return self.cli("approve", catalog_id, "--by", "m2")
 

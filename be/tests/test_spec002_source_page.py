@@ -40,7 +40,7 @@ def set_cell(path: Path, catalog_id: str, column: str, value: str) -> None:
 class RuleCase(b5.DataCase):
     def decide(self, catalog_id: str = "LD-01") -> None:
         keys = dict.fromkeys(i["key"] for i in self.report(catalog_id)["items"] if i["severity"] == "block")
-        self.review(catalog_id, decisions=[{"key": k, "action": "accept"} for k in keys])
+        self.review(catalog_id, decisions=[b5.accept(k) for k in keys])
 
     def make(self, *, priority: str = "P0", assignee: str = "m1", **changes) -> None:
         intake = {"crawler": assignee, **changes.pop("intake", {})}
@@ -146,13 +146,12 @@ class LaterApprovalTests(RuleCase):
         self.decide()
         self.rejected(REASON)
 
-    # FR-013: the page is not mandatory for another reviewer; the refusal even advises that way out.
-    @unittest.expectedFailure
-    def test_another_reviewer_can_approve_after_the_page_is_deleted(self):
+    # FR-017: a page recorded in intake.json that goes missing stops every reviewer.
+    def test_no_reviewer_can_approve_after_the_page_is_deleted(self):
         self.make(snapshots={PAGE: HTML})
         (self.folder("LD-01") / PAGE).unlink()
-        self.assertIn("nhờ người khác duyệt", self.rejected(REASON))
-        self.assertTrue(self.run_as("m2", False).changed)
+        self.assertNotIn("nhờ người khác duyệt", self.rejected(REASON))
+        self.rejected(PAGE, by="m2", self_approve=False)
 
 
 class DocumentShapeTests(RuleCase):

@@ -120,6 +120,69 @@
           "valid_from": {
             "$ref": "common.schema.json#/$defs/date"
           },
+          "valid_to": {
+            "oneOf": [
+              {
+                "$ref": "common.schema.json#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provenance": {
+            "$ref": "common.schema.json#/$defs/provenance",
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    },
+    "retroactive": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Quy định có hiệu lực trở về trước (FR-035)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "locators",
+          "applies_from",
+          "condition",
+          "provenance"
+        ],
+        "properties": {
+          "locators": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/locator"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applies_from": {
+            "$ref": "common.schema.json#/$defs/date"
+          },
+          "condition": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provenance": {
             "$ref": "common.schema.json#/$defs/provenance",
             "required": [
@@ -141,7 +204,68 @@
       "description": "chua_xac_dinh: tạm thời, chưa đủ căn cứ; xử lý và truy xuất ngang con_hieu_luc (FR-029)"
     },
     "status_checked_at": {
-      "$ref": "common.schema.json#/$defs/date"
+      "oneOf": [
+        {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ngày gần nhất đối chiếu tình trạng hiệu lực với trang nguồn (ngày mở link hoặc ngày lưu trang nguồn); null khi chưa đối chiếu (FR-034)"
+    },
+    "expiry_exceptions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ngoại lệ của câu hết hiệu lực do chính văn bản ghi (FR-033)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "locators",
+          "condition",
+          "until",
+          "provenance"
+        ],
+        "properties": {
+          "locators": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/locator"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "until": {
+            "oneOf": [
+              {
+                "$ref": "common.schema.json#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provenance": {
+            "$ref": "common.schema.json#/$defs/provenance",
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
     },
     "domain": {
       "enum": [

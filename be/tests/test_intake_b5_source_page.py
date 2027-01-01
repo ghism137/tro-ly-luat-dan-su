@@ -37,7 +37,7 @@ class SourcePageRuleTests(b5.DataCase):
         self.item(row={"priority": priority, "download_status": download_status}, snapshots=snapshots, content=content)
         if decisions is None:
             keys = dict.fromkeys(i["key"] for i in self.report()["items"] if i["severity"] == "block")
-            decisions = [{"key": k, "action": "accept"} for k in keys]
+            decisions = [b5.accept(k) for k in keys]
         self.review(decisions=decisions)
 
     def self_approve(self, catalog_id: str = "LD-01", by: str = "m1", today: dt.date = b5.TODAY):
@@ -173,7 +173,7 @@ class CliSourcePageTests(unittest.TestCase):
         self.assertEqual(run_cli(root, "b4", e.DECREE, today=CLI_TODAY)[0], 0)
         folder = root / "xu_ly" / e.DECREE
         sha = hashlib.sha256((folder / "report.json").read_bytes()).hexdigest()
-        decisions = [{"key": i["key"], "action": "accept"}
+        decisions = [b5.accept(i["key"])
                      for i in json.loads((folder / "report.json").read_text("utf-8"))["items"]
                      if i["severity"] == "block"]
         (folder / "review.json").write_text(json.dumps(

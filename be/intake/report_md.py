@@ -13,6 +13,7 @@ import unicodedata
 from pathlib import Path
 
 from intake.b5_fields import blank_fields
+from intake.ids import resolves_suffix
 from intake.jsonio import write_bytes_atomic
 from intake.report_codes import CODES, UNKNOWN_CODE, advice
 from intake.schemas import validate
@@ -27,11 +28,14 @@ _WHOLE_DETAIL = {"expiry_with_exception", "own_expiry_missing"}
 _OTHERS = "status|"  # keys of the other documents whose status approving would change (b4_affected)
 _KINDS = {"field": "trường", "relation": "quan hệ", "document": "cả văn bản"}
 _RELATIONS = {"amends": "sửa đổi", "supplements": "bổ sung", "repeals": "bãi bỏ", "replaces": "thay thế",
-              "guides": "hướng dẫn", "consolidates": "hợp nhất"}
+              "guides": "hướng dẫn", "consolidates": "hợp nhất", "suspends": "tạm ngưng",
+              "reschedules": "đổi ngày hiệu lực", "ends_guidance": "hết hiệu lực theo văn bản được hướng dẫn",
+              "continues": "tiếp tục có hiệu lực"}
 _META = {
     "doc_id": "Mã văn bản", "official_number": "Số hiệu", "doc_type": "Loại", "issuer": "Cơ quan ban hành",
     "signers": "Người ký", "official_title": "Tên đầy đủ", "short_name": "Tên ngắn", "issued_date": "Ngày ban hành",
     "valid_from": "Hiệu lực từ", "valid_to": "Hiệu lực đến", "effective_exceptions": "Hiệu lực riêng",
+    "expiry_exceptions": "Ngoại lệ hết hiệu lực", "retroactive": "Hiệu lực trở về trước",
     "status": "Tình trạng", "status_checked_at": "Ngày kiểm tình trạng", "domain": "Lĩnh vực", "groups": "Nhóm",
     "source_url": "Trang nguồn",
 }
@@ -160,14 +164,21 @@ def _agent_rows(report: dict) -> list[str]:
     """Every value an agent read: from the merged meta, the relations and the queue (spec 001 FR-016)."""
     meta = report["merged_meta"]
     entries = [(name, meta.get(name), source) for name, source in sorted(_provenance(meta).items())]
-    exceptions = meta.get("effective_exceptions")
-    for index, row in enumerate(exceptions if isinstance(exceptions, list) else []):
-        if isinstance(row, dict):
-            value = {k: v for k, v in row.items() if k != "provenance"}
-            entries.append((f"effective_exceptions[{index}]", value, row.get("provenance")))
+    for field_name in ("effective_exceptions", "expiry_exceptions", "retroactive"):
+        exceptions = meta.get(field_name)
+        for index, row in enumerate(exceptions if isinstance(exceptions, list) else []):
+            if isinstance(row, dict):
+                value = {k: v for k, v in row.items() if k != "provenance"}
+                entries.append((f"{field_name}[{index}]", value, row.get("provenance")))
     for relation in report["relations"]:
-        key = f"{relation['type']}|{_end(relation, 'source')}|{_end(relation, 'target')}"
+        key = (f"{relation['type']}|{_end(relation, 'source')}|{_end(relation, 'target')}"
+               + resolves_suffix(relation["type"], relation.get("resolves")))
         entries.append((key, None, relation["provenance"]))
+        if relation.get("effective_to_provenance"):
+            entries.append((f"{key} (effective_to)", relation.get("effective_to"), relation["effective_to_provenance"]))
+        for index, exc in enumerate(relation.get("exceptions") or ()):
+            entries.append((f"{key}.exceptions[{index}]", {k: v for k, v in exc.items() if k != "provenance"},
+                            exc.get("provenance")))
     entries = [e for e in entries if isinstance(e[2], dict) and e[2].get("method") == "agent"]
     for item in report["items"]:
         if item.get("method") != "agent" and item["code"] != "agent_value":

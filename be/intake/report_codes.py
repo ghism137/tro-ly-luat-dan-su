@@ -16,15 +16,30 @@ CODES: dict[str, tuple[str, str]] = {
     "catalog_mismatch": ("Số hiệu khác danh mục", "Kiểm số hiệu trong văn bản: sai file tải về hay sai dòng danh mục."),
     "source_mismatch": ("Lệch với trang nguồn đã lưu", "Mở link, xem bên nào đúng (ngày hiệu lực, địa chỉ trang)."),
     "missing_required": ("Thiếu trường bắt buộc", "Mở link, tìm giá trị và điền vào, kèm địa chỉ trang đã xem."),
-    "suspension": ("Ngưng hiệu lực", "Chưa có cách lưu tình trạng ngưng nên chưa duyệt được: không `accept`, "
-                   "`override` được. Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì "
-                   "`drop` kèm `note` nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
-    "expiry_with_exception": ("Hết hiệu lực có ngoại lệ \"trừ\"", "Kho chưa lưu được ngoại lệ: ngày hết hiệu lực vẫn "
-                              "áp cho cả văn bản. Chỉ `accept` kèm `note` nêu phần nào còn áp dụng và cho ai; một "
-                              "quyết định gỡ mọi câu cùng key, đọc hết trước. Không `drop`, `override` được."),
-    "own_expiry_missing": ("Văn bản tự ghi ngày hết hiệu lực mà chưa có valid_to", "`override` điền `valid_to` (ngày "
-                           "cuối còn hiệu lực) kèm `provenance`, hoặc `drop` kèm `note` khi câu không nói vậy. Không "
-                           "`accept` được."),
+    "suspension": ("Ngưng hiệu lực", "Thêm quan hệ `suspends` bằng `add_relations`; không `accept`, `override` được. "
+                   "Riêng mục key `suspends` (B3 ghi): nếu câu đó không nói về ngưng hiệu lực thì `drop` kèm `note` "
+                   "nêu lý do (một `drop` bỏ mọi mục cùng key, đọc hết trước)."),
+    "expiry_with_exception": ("Hết hiệu lực có ngoại lệ \"trừ\"", "Ghi ngoại lệ bằng `override` (`expiry_exceptions` "
+                              "trên chính văn bản, hoặc `exceptions` tại khóa quan hệ `repeals`/`replaces`), thêm quan "
+                              "hệ có `exceptions` (`add_relations`), hoặc `drop` kèm `note` khi câu không phải ngoại "
+                              "lệ. Không `accept` được."),
+    "own_expiry_missing": ("Văn bản tự ghi ngày hết hiệu lực mà chưa có valid_to", "`override` điền `valid_to` (hoặc "
+                           "mục `effective_exceptions` có `valid_to` khi `key` là `effective_exceptions|{vị trí}`) "
+                           "kèm `provenance`, hoặc `drop` kèm `note` khi câu không nói vậy. Không `accept` được."),
+    "retroactive_missing": ("Áp dụng trở về trước nhưng chưa có mục retroactive", "Thêm mục vào `retroactive` bằng "
+                            "`override` tại đúng `key` (`locators`, `applies_from`, `condition`, kèm câu trích "
+                            "`provenance`), hoặc `drop` kèm `note` nếu câu không áp dụng trở về trước. Không `accept` "
+                            "được."),
+    "reschedule_missing": ("Đổi ngày hiệu lực của văn bản khác nhưng chưa có quan hệ reschedules", "Thêm quan hệ "
+                           "`reschedules` (`add_relations`, gồm `new_valid_from`, `new_valid_to` với ít nhất một ngày, "
+                           "`effective_from` là ngày quyết định có hiệu lực), hoặc `drop` kèm `note` nếu câu không "
+                           "đổi ngày hiệu lực. Không `accept`, `override` được."),
+    "guides_missing": ("Văn bản hướng dẫn chưa có quan hệ guides", "Thêm quan hệ `guides` bằng `add_relations` (source "
+                       "là chính văn bản này), hoặc `drop` kèm `note` khi văn bản này không hướng dẫn "
+                       "văn bản khác. Không `accept`, `override` được."),
+    "guides_unlisted": ("Văn bản hướng dẫn không liệt kê Điều được hướng dẫn", "Kiểm từng Điều được liệt kê (đặc "
+                        "biệt các Điều có dẫn luật mà B3 chưa ghi): thêm quan hệ `guides` bằng `add_relations`, hoặc "
+                        "`accept` một lần cho cả danh sách kèm `note` không rỗng. Không `drop`, `override` được."),
     "status_conflict": ("Tình trạng hiệu lực trái nhau", "So giá trị máy kết luận với danh mục; mở link nếu chưa rõ."),
     "status_unconfirmed": ("Chưa xác nhận tình trạng hiệu lực", "Mở link, xem tình trạng hiệu lực và xác nhận."),
     "amendment_without_relation": ("Chú thích sửa đổi chưa có quan hệ", "Thêm quan hệ (add_relations) nhắm vào vị trí "
@@ -39,6 +54,9 @@ CODES: dict[str, tuple[str, str]] = {
     "partial_repeal_without_relation": ("Hết hiệu lực một phần nhưng chưa rõ phần nào", "Nếu biết phần đã hết, thêm "
                                         "quan hệ nhắm vào đúng vị trí đó."),
     "unknown_target": ("Quan hệ trỏ tới văn bản ngoài danh mục", "Kiểm số hiệu văn bản đích."),
+    "guidance_affected": ("Phần hướng dẫn chờ xác nhận", "Văn bản được hướng dẫn thay đổi từ ngày D: thêm quan hệ "
+                          "`ends_guidance` hoặc `continues` bằng `add_relations`, hoặc `override` dòng `guides` thêm "
+                          "`unaffected_by` (`resolves`, `note` không rỗng, `checked_at`). Máy không tự đổi `valid_to`."),
     "duplicate_document": ("Trùng văn bản", "Chọn file đúng, hoặc xác nhận việc ghi đè bản đã duyệt."),
     "doc_type_mismatch": ("Loại văn bản không thống nhất", "Xem văn bản và xác nhận loại đúng."),
     "agent_conflict": ("Agent ghi nhận mâu thuẫn", "Đọc ghi chú, kiểm trong văn bản xem giá trị nào đúng."),

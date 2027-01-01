@@ -9,16 +9,19 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingestion.v2_manifest import _date_errors
+from ingestion.v2_redate import movers, redate
+from intake.b4_expiry_dates import extra_date_errors
 from intake.b4_repeal import ENDING
 from intake.b5_review import ApproveError
 from intake.jsonio import encode_line
 from intake.schemas import validate
 from intake.status_affected import CATALOGS, file_names, folder_of, judge, listed_rows, read_catalogs, saved_pages
+from intake.status_reschedule import has_own_end, keeps_own_end
 from intake.status_rules import EXPIRED, REPORT_COLUMNS, UNKNOWN, Basis, StatusResult, status_as_of
 
 # Generated fields (spec 001 FR-017): name -> (relation types, this document's end, the other end).
@@ -61,14 +64,17 @@ def as_bytes(rows: Rows) -> bytes:
     return "".join((rows[k][1] or encode_line(rows[k][0])) + "\n" for k in sorted(rows)).encode("utf-8")
 
 
-def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Rows, list[dict]]:
+def merge_relations(old: Rows, own_files: set[str], new: list[dict], dropped: Collection[str] = ()
+                    ) -> tuple[Rows, list[dict]]:
     """`(rows after the approval, the rows that were this document's own)`.
 
-    A row is this document's when its quote stands in one of its files; only those are replaced or dropped. A line
+    A row is this document's when its quote stands in one of its files; only those are replaced or dropped.
+    `dropped`: `relation_id` of the rows recorded by a link that the review drops; they go too. A line
     equal in `relation_id` to another document's row is that row, or refuses the approval when they disagree.
     """
-    mine = [r for r, _ in old.values() if r["provenance"]["evidence_file"] in own_files]
-    out = {k: v for k, v in old.items() if v[0]["provenance"]["evidence_file"] not in own_files}
+    gone = {k for k, (r, _) in old.items() if r["provenance"].get("evidence_file") in own_files or k in dropped}
+    mine = [r for k, (r, _) in old.items() if k in gone]
+    out = {k: v for k, v in old.items() if k not in gone}
     for row in new:
         kept = out.get(row["relation_id"])
         if kept is None and (other := _other_date(out, row)):
@@ -78,12 +84,19 @@ def merge_relations(old: Rows, own_files: set[str], new: list[dict]) -> tuple[Ro
         if kept is None:
             before = old.get(row["relation_id"])
             out[row["relation_id"]] = before if before and before[0] == row else (row, None)
-        elif (kept[0]["effective_from"], bool(kept[0].get("partial"))) != (row["effective_from"],
-                                                                           bool(row.get("partial"))):
+        elif _said(kept[0]) != _said(row):
             raise ApproveError(
-                f"quan hệ {row['relation_id']} đã có từ văn bản khác với ngày hoặc partial khác. Đang lưu: "
+                f"quan hệ {row['relation_id']} đã có từ văn bản khác với ngày hoặc partial khác (quan hệ ghi theo "
+                "link thì drop dòng cũ trong cùng review). Đang lưu: "
                 f"{kept[0]['provenance']['evidence']!r}. Mới: {row['provenance']['evidence']!r}")
     return out, mine
+
+
+def _said(row: Mapping) -> tuple:
+    return (row["effective_from"], bool(row.get("partial")), row.get("effective_to"),
+            row.get("new_valid_from"), row.get("new_valid_to"),
+            json.dumps(row.get("resolves"), sort_keys=True) if row.get("resolves") is not None else None,
+            json.dumps(row.get("unaffected_by"), sort_keys=True) if row.get("unaffected_by") is not None else None)
 
 
 def _other_date(rows: Rows, new: Mapping) -> Mapping | None:
@@ -107,7 +120,7 @@ def with_generated(row: Mapping, relations: list[Mapping]) -> dict:
 
 def checked_row(row: dict) -> dict:
     errors = validate("document-meta.schema.json", row)
-    errors = errors or _date_errors(row)
+    errors = errors or (_date_errors(row) + extra_date_errors(row))
     if errors:
         raise ApproveError(f"meta của {row.get('doc_id')} không đạt: " + "; ".join(errors))
     return row
@@ -126,17 +139,13 @@ def _result(value: str, proof: Mapping, row: Mapping, mark: str) -> StatusResult
 
 
 def _apply(row: dict, result: StatusResult, day: str) -> dict:
-    proof, provenance = result.basis[0], dict(row["provenance"])
-    if proof.kind == "valid_from":
-        provenance["status"] = dict(provenance["valid_from"])
-    else:
-        provenance["status"] = {"method": proof.method, "evidence": proof.quote, "evidence_file": proof.evidence_file}
-    out = {**row, "status": result.status, "status_checked_at": day, "provenance": provenance}
+    provenance = {**row["provenance"], "status": result.basis[0].provenance()}
+    out = {**row, "status": result.status, "status_checked_at": row.get("status_checked_at"),
+           "provenance": provenance}
     if result.status == EXPIRED:
-        end = result.valid_to_basis
-        out["valid_to"] = result.valid_to
-        provenance["valid_to"] = {"method": end.method, "evidence": end.quote, "evidence_file": end.evidence_file}
-    elif row["status"] == EXPIRED:
+        if not keeps_own_end(row, provenance, row["file_name"], result):
+            out["valid_to"], provenance["valid_to"] = result.valid_to, result.valid_to_basis.provenance()
+    elif row["status"] == EXPIRED and not has_own_end(row, provenance, row["file_name"]):
         out["valid_to"] = None
         provenance.pop("valid_to", None)
     return out
@@ -144,29 +153,34 @@ def _apply(row: dict, result: StatusResult, day: str) -> dict:
 
 def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: set[str], own: str,
                       own_pages: Mapping, catalogs: list, dropped: set[str], *, day: str, today,
-                      override: str | None, own_by_person: bool = False) -> Statuses:
+                      override: str | None, own_by_person: bool = False,
+                      moved: Collection[str] = ()) -> Statuses:
     """Conclude `status` again for `affected` (research R19). Changes `rows` in place; no conclusion changes nothing.
 
     `dropped`: targets that lose a relation; without a conclusion their old status stays, so a person is told.
     Without a conclusion `own` keeps the status this approval has just settled, so it is not listed; evidence that
-    disagrees is, unless the reviewer decided the status (`own_by_person`).
+    disagrees is, unless the reviewer decided the status (`own_by_person`). `moved`: documents a `reschedules` of
+    this approval dates, or dated until it.
     """
     out, mark = Statuses(), status_as_of(today, override)
+    metas = {key: value[0] for key, value in rows.items()}
+    days, moved_by = redate(metas, relations)[1], movers(metas, relations)
     for doc_id in sorted(affected):
         row = rows[doc_id][0] if doc_id in rows else None
         listed = listed_rows(catalogs, doc_id)
         if row is None and not listed:
             continue
-        found = judge(doc_id, row, listed, relations,
+        found = judge(doc_id, row, listed, days,
                       lambda: own_pages if doc_id == own else saved_pages(root, row) if row else {}, mark,
-                      dropped=doc_id in dropped)
-        if found.result is None:
-            settled = doc_id == own and found.undecided and (own_by_person or not found.conflict)
+                      dropped=doc_id in dropped, moved_by=moved_by, moved=moved)
+        if found.result is None or found.notice:
+            settled = doc_id == own and found.undecided and not found.notice \
+                and (own_by_person or not found.conflict)
             if found.reason and not settled:
                 out.unconcluded.append(f"{doc_id}: {found.reason}")
             continue
         if found.row_differs:
-            rows[doc_id] = (checked_row(_apply(row, found.result, day)), None)
+            rows[doc_id] = (checked_row(_apply(found.base, found.result, day)), None)
         if doc_id != own:
             out.changes += [(p, c["id"], found.result) for p, c in found.catalog]
     return out

@@ -135,6 +135,14 @@ def make_inbox(root: Path) -> None:
         f"sha256,ket_qua,model_ket_qua\n{hashlib.sha256(pdf).hexdigest()},chu,chu\n", encoding="utf-8-sig")
 
 
+def accept_decision(key: str, day: str, **extra) -> dict:
+    """`accept` for one report key; `status` carries the day the link was opened (spec 002 FR-017)."""
+    out = {"key": key, "action": "accept", **extra}
+    if key == "status":
+        out["provenance"] = {"method": "human", "source_url": "https://vbpl.vn/x", "checked_at": day}
+    return out
+
+
 def _proof(evidence: str, file_name: str) -> dict:
     return {"method": "agent", "evidence": evidence, "evidence_file": file_name, "agent": "sonnet"}
 

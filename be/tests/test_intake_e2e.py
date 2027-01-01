@@ -73,7 +73,7 @@ class BatchCase(unittest.TestCase):
         path = self.root / "xu_ly" / catalog_id / "review.json"
         record = json.loads(path.read_text(encoding="utf-8"))
         record["report_sha256"] = hashlib.sha256((path.parent / "report.json").read_bytes()).hexdigest()
-        record["decisions"] = [{"key": d["key"], "action": "accept"} for d in record["decisions"]]
+        record["decisions"] = [e.accept_decision(d["key"], TODAY.isoformat()) for d in record["decisions"]]
         path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
         return self.cli("approve", catalog_id, "--by", "m2")
 

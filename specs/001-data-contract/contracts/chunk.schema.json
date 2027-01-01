@@ -112,6 +112,40 @@
         }
       ]
     },
+    "applies_from": {
+      "$ref": "common.schema.json#/$defs/date",
+      "description": "Ngày đầu tiên được áp dụng khi có hiệu lực trở về trước (spec 001 FR-035); không có thì bỏ trường"
+    },
+    "guidance_pending": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "guides",
+        "change"
+      ],
+      "description": "Phần hướng dẫn chờ xác nhận khi văn bản được hướng dẫn thay đổi (spec 002 FR-041); không có thì bỏ trường",
+      "properties": {
+        "from": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "guides": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "amended_by_ref": {
       "type": "array",
       "items": {
@@ -119,6 +153,15 @@
         "pattern": "^[0-9a-f]{16}$"
       },
       "description": "relation_id trong relations.jsonl"
+    },
+    "effect_refs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{16}$"
+      },
+      "description": "relation_id của quan hệ suspends và quan hệ có exceptions chạm vào chunk; rỗng khi không có (data-model §6)"
     },
     "cross_refs": {
       "type": "array",

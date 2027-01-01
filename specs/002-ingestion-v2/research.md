@@ -179,9 +179,14 @@ Phase 0 của `/speckit-plan`. Mỗi mục: quyết định, lý do, phương á
   - Ghi `amended_by_ref` = các `relation_id` đã áp, kể cả khi không đặt `valid_to`.
   - **Tạm ngưng và ngoại lệ** (chủ dự án duyệt 2026-12-30): quan hệ `suspends` không đổi `valid_from`, `valid_to`. `exceptions` của quan hệ `repeals`, `replaces` cũng không lùi `valid_to`.
     Cả hai chỉ ghi `relation_id` vào `effect_refs` của chunk ở vị trí bị ngưng hoặc còn được áp dụng (không nêu vị trí thì mọi chunk của văn bản). Truy xuất tra quan hệ để gắn nhãn (spec 012 FR-039).
+    Khoản chia thành nhiều chunk mà vị trí đó chỉ là một điểm thì chỉ ghi vào chunk chứa điểm đó (chủ dự án duyệt 2026-12-31).
   - **Đổi ngày, hết riêng, trở về trước, hướng dẫn** (chủ dự án duyệt 2026-12-30; spec 001 FR-031, FR-035 đến FR-037):
     - `reschedules` áp trước mọi bước khác: `new_valid_from`, `new_valid_to` thay ngày trong meta của văn bản đích, hoặc của vị trí được nêu. Bị đổi nhiều lần thì lấy quan hệ có
       `effective_from` muộn nhất. Vị trí có ngày riêng trong `effective_exceptions` giữ ngày riêng, trừ khi quan hệ nhắm đúng vị trí đó.
+      Văn bản sửa đổi, thay thế hoặc bãi bỏ văn bản khác mà bị đổi `valid_from` thì các quan hệ có source là nó tính theo ngày mới, ở cả văn bản đích lẫn ngày D của FR-041; quan hệ có ngày riêng
+      (câu trích ghi ngày khác ngày chung, hoặc vị trí nguồn có trong `effective_exceptions`) giữ ngày riêng, trừ khi có `reschedules` nhắm đúng vị trí có ngày riêng đó và
+      `effective_from` của quan hệ bằng ngày riêng cũ: khi đó quan hệ tính theo ngày mới, ở cả văn bản đích lẫn ngày D của FR-041. Dời ngày chung của cả văn bản không làm đổi ngày riêng.
+      Câu trích ghi một ngày khác cả hai thì giữ ngày trong câu trích (chủ dự án duyệt 2027-01-01). Dòng trong `relations.jsonl` giữ ngày cũ, vì câu trích phải khớp (chủ dự án duyệt 2026-12-31).
     - Mục `effective_exceptions` có `valid_to`: chunk ở vị trí đó lấy `valid_to` của mục.
     - `retroactive` không đổi `valid_from`; chunk ở vị trí đó có thêm `applies_from`. Quy định cũ giữ nguyên `valid_to`, vì người ngoài diện ở `condition` vẫn theo quy định cũ.
       VBHN đã gộp văn bản sửa đổi không nhận `applies_from`: chunk của chính văn bản sửa đổi mang nó, và khác nhãn nên không bị bỏ khi truy xuất (spec 012 FR-007).
@@ -262,7 +267,13 @@ Chuyển sang spec 012 research R13.
   | Mục `effective_exceptions` có `valid_to` < mốc (thêm 2026-12-30) | `het_hieu_luc_mot_phan` |
   | Trang nguồn đã lưu ghi tình trạng hiệu lực | Theo trang; ghi "Ngưng hiệu lực" (cả "một phần") thì không kết luận, mã `suspension` (chủ dự án duyệt 2026-12-28); hết hiệu lực toàn bộ thì lấy cả ngày hết làm `valid_to`, trang không ghi ngày thì B4 báo `missing_required` |
   | Danh mục ghi `chua_co_hieu_luc` nhưng `valid_from` ≤ mốc | `con_hieu_luc` |
+  | `status` đang lưu là hết hiệu lực toàn bộ hoặc một phần, `provenance.status` dẫn đúng câu trích của một quan hệ, và quan hệ đó sau khi dời ngày có `effective_from` > mốc | `con_hieu_luc`, căn cứ là câu trích của `reschedules`; xóa `valid_to` nếu nó suy ra từ quan hệ đó (chủ dự án duyệt 2027-01-01) |
   | Không có căn cứ nào ở trên | Không kết luận, giữ danh mục |
+
+  Ngày của mọi quan hệ trong bảng là ngày sau khi áp `reschedules` cho văn bản nguồn (R12), dù bị lùi hay đẩy sớm; `valid_to` suy ra từ quan hệ cũng theo ngày đó. Khi duyệt, sửa hoặc gỡ
+  một quan hệ `reschedules`, B4 và B5 MUST xét lại cả các văn bản là đích của những quan hệ có nguồn là văn bản bị đổi ngày, kể cả VBHN của chúng (chủ dự án duyệt 2027-01-01).
+  `valid_to` do người duyệt ghi theo link hoặc nguồn khác, không suy ra từ quan hệ, mà quan hệ làm văn bản hết hiệu lực nay bị dời sang sau mốc: không tự đổi, B4 và B5 MUST nêu cho
+  người duyệt (chủ dự án duyệt 2027-01-01).
 
 - Trang nguồn đã lưu trái với quan hệ đã kiểm: không kết luận, cờ `status_conflict` mức `block`.
 - VBHN: quan hệ sửa đổi đã gộp (`consolidated_through`) không làm VBHN hết hiệu lực một phần; chỉ xét văn bản sửa đổi sau đó.

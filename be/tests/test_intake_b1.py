@@ -1,3 +1,4 @@
+import hashlib
 import os
 import unittest
 
@@ -13,7 +14,8 @@ class ReceiveTests(InboxCase):
         self.tree()
         source = docx()
         self.put("LD-01.docx", source)
-        self.put("LD-01.html", fx.source_page_html().encode())
+        raw_page = fx.source_page_html().encode()
+        self.put("LD-01.html", raw_page)
         before = self.snapshot("nhap")
         result = self.run_b1()
         item = self.item()
@@ -28,6 +30,7 @@ class ReceiveTests(InboxCase):
              "saved_from_url": "https://vbpl.vn/trang-mau", "original_pdf": None})
         self.assertEqual(item["retrieved_at"], "2030-03-18T00:46:40+07:00")
         self.assertEqual(item["source_snapshot"], [f"{BASE}__nguon.html"])
+        self.assertEqual(item["source_snapshot_sha256"], {f"{BASE}__nguon.html": hashlib.sha256(raw_page).hexdigest()})
         self.assertEqual((self.root / item["file_path"]).read_bytes(), source)
         self.assertEqual(self.roles(), {"LD/LD-01.docx": "text", "LD/LD-01.html": "source_snapshot"})
         self.assertEqual(before, self.snapshot("nhap"))
@@ -56,6 +59,7 @@ class ReceiveTests(InboxCase):
         self.run_b1()
         self.assertIsNone(self.stopped())
         self.assertEqual(self.item()["source_snapshot"], [])
+        self.assertNotIn("source_snapshot_sha256", self.item())
 
     def test_missing_source_url_stops_and_removes_the_earlier_copy(self):
         self.tree()

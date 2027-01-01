@@ -24,6 +24,35 @@ _AFTER_APPLY = re.compile(r"(?:thi hành|áp dụng)\s+(?:kể\s+)?từ(?:\s+ng�
 # "hết hiệu lực <what> kể từ ngày": same sentence, and no exception ("trừ …") in between.
 _AFTER_EXPIRY = re.compile(r"hết hiệu lực(?:(?!\btrừ\b)[^;.])*?\bkể từ(?:\s+ngày)?\s*$", re.IGNORECASE)
 _UNTIL = re.compile(r"\s*,?\s*(?:cho\s+)?đến\s+(?:hết\s+)?(?:ngày\s+)?\d", re.IGNORECASE)
+_AFTER_N_DAYS = re.compile(r"\bsau\s+\d+\s+ngày\b", re.IGNORECASE)
+_DOC_TYPE_NAMES = {
+    "hien_phap": r"hiến\s+pháp",
+    "bo_luat": r"bộ\s+luật",
+    "luat": r"(?<!bộ\s)luật",
+    "nghi_quyet_qh": r"nghị\s+quyết",
+    "nghi_quyet_ubtvqh": r"nghị\s+quyết",
+    "nghi_quyet_hdtp": r"nghị\s+quyết",
+    "nghi_dinh": r"nghị\s+định",
+    "quyet_dinh_ttg": r"quyết\s+định",
+    "thong_tu": r"thông\s+tư(?!\s+liên\s+tịch)",
+    "thong_tu_lien_tich": r"thông\s+tư(?:\s+liên\s+tịch)?",
+}
+_ANY_DOC_KIND = "|".join(dict.fromkeys(_DOC_TYPE_NAMES.values()))
+_SIGNING_TAIL = (r"có\s+hiệu\s+lực(?:\s+thi\s+hành)?\s+(?:kể\s+)?từ\s+ngày\s+(?:ký(?:\s+ban\s+hành)?|ban\s+hành)(?!\w)"
+                 r"(?=\s*(?:$|[.;,:)]|(?:và|trừ|đến|cho\s+đến)(?!\w)))")  # not "ngày ký hợp đồng"
+# "Điều 5 của Nghị định này có hiệu lực …": the subject is a part of the text (or a list/range of parts),
+# or a paper it speaks of. "Điều 1. Nghị định này…" (with "." or ":") is an article label, not a part subject.
+_UNIT_WORD = r"(?:điều|khoản|điểm|mục|tiểu\s+mục|chương|phần|phụ\s+lục|mẫu(?:\s+số)?)"
+_UNIT_ID = r"(?:\d+[a-zđ]?|(?-i:[IVXL]+)|[a-zđ])"
+_UNIT_REF = (rf"(?<!\w)(?:{_UNIT_WORD}\s+(?:số\s+)?{_UNIT_ID}"
+             rf"(?:\s*(?:,|(?<!\w)(?:và|đến(?:\s+hết)?|tới|từ)(?!\w)|[-–])"
+             rf"\s*(?:(?:các\s+)?{_UNIT_WORD}\s+(?:số\s+)?)?{_UNIT_ID}"
+             rf"|\s+{_UNIT_WORD}\s+(?:số\s+)?{_UNIT_ID})*)")
+_SOME_PART = r"(?<!\w)(?:một\s+phần|một\s+số\s+(?:điều|khoản|điểm|chương|mục|phụ\s+lục|quy\s+định|nội\s+dung))"
+_NOT_SUBJECT = re.compile(
+    rf"(?:(?<!\w)(?:của|tại|trong|thuộc|theo|với|về|cho)|{_UNIT_REF}|{_SOME_PART})\s*$",
+    re.IGNORECASE,
+)
 # PDF text breaks a number after a hyphen ("TT- ABC"): it goes on when a whole upper-case code follows.
 _ANY_NUMBER = re.compile(r"(?<![\w/.])\d+/(?:\d{4}/)?[^\W\d_](?:[\w\-/]|(?<=-)\s+(?=[A-ZĐ]{2}[A-ZĐ0-9]*(?!\w)))*")
 
@@ -128,3 +157,28 @@ def contains_number(quote: str, official_number: str) -> bool:
         return False
     plain = join_numbers(normalize(quote)).translate(_D_STROKE)
     return re.search(_number_pattern(official_number), plain) is not None
+
+
+def _whole_text(pattern: str, text: str) -> bool:
+    return any(not _NOT_SUBJECT.search(text[:m.start()]) for m in re.finditer(pattern, text, re.IGNORECASE))
+
+
+def from_signing_date(quote: str, *, doc_type: str | None = None, official_number: str | None = None) -> bool:
+    """True when `quote` states this document takes effect on its signing/issue date (spec 001 FR-014)."""
+    if doc_type is not None and doc_type not in _DOC_TYPE_NAMES:
+        return False
+    text = join_numbers(normalize(quote))
+    if _AFTER_N_DAYS.search(text):
+        return False
+    if any(lead.search(text[:m.start()]) for m in _DATE.finditer(text) for lead in (_AFTER_EFFECT, _AFTER_APPLY)):
+        return False
+    kind = _DOC_TYPE_NAMES[doc_type] if doc_type is not None else _ANY_DOC_KIND
+    if _whole_text(rf"(?<!\w)(?:{kind})\s+này\s+(?:(?:sẽ|cũng)\s+)?{_SIGNING_TAIL}", text):
+        return True
+    if not (official_number and normalize(official_number)):
+        return False
+    plain = text.translate(_D_STROKE)
+    kind_plain = kind.translate(_D_STROKE)
+    return _whole_text(
+        rf"(?<!\w)(?:{kind_plain})\s+số\s+{_number_pattern(official_number)}\s+(?:(?:sẽ|cũng)\s+)?{_SIGNING_TAIL}",
+        plain)

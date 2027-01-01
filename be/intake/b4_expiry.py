@@ -1,59 +1,31 @@
 """B4: `expiry_with_exception` and `own_expiry_missing` (spec 002 FR-016 ý 11, 12, data-model §4).
 
-The store keeps one last day for a text and none of its exceptions, so a person has to see both: a sentence that ends
-a text "trừ …", and a text that says it ends while `valid_to` is empty. Quoted text and footnotes are not read; lines,
-lists and sentences are read as `intake.b4_repeal` reads them. In doubt the sentence is reported.
+Sentences that end a text "trừ …" or state that the text itself ends while `valid_to` is empty block approval until
+exceptions (`exceptions` on `repeals`/`replaces`, or `expiry_exceptions` on meta) or `valid_to` are recorded.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 
-from intake.b4_items import WARN, item
+from intake.b4_expiry_dates import build_own_items, excepted_targets, numbered_own
+from intake.b4_expiry_examples import example_ranges, in_example
+from intake.b4_expiry_parts import colon_expiry_lead, own_part_locators
+from intake.b4_expiry_subject import ENDED, UNTIL, _A_PART, _DOCUMENT, _NO_SUBJECT, _PAPER
+from intake.b4_expiry_subject import _mentions, _paper_lapses, _subject
+from intake.b4_items import item
 from intake.b4_merge import walk
 from intake.b4_repeal import mask, outline
-from intake.b4_repeal_text import _PAPER, EXCEPT, KIND, triggers
+from intake.b4_repeal_text import EXCEPT, KEPT, triggers
+from intake.b4_values import _quoted_doc_ids
 from intake.evidence import _ANY_NUMBER
-from intake.ids import doc_id_from_number
+from intake.locators import overlaps
 
 EXCEPTION = "expiry_with_exception"
 OWN = "own_expiry_missing"
 _EXCEPT = re.compile(EXCEPT.pattern, re.I)  # "Trừ" also opens a sentence or a list
-_ENDED = re.compile(r"hết\s+hiệu\s+lực", re.I)
-_UNIT = r"(?i:điểm|khoản|điều|chương|mục|phụ\s+lục|mẫu)(?!\w)"
-_DOCUMENT = re.compile(rf"{KIND.pattern}|(?<!\w)(?i:văn\s+bản)(?!\w)")
-_A_PART = re.compile(rf"(?<!\w)(?:{_UNIT}\s+(?:số\s+)?(?:\d|[IVX]+(?!\w)|[a-zđ](?!\w)|này|đó|trên|sau)"
-                     rf"|(?i:các|một\s+số)\s+{_UNIT}|(?i:quy\s+định)(?!\w))")
-# The text itself as a subject.
-_SELF = re.compile(rf"(?:{KIND.pattern}|(?<!\w)(?i:văn\s+bản))\s+này(?!\w)")
-_NUMBERED = re.compile(rf"(?:{KIND.pattern})\s+(?:số\s+)?$")
-_PART_BEFORE = re.compile(rf"(?<!\w){_UNIT}(?:\s*(?:(?:số\s+)?(?:\d+[a-zđ]?|[IVX]+|[a-zđ])(?!\w)|,|và(?!\w)|{_UNIT}))*"
-                          r"\s*(?:(?:của|tại|trong|thuộc|(?:ban\s+hành\s+)?kèm\s+theo)\s+)?$")
-_WHOLE_BEFORE = re.compile(r"(?:(?:^|,)\s*(?:(?i:toàn\s+bộ|các|những|mọi)\s+)*(?i:quy\s+định|nội\s+dung)"
-                           r"(?:\s+(?i:nêu\s+)?(?i:tại|của|trong))?"
-                           r"|(?<!\w)(?i:quy\s+chế|quy\s+định|quy\s+trình|danh\s+mục)"
-                           r"\s+(?i:ban\s+hành\s+)?(?i:kèm\s+theo))"
-                           r"\s*$")
-# What stands before the name of a text that is only referred to.
-_REFERS = re.compile(r"(?<!\w)(?i:theo|tại|của|với|về|thi\s+hành|hướng\s+dẫn|thực\s+hiện|kèm\s+theo|ban\s+hành"
-                     r"|căn\s+cứ|ngày|khi|thời\s+điểm|nếu|hợp|trong|bởi|bằng)\s*$")
-_ADVERBS = re.compile(r"(?:(?<!\w)(?:sẽ|cũng|đã|đương\s+nhiên|mặc\s+nhiên|tự\s+động|tự|chính\s+thức"
-                      r"|(?:được|bị)\s+(?:coi|xem)\s+là)\s*)+$")
-# Between the text and "hết hiệu lực": another thing said about it, after which the verb may have another subject.
-_PREDICATE = re.compile(r"có\s+hiệu\s+lực|(?<!\w)(?:được|bị|thay\s+thế|bãi\s+bỏ)(?!\w)"
-                        # "Nghị định này quy định trường hợp quyết định xử phạt hết hiệu lực"
-                        r"|^\s*(?:quy\s+định|hướng\s+dẫn)\s+(?:về\s+)?(?:(?:các|những)\s+)?"
-                        r"(?:trường\s+hợp|thời\s+điểm|điều\s+kiện|việc)(?!\w)")
-_GOES_ON = re.compile(r"(?:,|(?<!\w)(?:và|nhưng|rồi|thì|sau\s+đó|đồng\s+thời))\s*$")
-_YEAR = re.compile(r"\d{4}\s*$")  # "… đến ngày 01/3/2100 hết hiệu lực"; after a number it dates that other text
-# A part after ";" that opens with the verb: its subject is that of the sentence.
-_NO_SUBJECT = re.compile(r"\s*(?:(?:và|sau\s+đó|đồng\s+thời)\s+)?(?:(?:sẽ|cũng)\s+)?hết\s+hiệu\s+lực", re.I)
-_NEW_SUBJECT = re.compile(r"(?:,|(?<!\w)và(?!\w))\s*(?:(?:các|những|mọi|toàn\s+bộ)\s+)?(?:(?i:quy\s+định|hợp\s+đồng"
-                          rf"|giấy|chứng|thẻ|thỏa\s+ước|văn\s+bản)(?!\w)|{_UNIT}|{KIND.pattern})")
-
-# "Trong trường hợp đó, hợp đồng … hết hiệu lực": the clause before the subject.
-_INTRODUCTORY = re.compile(r"\s*(?:trong|trừ|khi|nếu|đối\s+với|sau|trước|(?:kể\s+)?từ|trường\s+hợp|theo)(?!\w)", re.I)
+_UNTIL = re.compile(UNTIL, re.I)
 
 
 def _sentences(masked: str, nodes: list[dict]):
@@ -93,17 +65,10 @@ def _names(sentence: str) -> bool:
     return bool(_DOCUMENT.search(sentence) or _ANY_NUMBER.search(sentence) or _A_PART.search(sentence))
 
 
-def _paper_lapses(before: str) -> bool:
-    """`before` the verb: its subject is a permit or a contract, at the start or after an introductory clause."""
-    if _PAPER.match(before):
-        return True
-    first, *others = before.split(",")
-    return bool(others and _INTRODUCTORY.match(first) and _PAPER.match(others[-1].lstrip())
-                and not any(_DOCUMENT.match(clause.lstrip()) for clause in others))
-
-
-def _ends(sentence: str) -> bool:
+def _ends(sentence: str, own: Collection, leads: Collection[str] = ()) -> bool:
     """One of the ";" parts ends a text or a part of one; a permit or a contract that lapses is neither."""
+    if _UNTIL.search(sentence) and _said_of_self(sentence, leads, own):  # this text "được áp dụng đến hết ngày …"
+        return True
     named = bool(_DOCUMENT.search(sentence) or _ANY_NUMBER.search(sentence))
     for segment in sentence.split(";"):
         for verb in triggers(segment):
@@ -119,19 +84,26 @@ def _ends(sentence: str) -> bool:
     return False
 
 
-def _exceptions(text: str, masked: str, nodes: list[dict]) -> list[dict]:
-    found: dict[tuple[int, int], set] = {}  # the sentence holding "trừ" -> every span of its whole sentence
+def _exception_spans(masked: str, nodes: list[dict], own: Collection) -> dict[str, list[tuple[str, str]]]:
+    """`place -> [(raw_span_text, masked_span_text)]` grouped as `_exceptions` does."""
+    found: dict[tuple[int, int], set] = {}
+    examples = example_ranges(masked)
     for above, span in _sentences(masked, nodes):
-        own = _flat(masked, span)
-        leads = [sentence for lead in above if _ends(sentence := _flat(masked, lead))]
-        if not (_ends(own) or any(map(_introduces, leads)) or (leads and _EXCEPT.search(own) and _names(own))):
+        flat, over = _flat(masked, span), [_flat(masked, lead) for lead in above]
+        leads = [sentence for sentence in over if _ends(sentence, own)]
+        ends = _ends(flat, own, () if in_example(examples, span[0]) else over)
+        if not (ends or any(map(_introduces, leads)) or (leads and _EXCEPT.search(flat) and _names(flat))):
             continue
-        # The title of a Điều is part of the sentence only when it ends something, leads a list or holds "trừ".
-        chain = [lead for lead in above if _ends(said := _flat(masked, lead)) or _introduces(said)
+        chain = [lead for lead in above if _ends(said := _flat(masked, lead), own) or _introduces(said)
                  or _EXCEPT.search(said)] + [span]
         for anchor in chain:
             if _EXCEPT.search(_flat(masked, anchor)):
                 found.setdefault(anchor, set()).update(chain)
+    return found
+
+
+def _exceptions(text: str, masked: str, nodes: list[dict], own: Collection) -> list[dict]:
+    found = _exception_spans(masked, nodes, own)
     places: dict[str, list[str]] = {}
     for anchor, spans in sorted(found.items()):
         places.setdefault(_place(anchor[0], nodes), []).append(_words(text, spans))
@@ -140,44 +112,10 @@ def _exceptions(text: str, masked: str, nodes: list[dict]) -> list[dict]:
         listed = " | ".join(f"“{sentence}”" for sentence in dict.fromkeys(sentences))
         out.append(item(
             EXCEPTION, place, "Câu làm hết hiệu lực có phần ngoại lệ “trừ” (một quyết định cho mọi câu nêu ở "
-            f"đây): {listed}. Kho chưa lưu được ngoại lệ: accept kèm note nêu phần nào còn áp dụng và cho ai",
+            f"đây): {listed}. Ghi bằng override (expiry_exceptions hoặc exceptions trên quan hệ), thêm quan hệ "
+            "có exceptions, hoặc drop kèm note khi câu không phải ngoại lệ",
             kind="document"))
     return out
-
-
-def _numbered_own(number: str, own: Collection) -> bool:
-    try:
-        return doc_id_from_number("".join(number.split()).rstrip("-/")) in own
-    except ValueError:
-        return False
-
-
-def _mentions(before: str, own: Collection):
-    """Spans of `before` that name this very text."""
-    yield from (found.span() for found in _SELF.finditer(before))
-    for number in _ANY_NUMBER.finditer(before):
-        kind = _NUMBERED.search(before[:number.start()])
-        if kind and _numbered_own(number[0], own):
-            yield kind.start(), number.end()
-
-
-def _subject(before: str, start: int, end: int) -> str | None:
-    """What `before[start:end]` is to the verb that follows `before`: "whole", "part" of this text, or neither."""
-    prefix = before[:start]
-    if _PART_BEFORE.search(prefix):
-        return "part"
-    if _REFERS.search(prefix) and not _WHOLE_BEFORE.search(prefix):
-        return None
-    between = _ADVERBS.sub("", before[end:])
-    said = _PREDICATE.search(between)
-    if not said and not _PAPER.search(between):
-        return "whole"
-    if not between.strip():
-        return "whole"
-    goes_on = _GOES_ON.search(between) or (_YEAR.search(between) and not _ANY_NUMBER.search(between))
-    if goes_on and not _NEW_SUBJECT.search(between[said.start() if said else 0:]):
-        return "whole"
-    return None
 
 
 def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
@@ -186,43 +124,92 @@ def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
     for at, clause in enumerate(sentence.split(";")):
         if at and opens and _NO_SUBJECT.match(clause):
             out.add("whole")  # "Nghị định này có hiệu lực từ …; hết hiệu lực từ …"
-        for verb in _ENDED.finditer(clause):
+        for verb in ENDED.finditer(clause):
             before = clause[:verb.start()]
-            out |= {_subject(before, start, end) for start, end in _mentions(before, own)}
+            out |= {_subject(before, start, end, verb[0]) for start, end in _mentions(before, own)}
     for lead in (lead for lead in leads if _introduces(lead)):
         named = [start for start, _ in _mentions(sentence, own)]
-        if _ENDED.search(lead) and not _ENDED.search(sentence) and 0 in named:
+        if ENDED.search(lead) and not ENDED.search(sentence) and 0 in named:
             out.add("whole")  # "Các văn bản sau đây hết hiệu lực:" then "a) Nghị định này;"
-        if any(start == 0 for start, _ in _mentions(lead, own)) and re.match(r"(?:sẽ\s+)?hết\s+hiệu\s+lực", sentence,
-                                                                             re.I):
-            out.add("whole")  # "Nghị định này:" then "a) Hết hiệu lực …"
+        if any(start == 0 for start, _ in _mentions(lead, own)) and _NO_SUBJECT.match(sentence):
+            out.add("whole")  # "Nghị định này:" then "a) Hết hiệu lực …", "b) Được áp dụng đến hết ngày …"
+        if colon_expiry_lead(lead, ENDED, _EXCEPT, _paper_lapses) and not ENDED.search(sentence):
+            if not KEPT.search(sentence):
+                for clause in sentence.split(";"):
+                    if any(_subject(clause, s, e) == "part" for s, e in _mentions(clause, own)):
+                        out.add("part")
+                    elif (any(_mentions(lead, own)) and not _DOCUMENT.search(clause)
+                          and not _ANY_NUMBER.search(clause) and not _PAPER.search(clause)):
+                        out.add("part")
     return out - {None}
 
 
 def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: str | None) -> list[dict]:
     own = {meta.get("doc_id"), meta.get("consolidates")} - {None}  # a consolidated text speaks as its original
-    found: dict[str, dict[str, list[str]]] = {"whole": {}, "part": {}}
+    examples = example_ranges(masked)
+    whole, by_loc, unplaced = {}, {}, {}
     for above, span in _sentences(masked, nodes):
-        leads = [_flat(masked, lead) for lead in above]
-        for what in _said_of_self(_flat(masked, span), leads, own):
-            spans = [span]
-            if not _ENDED.search(_flat(masked, span)) or not list(_mentions(_flat(masked, span), own)):
-                spans += above[-1:]
-            found[what].setdefault(_place(span[0], nodes), []).append(_words(text, spans))
-    out = [item("checklist", f"own_expiry|{place}", "Văn bản ghi một phần của chính nó hết hiệu lực, valid_to không "
-                f"ghi được: {' | '.join(f'“{s}”' for s in sentences)}. Cần xem", severity=WARN, kind="document")
-           for place, sentences in found["part"].items()]
-    if found["whole"] and meta.get("valid_to") is None:
-        listed = " | ".join(f"({place}) “{sentence}”" for place, sentences in found["whole"].items()
-                            for sentence in sentences)
-        out.append(item(
-            OWN, "valid_to", f"Văn bản nói chính nó hết hiệu lực mà valid_to trống: {listed}. Điền valid_to (ngày cuối "
-            "còn hiệu lực) bằng override kèm provenance, hoặc drop kèm note khi câu không nói vậy; không accept được",
-            source_url=source_url))
-    return out
+        if in_example(examples, span[0]):
+            continue
+        leads, flat = [_flat(masked, lead) for lead in above], _flat(masked, span)
+        if not (what := _said_of_self(flat, leads, own)):
+            continue
+        spans = [span] + (above[-1:] if not ENDED.search(flat) or not list(_mentions(flat, own)) else [])
+        raw, place = _words(text, spans), _place(span[0], nodes)
+        if "whole" in what:
+            whole.setdefault(place, []).append(raw)
+        if "part" in what:
+            locs = own_part_locators(flat, own, ENDED, _mentions, _subject, leads=leads,
+                                     except_re=_EXCEPT, paper_fn=_paper_lapses,
+                                     has_doc_or_paper=lambda c: bool(_DOCUMENT.search(c) or _PAPER.search(c)))
+            for loc in sorted(locs):
+                by_loc.setdefault(loc, []).append(raw)
+            if not locs:
+                unplaced.setdefault(place, []).append(raw)
+    return build_own_items(whole, by_loc, unplaced, meta, source_url)
 
 
 def expiry_items(text: str, nodes: list[dict], meta: Mapping, source_url: str | None = None) -> list[dict]:
     """Queue entries of one document; `meta`: the merged values, with the `valid_to` that stands."""
     masked = mask(text)
-    return [*_exceptions(text, masked, nodes), *_own(text, masked, nodes, meta, source_url)]
+    own = {meta.get("doc_id"), meta.get("consolidates")} - {None}
+    return [*_exceptions(text, masked, nodes, own), *_own(text, masked, nodes, meta, source_url)]
+
+
+def has_self_expiry(text: str, nodes: list[dict], meta: Mapping) -> bool:
+    """True when `text` has any sentence saying the document itself (or its original) expires."""
+    own = {meta.get("doc_id"), meta.get("consolidates")} - {None}
+    masked = mask(text)
+    examples = example_ranges(masked)
+    return any("whole" in _said_of_self(_flat(masked, span), [_flat(masked, l) for l in above], own)
+               for above, span in _sentences(masked, nodes) if not in_example(examples, span[0]))
+
+
+def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relations: Iterable[Mapping],
+                           *, doc_id: str, original: str | None = None) -> set[str]:
+    """Keys (`place`) of `expiry_with_exception` already settled by `expiry_exceptions` or relation `exceptions`."""
+    own = {doc_id, original} - {None}
+    masked = mask(text)
+    has_meta = bool(meta.get("expiry_exceptions"))
+    by_place: dict[str, list[bool]] = {}
+    for anchor, spans in sorted(_exception_spans(masked, nodes, own).items()):
+        place = _place(anchor[0], nodes)
+        sentence = _words(masked, spans)
+        is_self = bool(_said_of_self(sentence, [], own) & {"whole"})
+        other_num = any(not numbered_own(m[0], own) for m in _ANY_NUMBER.finditer(sentence))
+        named = _quoted_doc_ids(sentence) - own
+        rel_match = [r for r in relations if r.get("type") in ("repeals", "replaces")
+                     and r.get("source_doc_id") in own
+                     and (r.get("source_locator") is None or overlaps(r["source_locator"], place))
+                     and (not named or r.get("target_doc_id") in named)]  # two sentences may share a place
+        having = {r["target_doc_id"] for r in rel_match if r.get("exceptions")}
+        needed = excepted_targets(sentence, {r["target_doc_id"] for r in rel_match}, _EXCEPT) if named else set()
+        has_rel = bool(having) and needed <= having
+        if is_self and not (other_num or rel_match):
+            ok = has_meta
+        elif is_self and (other_num or rel_match):
+            ok = has_meta or has_rel
+        else:
+            ok = has_rel
+        by_place.setdefault(place, []).append(ok)
+    return {place for place, checks in by_place.items() if all(checks)}

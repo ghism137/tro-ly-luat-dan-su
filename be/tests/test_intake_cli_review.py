@@ -7,7 +7,7 @@ from unittest import mock
 
 from intake import b5_approve, cli_review
 from tests import fixtures_docx as fx
-from tests.fixtures_b5 import TODAY, DataCase
+from tests.fixtures_b5 import ACCEPT_STATUS, TODAY, DataCase
 from tests.fixtures_cli import run_cli
 from tests.intake_b1_helpers import InboxCase, docx
 
@@ -26,6 +26,8 @@ class CliCase(DataCase):
         record = json.loads(path.read_text(encoding="utf-8"))
         for decision in record["decisions"]:
             decision["action"] = action
+            if action == "accept" and decision["key"] == "status":  # the day the link was opened (spec 002 FR-017)
+                decision["provenance"] = dict(ACCEPT_STATUS["provenance"])
         path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 
 

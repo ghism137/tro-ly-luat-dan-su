@@ -1,4 +1,4 @@
-"""Chunk every document of `van_ban/` that the manifest lists (spec 002 T012; FR-001, FR-008, FR-033, FR-034, data-model §6).
+"""Chunk every document of `van_ban/` in manifest order (spec 002 T012; FR-001, FR-008, FR-033, FR-034).
 
     build(opts) -> BuildResult
 
@@ -29,10 +29,12 @@ from .v2_appendix import UNUSABLE, content_errors
 from .v2_chunker import chunk_document
 from .v2_contract_types import tag as tag_contract_types
 from .v2_dedupe import Dropped, dedupe, duplicate_files
+from .v2_guidance import apply_guidance_pending, guidance_date_relations_on, summarize_guidance
 from .v2_manifest import BlockedLine, Manifest, load_manifest
+from .v2_redate import redate
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
-from .v2_validity import Entry, apply, relations_on, target_of
+from .v2_validity import Entry, apply, relations_on, reschedules_on, suspends_on, target_of
 
 _OTHER_TASKS = ("an_le", "ban_an", "giai_dap", "bieu_mau")  # judicial documents and forms have their own chunkers
 _APPENDIX_NUMBER = re.compile(r"__pl([0-9]{2})$")
@@ -61,6 +63,8 @@ class BuildResult:
     dated: list[dict] = field(default_factory=list)  # `chunks` before deduplication
     amending_expired: list[dict] = field(default_factory=list)  # FR-037, as in the report
     amending_unresolved: list[dict] = field(default_factory=list)
+    guidance_pending: list[dict] = field(default_factory=list)  # FR-041, sorted by `from`
+    guidance_minor_changes_count: int = 0
 
 
 def build(opts: Options, folder: Path | None = None) -> BuildResult:
@@ -70,7 +74,9 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     out = BuildResult(documents=len(manifest.documents), blocked_lines=manifest.blocked, folder=folder,
                       manifest=manifest)
     out.warnings = [{"code": "manifest", "detail": text} for text in manifest.warnings]
-    known = {meta["doc_id"]: meta for meta in manifest.documents}
+    # An amender that was moved takes effect on its new day: everything below reads that day (R12).
+    known, manifest.relations = redate({meta["doc_id"]: meta for meta in manifest.documents}, manifest.relations)
+    manifest.documents = [known[meta["doc_id"]] for meta in manifest.documents]
     amending = {r["source_doc_id"] for r in manifest.relations if r["type"] in ("amends", "supplements")}
     unsure: dict[str, list[str]] = {}  # doc_id -> blocked relation lines it is the source of
     for line in manifest.blocked:
@@ -114,11 +120,12 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
             out.chunks += entry.chunks
             out.warnings += [{**warning, "doc_id": doc_id} for warning in entry.warnings]
     out.warnings += dated_warnings
-    out.amending_expired, out.amending_unresolved = outcomes([e for e in entries if e.meta["doc_id"] in built])
+    built_entries = [e for e in entries if e.meta["doc_id"] in built]
+    out.amending_expired, out.amending_unresolved = outcomes(built_entries)
+    pending_hits, minor_hits = apply_guidance_pending(built_entries, known, manifest.relations)
     # From here on `out.chunks` holds every built document with its final dates: steps over the whole set go here.
     # Must stay before deduplication, which hands the tags of a dropped chunk to the one that is kept (FR-007).
-    out.warnings += tag_contract_types([e for e in entries if e.meta["doc_id"] in built], known,
-                                       manifest.contract_requirements)
+    out.warnings += tag_contract_types(built_entries, known, manifest.contract_requirements)
     out.warnings += [{"code": "appendix_blocked", "detail": b.doc_id, "doc_id": known[b.doc_id]["parent_doc_id"]}
                      for b in out.blocked if known[b.doc_id]["parent_doc_id"] in built]
     out.warnings += _left_out(known, built)
@@ -126,6 +133,7 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
     unique = dedupe(out.chunks, manifest.documents)  # last: it reads the final dates and tags
     out.chunks, out.dropped, out.repeated = unique.chunks, unique.dropped, unique.repeated
     out.cross_family_groups = unique.cross_family_groups
+    out.guidance_pending, out.guidance_minor_changes_count = summarize_guidance(pending_hits, minor_hits, out.chunks)
     return out
 
 
@@ -150,12 +158,35 @@ def _document(folder: Path, meta: dict, genre: str, known: dict[str, dict], rela
     used = {**meta, "text_source": text_source, "doc_id": meta["parent_doc_id"] if appendix else meta["doc_id"]}
     home = known[meta["parent_doc_id"]] if appendix else meta
     amended = []
-    for relation in relations_on(home, relations):
-        amended.append(target_of(relation)[1])
+    for relation in [*relations_on(home, relations), *suspends_on(home, relations),
+                     *guidance_date_relations_on(home, relations)]:
+        locs = [target_of(relation)[1], *(loc for exc in relation.get("exceptions") or ()
+                                           for loc in exc.get("locators") or ())]
+        for loc in locs:
+            amended.append(loc)
+            try:
+                depth(loc or "mo-dau")
+            except ValueError as error:  # the schema lets through a reversed range
+                raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
+    exact_extra: list[str] = []
+    for relation in reschedules_on(home, relations):
+        loc = target_of(relation)[1]
         try:
-            depth(amended[-1] or "mo-dau")
-        except ValueError as error:  # the schema lets through a reversed range
+            depth(loc or "mo-dau")
+        except ValueError as error:
             raise Blocked(f"quan hệ {relation['relation_id']}: {error}") from None
+        if loc:
+            exact_extra.append(loc)
+    for entry in meta.get("retroactive") or ():
+        for loc in entry.get("locators") or ():
+            exact_extra.append(loc)
+    if appendix:
+        for entry in home.get("retroactive") or ():
+            for loc in entry.get("locators") or ():
+                if loc.startswith("pl"):
+                    exact_extra.append(loc)
+    if exact_extra:
+        used["effective_exceptions"] = [*(used.get("effective_exceptions") or ()), {"locators": exact_extra}]
     chunker = partial(chunk_document, doc.text, meta=used, opts=opts, genre=genre, footnotes=doc.footnotes,
                       images=doc.images, appendix_of=parents, amended=amended)
     return _entry(chunker, meta, doc, known, relations)

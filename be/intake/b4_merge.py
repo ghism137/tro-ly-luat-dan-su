@@ -5,10 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
+from intake.b4_dates import signing_valid_from
+from intake.b4_expiry_dates import effective_exception_failure
 from intake.b4_items import WARN, item, proof_extra
+from intake.b4_retro_resched import check_retroactive_vs_valid_from, retroactive_failure
 from intake.b4_suspension import is_suspension
-from intake.b4_values import Files, check_value, has_outer_space
-from intake.evidence import contains_quote, read_effective_date
+from intake.b4_values import Files, check_value, exception_failure, has_outer_space
+from intake.evidence import contains_quote
 from intake.schemas import validate
 
 _B2_FIELDS = ("official_number", "issued_date", "issuer", "signers")
@@ -57,16 +60,23 @@ def merge_b2(out: Merge, fields: Mapping, files: Files) -> None:
 
 def merge_b3(out: Merge, proposed: Mapping, files: Files, nodes: list[dict], doc_type: str) -> None:
     """Fields B2 already proved are kept; `proposed` has passed `proposed-meta.schema.json`."""
-    for name, entry in sorted(proposed["fields"].items()):
+    ordered = sorted(proposed["fields"].items(), key=lambda pair: (pair[0] != "valid_from", pair[0]))
+    for name, entry in ordered:
         value, proof = entry["value"], entry.get("provenance")
         if name == "effective_exceptions":
             _exceptions(out, value, files, nodes)
+        elif name == "expiry_exceptions":
+            _expiry_exceptions(out, value, files, nodes)
+        elif name == "retroactive":
+            _retroactive(out, value, files, nodes)
         elif name == "yeu_to_quyet_dinh":
             _holdings(out, value, files, nodes, doc_type)
         elif value is None:
             continue
         else:
-            failure = check_value(name, value, proof, files, method="agent")
+            failure = check_value(name, value, proof, files, method="agent",
+                                  issued_date=out.meta.get("issued_date"), doc_type=doc_type,
+                                  official_number=out.meta.get("official_number"))
             if not failure and name == "is_consolidated" and value is not (doc_type == "vbhn"):
                 failure = "value_mismatch", "is_consolidated trái với doc_type của B1"
             if failure:
@@ -87,18 +97,9 @@ def _exceptions(out: Merge, entries: list, files: Files, nodes: list[dict]) -> N
     locators = {node["locator"] for node in walk(nodes)}
     kept = []
     for i, entry in enumerate(entries or []):
-        key, proof, day = f"effective_exceptions[{i}]", entry["provenance"], entry["valid_from"]
-        # The value checked against the quote is the date; the locators are checked against the tree.
-        failure = check_value("", day, proof, files, method="agent")
-        if not failure and has_outer_space(entry["locators"]):
-            failure = "schema", "Locator có khoảng trắng ở đầu, cuối"
-        if not failure:
-            read = read_effective_date(proof["evidence"])
-            missing = [loc for loc in entry["locators"] if loc not in locators]
-            if read is None or read.isoformat() != day:
-                failure = "value_mismatch", "Ngày không đọc ra được từ câu trích"
-            elif missing:
-                failure = "value_mismatch", "Văn bản không có vị trí: " + ", ".join(missing)
+        key, proof = f"effective_exceptions[{i}]", entry["provenance"]
+        failure = effective_exception_failure(entry, files, locators, method="agent",
+                                              meta_valid_from=out.meta.get("valid_from"))
         if failure:
             _reject(out, key, entry, proof, failure)
         else:
@@ -106,6 +107,36 @@ def _exceptions(out: Merge, entries: list, files: Files, nodes: list[dict]) -> N
             _agent_value(out, key, entry, proof)
     if kept:
         out.meta["effective_exceptions"] = kept
+
+
+def _retroactive(out: Merge, entries: list, files: Files, nodes: list[dict]) -> None:
+    locators = {node["locator"] for node in walk(nodes)}
+    kept = []
+    for i, entry in enumerate(entries or []):
+        key, proof = f"retroactive[{i}]", entry["provenance"]
+        failure = retroactive_failure(entry, files, locators, method="agent", valid_from=out.meta.get("valid_from"))
+        if failure:
+            _reject(out, key, entry, proof, failure)
+        else:
+            kept.append(entry)
+            _agent_value(out, key, entry, proof)
+    if kept:
+        out.meta["retroactive"] = kept
+
+
+def _expiry_exceptions(out: Merge, entries: list, files: Files, nodes: list[dict]) -> None:
+    locators = {node["locator"] for node in walk(nodes)}
+    kept = []
+    for i, entry in enumerate(entries or []):
+        key, proof = f"expiry_exceptions[{i}]", entry["provenance"]
+        failure = exception_failure(entry, files, locators, method="agent", target_in_tree=True)
+        if failure:
+            _reject(out, key, entry, proof, failure)
+        else:
+            kept.append(entry)
+            _agent_value(out, key, entry, proof)
+    if kept:
+        out.meta["expiry_exceptions"] = kept
 
 
 def _holdings(out: Merge, entries: list, files: Files, nodes: list[dict], doc_type: str) -> None:
@@ -140,3 +171,20 @@ def usable_proposal(out: Merge, proposed: Mapping | None) -> Mapping | None:
         path, _, rule = error.partition(": ")
         out.items.append(item("schema", path, f"proposed.meta.json: {rule}"))
     return None if errors else proposed
+
+
+def merge_sources(out: Merge, fields: Mapping, proposed: Mapping | None, files: Files, nodes: list[dict],
+                  doc_type: str) -> None:
+    """Merge B2, B3, and signing-date `valid_from` when `issued_date` is proven (spec 002 FR-016 item 13)."""
+    merge_b2(out, fields, files)
+    if proposed:
+        # parent_doc_id has a code default of None, which a proven value replaces.
+        del out.meta["parent_doc_id"]
+        merge_b3(out, proposed, files, nodes, doc_type)
+        out.meta.setdefault("parent_doc_id", None)
+    if "valid_from" not in out.meta and out.meta.get("issued_date") and "issued_date" in out.provenance:
+        if quote := signing_valid_from(files.text, nodes, doc_type, out.meta.get("official_number")):
+            out.meta["valid_from"] = out.meta["issued_date"]
+            out.provenance["valid_from"] = {"method": "file_text", "evidence": quote,
+                                              "evidence_file": files.text_name}
+    out.items += check_retroactive_vs_valid_from(out)

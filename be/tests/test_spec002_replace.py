@@ -20,6 +20,7 @@ from tests.fixtures_cli import run_cli
 PDF_DOC, DECREE_DOC = e.doc_id(e.NUMBERS[e.PDF]), e.doc_id(e.NUMBERS[e.DECREE])
 SEE_34, CONT_12 = "(Xem tiếp Công báo số 3 + 4)", "(Tiếp theo Công báo số 1 + 2)"
 SEE_56, CONT_34 = "(Xem tiếp Công báo số 5 + 6)", "(Tiếp theo Công báo số 3 + 4)"
+DAY = "2027-01-10"  # the day the CLI tests approve on
 FILL = "Đoạn văn bản giả định do nhóm kiểm thử tự đặt ra để đủ độ dài chữ tiếng Việt cho một phần."
 
 
@@ -95,7 +96,7 @@ class Spec002ReplaceTests(AppendixCase):
         rest = [i["key"] for i in self.work(e.PDF, "report.json")["items"]
                 if i["severity"] == "block" and i["key"] not in dups]
         for only_one in (PDF_DOC, f"{PDF_DOC}|tied_files"):
-            self.write_review(e.PDF, [{"key": k, "action": "accept"} for k in (*rest, only_one)])
+            self.write_review(e.PDF, [e.accept_decision(k, DAY) for k in (*rest, only_one)])
             self.assertEqual((self.cli("approve", e.PDF, "--by", "m2")[0], self.store_snapshot()), (1, kept))
         self.assertEqual(self.decide(e.PDF)[0], 0)
 
@@ -193,10 +194,10 @@ class Spec002ReplaceTests(AppendixCase):
         rest = [i["key"] for i in self.work(e.PDF, "report.json")["items"]
                 if i["severity"] == "block" and i["key"] != PDF_DOC]
         proof = fb5.human(checked_at="2027-01-10")
-        self.write_review(e.PDF, [*({"key": k, "action": "accept"} for k in rest),
+        self.write_review(e.PDF, [*(e.accept_decision(k, DAY) for k in rest),
                                   {"key": PDF_DOC, "action": "override", "value": "x", "provenance": proof}])
         self.assertEqual((self.cli("approve", e.PDF, "--by", "m2")[0], self.store_snapshot()), (1, kept_v1))
-        self.write_review(e.PDF, [{"key": k, "action": "accept"} for k in (*rest, PDF_DOC)])
+        self.write_review(e.PDF, [e.accept_decision(k, DAY) for k in (*rest, PDF_DOC)])
         self.put(f"{e.PDF}.docx", v3)
         self.cli("b1", e.PDF)
         self.cli("b2", e.PDF)
@@ -218,7 +219,7 @@ class Spec002ReplaceTests(AppendixCase):
     def test_interrupted_after_manifest_write_blocks_other_approvals_and_resumes(self):
         self.approve_row(e.PDF)
         self.prepare(e.DECREE)
-        self.write_review(e.DECREE, [{"key": i["key"], "action": "accept"}
+        self.write_review(e.DECREE, [e.accept_decision(i["key"], DAY)
                                      for i in self.work(e.DECREE, "report.json")["items"] if i["severity"] == "block"])
         # The new version no longer repeals anything, so B3 writes no relation for it.
         self.put(f"{e.PDF}.docx", _pdf_docx("Bản mới dừng sau khi ghi manifest.", closing="Điều khoản thử."))
@@ -270,7 +271,7 @@ class ForeignRelationsOnReplaceTests(fb5.DataCase):
         g_num, g_txt = "12/2099/NĐ-CP", f"Nghị định này hướng dẫn thi hành Nghị định số {fb5.NEW}."
         g_rel = fb5.relation("guides", g_num, g_txt, g_num, target_doc_id=fb5.NEW_DOC, effective=None)
         self.item("LD-04", g_num, extra=(g_txt,), lines=(g_rel,), effect=fb5.LATER, day="2099-05-15")
-        self.approved("LD-04")
+        self.approved("LD-04", [fb5.ACCEPT_STATUS])
         kept_ids = {r["relation_id"] for r in self.lines("relations.jsonl") if r["type"] != "replaces"}
         self.item("LD-02", fb5.NEW, content=b"ban docx moi thay the", lines=(),
                   row={"download_status": "da_duyet"}, effect=fb5.LATER, day="2099-05-15")

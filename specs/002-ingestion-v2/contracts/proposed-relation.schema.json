@@ -36,8 +36,227 @@
     "effective_from": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_from"
     },
+    "effective_to": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_to"
+    },
+    "effective_to_provenance": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/effective_to_provenance"
+    },
+    "new_valid_from": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/new_valid_from"
+    },
+    "new_valid_to": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/new_valid_to"
+    },
+    "exceptions": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/exceptions"
+    },
+    "resolves": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/resolves"
+    },
+    "unaffected_by": {
+      "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/unaffected_by"
+    },
     "provenance": {
       "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/relation.schema.json#/properties/provenance"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "exceptions"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "repeals",
+              "replaces"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "suspends",
+              "continues"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "effective_to_provenance"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "suspends"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "new_valid_from"
+            ]
+          },
+          {
+            "required": [
+              "new_valid_to"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "reschedules"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "reschedules"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "new_valid_from",
+          "new_valid_to"
+        ],
+        "anyOf": [
+          {
+            "properties": {
+              "new_valid_from": {
+                "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/common.schema.json#/$defs/date"
+              }
+            }
+          },
+          {
+            "properties": {
+              "new_valid_to": {
+                "$ref": "https://github.com/ghism137/tro-ly-luat-dan-su/specs/001-data-contract/contracts/common.schema.json#/$defs/date"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "resolves"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ends_guidance",
+              "continues"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ends_guidance",
+              "continues"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolves"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "unaffected_by"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "guides"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "type": {
+              "enum": [
+                "suspends",
+                "reschedules",
+                "ends_guidance",
+                "continues"
+              ]
+            },
+            "provenance": {
+              "properties": {
+                "method": {
+                  "const": "human"
+                }
+              },
+              "required": [
+                "method"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "provenance"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "evidence",
+              "evidence_file"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

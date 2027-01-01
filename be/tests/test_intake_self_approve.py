@@ -27,7 +27,7 @@ class SelfCase(AppendixCase):
         """`review.json` of the PDF decree: accept every `block` entry, plus the `extra` decisions."""
         folder = self.root / "xu_ly" / e.PDF
         keys = dict.fromkeys(i["key"] for i in self.work(e.PDF, "report.json")["items"] if i["severity"] == "block")
-        decisions = [{"key": k, "action": "accept"} for k in keys if k not in {x["key"] for x in extra}]
+        decisions = [e.accept_decision(k, "2027-01-10") for k in keys if k not in {x["key"] for x in extra}]
         (folder / "review.json").write_text(json.dumps({
             "id": e.PDF, "report_sha256": hashlib.sha256((folder / "report.json").read_bytes()).hexdigest(),
             "decisions": [*decisions, *extra]}, ensure_ascii=False), encoding="utf-8")

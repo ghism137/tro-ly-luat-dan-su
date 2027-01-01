@@ -31,7 +31,7 @@ Không file nào trong cây này được commit vào repo (#17, research R10).
 | `proposed.meta.json` | B3 (agent) | Đề xuất trường còn thiếu, `not_found`, `conflicts` | `contracts/proposed-meta.schema.json` |
 | `proposed.relations.jsonl` | B3 (agent) | Quan hệ đề xuất, chưa có `relation_id` | `contracts/proposed-relation.schema.json` |
 | `report.json`, `report.md` | B4 | Kết quả kiểm, hàng đợi duyệt | `contracts/report.schema.json` |
-| `review.json` | Người (B5) | Quyết định cho từng mục bị gắn cờ | `contracts/review.schema.json` |
+| `review.json` | Người (B5) | Quyết định cho từng mục bị gắn cờ (cách ghi mục còn thiếu: §4) | `contracts/review.schema.json` |
 | `approval.json` | B5 | Nhật ký một lần duyệt: người duyệt, hash đầu vào, giá trị cũ của các dòng bị đổi, `done`. Lần duyệt dừng giữa chừng thì chạy lại `approve` cho cùng kết quả; chưa xong thì chưa duyệt được mã khác (chủ dự án duyệt 2026-12-27) | — (nội bộ của B5) |
 
 ### Trạng thái
@@ -103,7 +103,7 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `agent_conflict` | Mục `conflicts` do B3 ghi | warn |
 | `missing_required` | Trường bắt buộc vẫn trống sau B1–B3 (gồm `valid_from` văn bản không ghi rõ; `official_number`, `issued_date` khi file để trống, spec 001 FR-014; `valid_to` khi `status = het_hieu_luc_toan_bo`, spec 001 FR-029; `status` trống trong danh mục thì coi là `chua_xac_dinh`, không chặn): người duyệt điền theo `source_url` | block |
 | `status_conflict` | Bộ đọc kết luận `status` khác danh mục (FR-027): lấy kết luận của bộ đọc, ghi cả hai giá trị và câu trích. Căn cứ của bộ đọc trái nhau: không kết luận, giữ danh mục | warn; căn cứ trái nhau: block |
-| `status_unconfirmed` | `status` lấy từ danh mục, bộ đọc không kết luận được, giá trị khác `chua_xac_dinh`; hết khi `review.json` có quyết định, B5 ghi `method = human`, `source_url`, `checked_at` và `status_checked_at` = ngày duyệt | block |
+| `status_unconfirmed` | `status` lấy từ danh mục, bộ đọc không kết luận được, giá trị khác `chua_xac_dinh`; hết khi `review.json` có quyết định, B5 ghi `method = human`, `source_url`, `checked_at`; `status_checked_at` bằng `checked_at` đó (ngày người duyệt mở link), không phải ngày duyệt (spec 001 FR-034). `accept` không kèm ngày mở link (`provenance.checked_at`) thì B5 từ chối, không điền ngày duyệt thay vào | block (chủ dự án duyệt 2026-12-30, sửa 2026-12-31) |
 | `partial_repeal_without_relation` | `het_hieu_luc_mot_phan` không có quan hệ nhắm vào vị trí cụ thể (spec 001 FR-018) | warn |
 | `amendment_without_relation` | VBHN có chú thích ghi một vị trí hoặc cụm từ "được sửa đổi", "được bổ sung", "được thay thế", "được bãi bỏ", "được bỏ" mà chưa có quan hệ nhắm vào vị trí đó (`target_doc_id` là `consolidates` của VBHN; vị trí là đơn vị nhỏ nhất chứa dấu `[^n]`, hoặc đơn vị cha của nó; dấu ở tên Chương, Mục: Điều đầu tiên dưới tên đó, hoặc mọi Điều khi chú thích nói về cả Chương, Mục). Chú thích chỉ chép lại căn cứ hoặc điều khoản thi hành thì không tính (FR-016) | block |
 | `repeal_without_relation` | Văn bản có câu làm văn bản khác, hoặc một phần của nó, hết hiệu lực, kèm số hiệu, mà chưa có quan hệ `repeals`, `replaces` tương ứng (FR-016 ý 7). `kind = document`; `key` là `locator\|doc_id` của văn bản bị bãi bỏ; `detail` nêu câu và số hiệu; mỗi số hiệu một mục. Hết khi `review.json` thêm quan hệ (`add_relations`), hoặc `drop` kèm `note` không rỗng; `accept`, `override` không dùng được. Câu chỉ nêu tên, không có số hiệu: `checklist` | block; `checklist`: warn (chủ dự án duyệt 2026-12-29) |
@@ -120,7 +120,12 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 | `duplicate_document` | Hai file chữ ngang hạng, khác nội dung cho cùng một `doc_id` (§12): `accept` là xác nhận dùng file B1 đã chọn, tên file nêu trong `detail`. Văn bản đã duyệt mà file đang xét khác bản trong `manifest.jsonl` (§12): `key` là `doc_id`, `detail` nêu file cũ và file mới, `accept` là xác nhận ghi đè | ngang hạng: block (chủ dự án duyệt 2026-12-27); đã duyệt, khác file: block (chủ dự án duyệt 2026-12-28) |
 | `signer_missing` | Không đọc được người ký (spec 001 FR-030) | warn |
 | `structure_error` | Mỗi mục trong `errors` của `structure.json`; `kind = document`, `key` là `code\|detail` của lỗi. Hết khi `review.json` có `accept` kèm `note` không rỗng cho đúng mục đó; `override`, `drop` không dùng được. Lỗi ở file phụ lục riêng: `key` là `plNN\|code\|detail`; phụ lục không dùng được: `code` của lỗi là `appendix_unusable` (FR-034) | block |
-| `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10 | theo mục |
+| `checklist` | Mục kiểm tra máy làm được trong checklist file 4 mục 10. Gồm cả câu sửa đổi, bổ sung văn bản khác trong thân VBHN, kèm số hiệu, chưa có quan hệ (FR-016 ý 17): `kind = document`, `key` là `amends\|locator\|doc_id` của văn bản bị sửa, mức warn (chủ dự án duyệt 2026-12-30) | theo mục |
+
+**Người duyệt ghi mục còn thiếu** bằng `override` tại đúng `key` của mục trong `report.json` (chủ dự án duyệt 2026-12-30):
+- Mục của meta (`expiry_exceptions`, `retroactive`, `effective_exceptions`): `key` của mục bị chặn, `value` là một mục của trường đó, `provenance` của quyết định là căn cứ của mục. Các mục đã có được giữ.
+- Trường của một quan hệ có sẵn (`exceptions`, `unaffected_by`): `key` của quan hệ, `value` chỉ chứa trường đó; dòng quan hệ giữ `provenance` cũ, `provenance` của quyết định là căn cứ của mục được thêm.
+- Quan hệ còn thiếu (`suspends`, `reschedules`, `guides`, `ends_guidance`, `continues`): vẫn thêm bằng `add_relations`.
 
 ## 5. B5: ghi kết quả
 
@@ -132,7 +137,8 @@ không được xét. Mẫu câu bổ sung chốt khi chạy trên văn bản th
 3. thay dòng của `doc_id` và của các phụ lục riêng trong `manifest.jsonl`; thay các dòng quan hệ **có câu trích nằm trong file của văn bản này** (`provenance.evidence_file`) trong
    `relations.jsonl`, không theo `source_doc_id`: quan hệ lấy từ chú thích VBHN có source là luật sửa đổi, duyệt lại luật đó không được xóa chúng. Văn bản khác đã ghi cùng quan hệ thì giữ dòng đang có; hai bên khác
    `effective_from` hoặc `partial` thì không duyệt (chủ dự án duyệt 2026-12-27). Quan hệ và mục `unaffected_by` người duyệt ghi theo link, không có `evidence_file` (spec 001 FR-036, FR-037), giữ nguyên khi
-   duyệt lại, chỉ mất khi `review.json` ghi `drop` (quan hệ có `relation_id` = 16 ký tự đầu sha256 của `type|source_doc_id#source_locator|target_doc_id#target_locator`);
+   duyệt lại, chỉ mất khi `review.json` ghi `drop` (quan hệ có `relation_id` = 16 ký tự đầu sha256 của `type|source_doc_id#source_locator|target_doc_id#target_locator`;
+   riêng `continues`, `ends_guidance` thì chuỗi đó nối thêm `|resolves.change|resolves.from`, `change` null ghi rỗng, để một văn bản giải quyết được nhiều thay đổi của cùng một phần (chủ dự án duyệt 2026-12-31));
 4. sinh lại `amends`, `amended_by`, `replaces`, `replaced_by`, `guides` của mọi văn bản bị ảnh hưởng từ `relations.jsonl`
    (spec 001 FR-017);
 5. đổi `download_status = da_duyet` trong `catalog.csv` (giữ BOM, thứ tự cột, thứ tự dòng);
@@ -239,7 +245,7 @@ Thẻ `contract_types` trên chunk chỉ dùng để tìm; `loai` và `muc_do` �
 `be/ingestion_v2_report.json` sau mỗi lần ingest: số văn bản đọc/bị chặn (kèm lý do), số chunk theo cấp
 (Điều/Khoản/Điểm/phụ lục), số chunk gộp tiêu đề, số trùng bị bỏ, số chunk lặp trong cùng văn bản, số nhóm trùng chữ giữa hai văn bản không cùng họ, số chunk có bảng, số chunk thiếu `article_title`, cảnh báo
 `chunk_below_min`, `chunk_above_max`, `table_header_unknown`, `image_not_read`, `appendix_preface`, `appendix_blocked`, `accepted_issue_unused` (mục của
-`accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested`, `current_text_missing`, `amendment_position_unknown` (quan hệ sửa đổi đã duyệt mà chưa rõ vị trí: văn bản đích, `relation_id`, ngày; FR-016) và `possible_replacement` (chỗ kho thiếu căn cứ, FR-035), `guidance_pending` (phần hướng dẫn chờ xác nhận: văn bản, vị trí, thay đổi, ngày D, số ngày còn lại; kèm số phần chỉ bị thay cụm từ hoặc bổ sung, FR-041), `amending_clause_expired`, `amending_clause_unresolved` (FR-037), `status_outdated` (FR-026), danh
+`accepted_issues` không còn khớp lỗi nào, thường do đổi `parser_version`), `amender_not_ingested`, `current_text_missing`, `amendment_position_unknown` (quan hệ sửa đổi đã duyệt mà chưa rõ vị trí: văn bản đích, `relation_id`, ngày; FR-016) và `possible_replacement` (chỗ kho thiếu căn cứ, FR-035), `guidance_pending` (phần hướng dẫn chờ xác nhận: văn bản, vị trí, thay đổi, ngày D, số ngày còn lại; nêu rõ khi thay đổi chưa rõ vị trí; kèm số phần chỉ bị thay cụm từ hoặc bổ sung, FR-041), `amending_clause_expired`, `amending_clause_unresolved` (FR-037), `status_outdated` (FR-026), danh
 sách dòng danh mục `Sửa đổi` không ghi văn bản bị sửa, sha256 của file chunk. Dùng để đo SC-001, SC-002.
 
 ## 10. Án lệ và bản án (User Story 5, FR-019, FR-020, FR-022, FR-024)

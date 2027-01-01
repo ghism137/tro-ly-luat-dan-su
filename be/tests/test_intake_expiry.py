@@ -151,11 +151,14 @@ class OwnExpiryTests(unittest.TestCase):
         self.assertEqual(own("Nội dung thử.[^1]", footnotes=("Nghị định này hết hiệu lực.",)), [])
 
     def test_a_part_of_the_text_only_warns(self):
-        for sentence in ("Điều 5 Nghị định này hết hiệu lực.", "Khoản 2 Điều 3 của Nghị định này hết hiệu lực.",
-                         "Một số điều của Nghị định này hết hiệu lực.",
-                         "Mẫu số 01 ban hành kèm theo Nghị định này hết hiệu lực."):
+        for sentence, exp_own, exp_warn in (
+            ("Điều 5 Nghị định này hết hiệu lực.", ["effective_exceptions|d5"], []),
+            ("Khoản 2 Điều 3 của Nghị định này hết hiệu lực.", ["effective_exceptions|d3k2"], []),
+            ("Một số điều của Nghị định này hết hiệu lực.", [], ["own_expiry|d1k1"]),
+            ("Mẫu số 01 ban hành kèm theo Nghị định này hết hiệu lực.", [], ["own_expiry|d1k1"]),
+        ):
             with self.subTest(sentence):
-                self.assertEqual((own(sentence), partial(sentence)), ([], ["own_expiry|d1k1"]))
+                self.assertEqual((own(sentence), partial(sentence)), (exp_own, exp_warn))
 
     def test_a_consolidated_text_speaks_as_its_original(self):
         inputs = ready(article("1. Nghị định này hết hiệu lực từ ngày 01/3/2100."))

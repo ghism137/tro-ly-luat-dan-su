@@ -2,7 +2,7 @@
 
 Pure: every input is a record already read (`intake.b4_run` reads them). Relations are checked elsewhere (T019) and
 given to `build_report`. The run date enters only through `today`, which sets the `STATUS_AS_OF` mark (R19).
-`status_checked_at` is the day the files were received, not the run day (research R9); B5 writes the day of approval.
+`status_checked_at` is the later of the reviewer's link check or saved source page date, else `None` (spec 001 FR-034).
 """
 
 from __future__ import annotations
@@ -10,12 +10,15 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from ingestion.v2_redate import movers, redate
 from intake.b4_appendix import appendix_items
-from intake.b4_expiry import expiry_items
+from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
-from intake.b4_merge import Merge, merge_b2, merge_b3, usable_proposal
-from intake.b4_suspension import page_items, text_items
+from intake.b4_merge import Merge, merge_sources, usable_proposal
+from intake.b4_retro_resched import retroactive_items
+from intake.b4_suspension import page_items, settle_suspensions, text_items
 from intake.b4_values import Files, has_outer_space, unlisted_numbers
 from intake.check_catalog import STATUS
 from intake.evidence import normalize, read_date
@@ -24,6 +27,8 @@ from intake.legal_sources import has_link_flag, is_allowed_source, site_of, sour
 from intake.parts import tie_items
 from intake.replace import duplicate_items
 from intake.schemas import validate
+from intake.status_basis import combine_pages
+from intake.status_reschedule import keeps_own_end, own_dates
 from intake.status_rules import UNKNOWN, StatusResult, conclude_status, status_as_of
 
 _MISSING = "thiếu trường bắt buộc"
@@ -51,6 +56,9 @@ class Inputs:
     status_override: str | None = None
     appendices: tuple = ()  # separate appendix files (`b4_appendix`)
     stored: tuple = ()  # this document's rows of `van_ban/manifest.jsonl` (`replace`)
+    snapshot_dates: Mapping[str, str] = field(default_factory=dict)  # saved source page -> YYYY-MM-DD
+    store: Path | None = None  # `van_ban/` folder, for reading approved law structure
+    manifest: tuple = ()  # every row of `van_ban/manifest.jsonl`: a source's dates decide its relations (R12)
 
 
 @dataclass(frozen=True)
@@ -108,32 +116,24 @@ def _page_checks(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
 
 
 def _conclude(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage], catalog_status: str) -> StatusResult:
-    consolidates = out.meta.get("consolidates")
-    targets = {inputs.intake["doc_id"], consolidates} - {None}
+    doc_id = inputs.intake["doc_id"]
+    targets = {doc_id, out.meta.get("consolidates")} - {None}
+    metas = {**{row["doc_id"]: row for row in inputs.manifest}, doc_id: out.meta}
+    relations = redate(metas, inputs.approved_relations)[1]
+    moved_by = movers(metas, inputs.approved_relations)
+    held = next((row for row in inputs.stored if row["doc_id"] == doc_id), {})
 
     def conclude(name: str | None = None) -> StatusResult:
         return conclude_status(
             status_as_of=status_as_of(inputs.today, inputs.status_override), catalog_status=catalog_status,
-            valid_from=out.meta.get("valid_from"), valid_from_provenance=out.provenance.get("valid_from"),
-            relations=[r for r in inputs.approved_relations if r["target_doc_id"] in targets],
+            **own_dates(out.meta, out.provenance, inputs.intake["file_name"]),
+            relations=[r for r in relations if r["target_doc_id"] in targets],
             consolidated_through=out.meta.get("consolidated_through") or (),
-            page=pages.get(name), page_file=name,
+            page=pages.get(name), page_file=name, held_status=held.get("status"),
+            held_proof=(held.get("provenance") or {}).get("status"), moved_by=moved_by,
         )
 
     return combine_pages(conclude, pages, catalog_status)
-
-
-def combine_pages(conclude, pages: Mapping[str, SourcePage], catalog_status: str) -> StatusResult:
-    """One conclusion from `conclude(page name)` over every saved page; pages that disagree give none."""
-    results = [conclude(name) for name in sorted(pages)] or [conclude()]
-    clashes = [r for r in results if r.conflict]
-    reached = [r for r in results if r.status is not None]
-    if clashes:
-        return clashes[0]
-    if len({(r.status, r.valid_to) for r in reached}) > 1:
-        return StatusResult(None, catalog_status or UNKNOWN, results[0].status_as_of, conflict=True,
-                            reason="Các bản lưu trang nguồn ghi tình trạng khác nhau")
-    return reached[0] if reached else results[0]
 
 
 def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) -> tuple[StatusResult, bool]:
@@ -145,7 +145,8 @@ def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
     url = inputs.catalog_row.get("source_url") or None
     mark = f"mốc STATUS_AS_OF = {result.status_as_of}"
     out.meta["status"] = result.effective_status
-    out.meta["status_checked_at"] = inputs.intake["retrieved_at"][:10]
+    snap_dates = [d for d in (inputs.snapshot_dates.get(n) for n in pages) if d]
+    out.meta["status_checked_at"] = max(snap_dates) if snap_dates else None
     pending = result.status is None and result.effective_status != UNKNOWN
     if suspended := page_items(pages, url):
         out.items += suspended  # instead of `status_conflict`: such a page always leaves the status open
@@ -161,23 +162,20 @@ def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
                                   value=result.effective_status, source_url=url))
     else:
         proof = result.basis[0]
-        # A quote of the text's own effective date keeps its provenance as it is (it may name an agent).
-        out.provenance["status"] = (
-            dict(out.provenance["valid_from"]) if proof.kind == "valid_from"
-            else {"method": proof.method, "evidence": proof.quote, "evidence_file": proof.evidence_file})
+        out.provenance["status"] = proof.provenance()  # that of a date of the text stays as it is (may name an agent)
+        if proof.kind == "valid_to" and (opened := out.provenance["status"].get("checked_at")):  # a person's link
+            out.meta["status_checked_at"] = max([opened, *snap_dates])
         if result.status != (catalog or UNKNOWN):
             out.items.append(item(
                 "status_conflict", "status", f"{result.reason} ({mark})", severity=WARN, value=result.status,
                 catalog_value=catalog, method=proof.method, evidence=proof.quote,
                 evidence_file=proof.evidence_file))
-    if result.valid_to:
-        proof = result.valid_to_basis
+    if result.valid_to and not keeps_own_end(out.meta, out.provenance, inputs.intake["file_name"], result):
         if out.meta.get("valid_to") not in (None, result.valid_to):
             out.items.append(item("agent_conflict", "valid_to", "valid_to của B3 khác kết luận của bộ đọc",
                                   severity=WARN, value=out.meta["valid_to"]))
         out.meta["valid_to"] = result.valid_to
-        out.provenance["valid_to"] = {"method": proof.method, "evidence": proof.quote,
-                                      "evidence_file": proof.evidence_file}
+        out.provenance["valid_to"] = result.valid_to_basis.provenance()
     out.meta.setdefault("valid_to", None)
     if result.valid_to_missing and out.meta["valid_to"] is None:
         out.items.append(item("missing_required", "valid_to", "Hết hiệu lực toàn bộ nhưng chưa có ngày hết hiệu lực",
@@ -228,13 +226,9 @@ def merge_fields(inputs: Inputs) -> tuple[Merge, dict[str, SourcePage]]:
              for name, html in inputs.snapshots.items()}
     notes = () if "structure.json" in stale else tuple(f["text"] for f in structure["footnotes"])
     files = Files(intake["file_name"], inputs.text, pages, has_link_flag(inputs.catalog_row), notes)
-    merge_b2(out, structure["fields"] if "structure.json" not in stale else {}, files)
     proposed = None if "proposed.meta.json" in stale else usable_proposal(out, inputs.proposed)
-    if proposed:
-        # parent_doc_id has a code default of None, which a proven value replaces.
-        del out.meta["parent_doc_id"]
-        merge_b3(out, proposed, files, structure["nodes"], doc_type)
-        out.meta.setdefault("parent_doc_id", None)
+    merge_sources(out, {} if "structure.json" in stale else structure["fields"], proposed, files,
+                  structure["nodes"], doc_type)
     catalog_checks(out, inputs)
     _page_checks(out, inputs, pages)
     said = None if "proposed.meta.json" in stale else inputs.proposed
@@ -248,7 +242,8 @@ def check_fields(inputs: Inputs) -> FieldCheck:
     intake, structure, doc_type = inputs.intake, inputs.structure, inputs.intake["doc_type"]
     status, pending = apply_status(out, inputs, pages)
     url = inputs.catalog_row.get("source_url") or None
-    out.items += expiry_items(inputs.text, structure["nodes"], out.meta, url)
+    out.items += [*expiry_items(inputs.text, structure["nodes"], out.meta, url),
+                  *retroactive_items(inputs.text, structure["nodes"], out.meta, url)]
     out.meta["provenance"] = out.provenance
     out.items += unlisted_numbers(out.meta, out.provenance)
     out.items += schema_items(out.meta, status_pending=pending, source_url=url)
@@ -276,7 +271,12 @@ def build_report(inputs: Inputs, *, relation_items: Iterable[dict] = (), relatio
                  check: FieldCheck | None = None) -> dict:
     """`report.json`. `relation_items` and `relations` come from the relation checks (T019); `passed` counts all."""
     check = check or check_fields(inputs)
-    items = sort_items([*check.items, *relation_items])
+    checked_relations = sorted((dict(r) for r in relations), key=lambda r: r["relation_id"])
+    base_items, all_rels = settle_suspensions(check.items, check.merged_meta, inputs, checked_relations)
+    settled_exc = settled_exception_keys(inputs.text, inputs.structure["nodes"], check.merged_meta, all_rels,
+                                         doc_id=inputs.intake["doc_id"], original=check.merged_meta.get("consolidates"))
+    base_items = [i for i in base_items if not (i["code"] == EXCEPTION and i["key"] in settled_exc)]
+    items = sort_items([*base_items, *relation_items])
     report = {
         "id": inputs.intake["id"],
         "doc_id": inputs.intake["doc_id"],
@@ -284,7 +284,7 @@ def build_report(inputs: Inputs, *, relation_items: Iterable[dict] = (), relatio
         "passed": not any(i["severity"] == BLOCK for i in items),
         "items": items,
         "merged_meta": check.merged_meta,
-        "relations": sorted((dict(r) for r in relations), key=lambda r: r["relation_id"]),
+        "relations": checked_relations,
     }
     errors = validate("report.schema.json", report)
     if errors:

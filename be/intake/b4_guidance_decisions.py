@@ -1,0 +1,91 @@
+"""Batch deduplication and `resolves` validation for B4/B5 guidance decisions (FR-041 ý 3, data-model §5)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from ingestion.v2_guidance_dates import primary_changes
+from ingestion.v2_lapsed import guided_texts
+from intake.b4_items import WARN, item
+from intake.ids import resolves_suffix
+
+
+def _line_key(row: Mapping) -> str:
+    return (f"{row.get('type')}|{row.get('source_doc_id')}#{row.get('source_locator') or ''}|"
+            f"{row.get('target_doc_id')}#{row.get('target_locator') or ''}"
+            + resolves_suffix(row.get("type"), row.get("resolves")))
+
+
+def dedupe_relations(rows: list[tuple[int, dict]], items: list[dict]) -> list[dict]:
+    """One relation per `relation_id`. Repeats disagreeing on `effective_from` are all dropped."""
+    groups: dict[str, list[tuple[int, dict]]] = {}
+    for number, row in rows:
+        groups.setdefault(row["relation_id"], []).append((number, row))
+    out = []
+    for group in groups.values():
+        first = group[0][1]
+        if len(group) > 1:
+            lines = ", ".join(str(number) for number, _ in group)
+            if len({row["effective_from"] for _, row in group}) > 1:
+                items.append(item("value_mismatch", _line_key(first), f"Dòng {lines} trùng quan hệ nhưng khác ngày",
+                                  kind="relation"))
+                continue
+            items.append(item("agent_conflict", _line_key(first), f"Dòng {lines} trùng quan hệ, chỉ giữ một",
+                              severity=WARN, kind="relation"))
+            if any(row.get("partial") for _, row in group):
+                first["partial"] = True
+        out.append(first)
+    return out
+
+
+def _fail(row: Mapping, detail: str, items: list[dict]) -> None:
+    proof = row["provenance"]
+    items.append(item("value_mismatch", _line_key(row), detail, kind="relation", value=row["effective_from"],
+                      method=proof["method"], evidence=proof.get("evidence"), evidence_file=proof.get("evidence_file")))
+
+
+def check_batch_guidance_decisions(context, relations: list[dict], stored: list[dict],
+                                   items: list[dict]) -> list[dict]:
+    """Validate `resolves` against stored and in-flight relations using the chunking day D."""
+    if not any(r["type"] in ("ends_guidance", "continues") or "unaffected_by" in r for r in relations):
+        return relations
+    metas = {row["doc_id"]: row for row in context.manifest
+             if row.get("doc_id") and row.get("doc_id") != context.doc_id}
+    metas[context.doc_id] = {"doc_id": context.doc_id, **context.meta}
+    all_rels = [*(r for r in stored if r.get("relation_id")), *relations]
+    changes = primary_changes(metas, all_rels)
+    known = {r["relation_id"] for r in all_rels}
+    self_days: dict[str, set[str]] = {}
+    for ch in changes:
+        if ch.change_id is None:
+            self_days.setdefault(ch.target_root, set()).add(ch.from_date)
+
+    kept = []
+    for row in relations:
+        entries = ([row["resolves"]] if row["type"] in ("ends_guidance", "continues")
+                   else [e["resolves"] for e in row.get("unaffected_by") or ()])
+        g_doc = row["source_doc_id"] if "unaffected_by" in row else row["target_doc_id"]
+        targets = guided_texts(g_doc, metas, all_rels)
+        bad = None
+        for res in entries:
+            change, day = res.get("change"), res.get("from")
+            if change is None:
+                if targets and all(t in metas for t in targets):
+                    days = {d for t in targets for d in self_days.get(t, ())}
+                    if days and day not in days:
+                        bad = f"resolves.from ({day}) khác ngày hết hiệu lực D ({', '.join(sorted(days))})"
+            elif change in known:  # an id that names no relation is refused by B5 (`b5_resolves`)
+                found = {ch.from_date for ch in changes if ch.change_id == change and not ch.is_minor
+                         and (not targets or ch.target_root in targets)}
+                if not found:
+                    bad = (f"resolves.change {change} không phải một thay đổi của văn bản được hướng dẫn "
+                           "(FR-041 ý 3)")
+                elif day not in found:
+                    bad = f"resolves.from ({day}) khác ngày hiệu lực của thay đổi {change} ({', '.join(sorted(found))})"
+            if bad:
+                break
+        if bad:
+            _fail(row, bad, items)
+            continue
+        kept.append(row)
+    return kept

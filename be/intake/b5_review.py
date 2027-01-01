@@ -9,15 +9,21 @@ import datetime as dt
 import hashlib
 import json
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from intake.b4_expiry import EXCEPTION
 from intake.b4_items import BLOCK
 from intake.b4_repeal import CODE as REPEAL
+from intake.b4_reschedule import RESCHEDULE
+from intake.b4_suspension import CODE as SUSPENSION
 from intake.catalog import read_catalog
 from intake.legal_sources import is_allowed_source
 from intake.schemas import validate
+from intake.snapshots import snapshot_problems
+
+_GUIDES_CODES = ("guides_missing", "guides_unlisted")
 
 
 class ApproveError(ValueError):
@@ -51,13 +57,18 @@ def read_record(path: Path, schema: str) -> tuple[dict, str]:
         raise ApproveError(f"{path.name} không đọc được: {error}") from None
     errors = validate(schema, record)
     if errors:
-        raise ApproveError(f"{path.name} không đạt schema: " + "; ".join(errors))
+        hint = ""
+        if any("provenance.checked_at: thiếu" in e for e in errors):  # the link day is never the approval day
+            hint = " (checked_at của provenance là ngày mở link source_url, không phải ngày duyệt)"
+        raise ApproveError(f"{path.name} không đạt schema: " + "; ".join(errors) + hint)
     return record, hashlib.sha256(data).hexdigest()
 
 
-def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str) -> Review:
+def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: str,
+                 lines: Iterable[str] = (), linked: Collection[str] = ()) -> Review:
     """The decisions by key: one per key, every key in the report, every `block` entry decided.
 
+    `linked`: keys of the stored relations recorded by a link, which only a `drop` removes (data-model §5).
     A `repeal_without_relation` entry needs none when `add_relations` settles it: B5 checks it again.
     """
     if review["id"] != catalog_id or report["id"] != catalog_id:
@@ -66,15 +77,29 @@ def check_review(review: Mapping, report: Mapping, report_sha: str, catalog_id: 
         raise ApproveError("report_sha256 không khớp report.json hiện tại, cần duyệt lại")
     decisions: dict[str, dict] = {}
     keys = {entry["key"] for entry in report["items"]}
+    rel_keys: set[str] = set()
+    if lines:
+        from intake.b4_relations import line_key
+
+        for raw in lines:
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rel_keys.add(line_key(row))
     for decision in review["decisions"]:
         key = decision["key"]
         if key in decisions:
             raise ApproveError(f"hai quyết định cùng key {key!r}")
-        if key not in keys:
+        if key not in keys and not (decision["action"] == "override" and key in rel_keys
+                                    or decision["action"] == "drop" and key in linked):
             raise ApproveError(f"quyết định có key {key!r} không có trong report.json")
         decisions[key] = decision
     open_ = sorted({f"{e['key']} ({e['code']})" for e in report["items"]
-                    if e["severity"] == BLOCK and e["code"] != REPEAL and e["key"] not in decisions})
+                    if e["severity"] == BLOCK
+                    and e["code"] not in (REPEAL, SUSPENSION, EXCEPTION, RESCHEDULE, *_GUIDES_CODES)
+                    and e["key"] not in decisions})
     if open_:
         raise ApproveError("mục block chưa có quyết định: " + "; ".join(open_))
     return Review(decisions, list(review.get("add_relations", ())))
@@ -108,32 +133,34 @@ def check_approver(by: str, assignee: str, self_approve: bool = False, *, crawle
     return tidy_name(by)
 
 
-def _snapshot_ok(folder: Path, name: str) -> bool:
-    """A page someone can still read: an empty file proves nothing."""
-    return bool(name) and Path(name).name == name and name not in (".", "..") and "\\" not in name \
-        and (folder / name).is_file() and bool((folder / name).read_bytes().strip())
-
-
 def check_source_page(folder: Path, intake: Mapping, row: Mapping, *, self_approve: bool) -> None:
-    """P0 self-approval requires a saved source page in `xu_ly/{id}/` (spec 001 FR-011, FR-013; spec 002 FR-017)."""
-    if not self_approve or (row.get("priority") or "").strip().upper() != "P0":
-        return
+    """Any recorded source page must still match B1's file for every reviewer; P0 self-approval also requires one
+    (spec 001 FR-011, FR-013; spec 002 FR-017)."""
     names = intake.get("source_snapshot") or ()
-    missing = [n for n in names if not _snapshot_ok(folder, n)]
-    if not names or missing:
-        why = f"không thấy hoặc rỗng: {', '.join(missing)}" if missing else "thiếu bản lưu trong intake.json"
-        # A page B1 recorded and that is gone stops every reviewer: only a new B1 run settles it.
-        other = "" if missing else ", hoặc nhờ người khác duyệt"
+    problems = snapshot_problems(folder, intake)
+    is_p0_self = self_approve and (row.get("priority") or "").strip().upper() == "P0"
+    if problems:
+        prefix = (
+            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/"
+            if is_p0_self
+            else f"bản lưu trang nguồn của {intake['id']} trong xu_ly/{intake['id']}/ không dùng được"
+        )
         raise ApproveError(
-            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/ ({why}): "
-            f"lưu trang nguồn vào nhap/ rồi chạy lại từ B1{other}")
+            f"{prefix} ({'; '.join(problems)}): "
+            f"đặt lại đúng file cũ vào xu_ly/{intake['id']}/, không còn file cũ thì chạy lại từ B1"
+        )
+    if is_p0_self and not names:
+        raise ApproveError(
+            f"văn bản P0 tự duyệt phải có bản lưu trang nguồn trong xu_ly/{intake['id']}/ "
+            "(thiếu bản lưu trong intake.json): lưu trang nguồn vào nhap/ rồi chạy lại từ B1, "
+            "hoặc nhờ người khác duyệt"
+        )
 
 
 def check_missing_snapshot(folder: Path, catalog_path: Path, catalog_id: str, by: str, intake: Mapping,
                            self_approve: bool) -> None:
-    """Fail with the P0 source-page reason before `prepare` raises `FileNotFoundError` on a deleted snapshot."""
-    names = intake.get("source_snapshot") or ()
-    if not self_approve or intake.get("id") != catalog_id or not any(not _snapshot_ok(folder, n) for n in names):
+    """Fail with the source-page reason before `prepare` raises `FileNotFoundError` or `inputs_sha256` mismatch."""
+    if intake.get("id") != catalog_id or not snapshot_problems(folder, intake):
         return
     if not catalog_path.is_file():
         return

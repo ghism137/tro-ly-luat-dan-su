@@ -16,6 +16,7 @@ from intake.b4_relations import check_relations
 from intake.catalog import read_catalog
 from intake.jsonio import inputs_sha256, write_json
 from intake.replace import differs, of_document, stored_files, unreadable
+from intake.status_affected import rescheduled
 
 WORK_FILES = ("intake.json", "structure.json", "text.md", "proposed.meta.json", "proposed.relations.jsonl")
 
@@ -64,7 +65,23 @@ def load_inputs(folder: Path, catalog_path: Path, relations_path: Path, *, today
         proposed=_json(proposed) if proposed.exists() else None,
         snapshots={name: (folder / name).read_text(encoding="utf-8-sig", errors="replace") for name in names},
         approved_relations=tuple(relations), appendices=b4_appendix.load(folder, intake),
+        snapshot_dates={n: day[:10] for n, day in intake.get("source_snapshot_saved_at", {}).items() if n in names},
+        store=Path(relations_path).parent,
     )
+
+
+def _reschedule_lines(lines: Iterable[str]) -> list[dict]:
+    """The proposed `reschedules` that name their target; a broken line is reported by the relation check."""
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line) if line.strip() else None
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("type") == "reschedules" and isinstance(row.get("target_doc_id"), str):
+            out.append({"type": "reschedules", "target_doc_id": row["target_doc_id"],
+                        "target_locator": row.get("target_locator")})
+    return out
 
 
 def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.date,
@@ -78,10 +95,15 @@ def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt
     proposed = Path(folder) / "proposed.relations.jsonl"
     lines = proposed.read_text(encoding="utf-8-sig").split("\n") if proposed.exists() else []
     manifest = restore(_jsonl(Path(relations_path).parent / "manifest.jsonl"), "doc_id", (undo or {}).get("manifest"))
-    # A source's approved dates decide relations, so its row makes the report stale like any input.
-    used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)]
+    # A source's approved dates or guided law's structure decide relations, so its row makes the report stale.
+    guided = {r.get(k) for r in inputs.approved_relations if r.get("type") == "guides"
+              for k in ("source_doc_id", "target_doc_id")}
+    # Also what a line of this work item reschedules: its consolidated text may be all the store has of it.
+    guided |= rescheduled([*inputs.approved_relations, *_reschedule_lines(lines)])
+    used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)
+            or row.get("doc_id") in guided or row.get("consolidates") in guided]
     stored = of_document(manifest, inputs.intake["doc_id"])
-    inputs = replace(inputs, stored=stored)
+    inputs = replace(inputs, stored=stored, manifest=tuple(manifest))
     if differs(inputs.intake, stored, unreadable(inputs.appendices)):  # the approved files the report names
         digest = json.dumps([inputs.inputs_sha256, stored_files(stored)], ensure_ascii=False, sort_keys=True)
         inputs = replace(inputs, inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest())
@@ -103,7 +125,8 @@ def run_b4(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.
                                       status_override=status_override)
     check = check_fields(inputs)
     items, checked = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
-    items += affected_items(inputs, checked, manifest, Path(relations_path).parent, Path(catalog_path).parent)
+    items += affected_items(inputs, checked, manifest, Path(relations_path).parent, Path(catalog_path).parent,
+                            meta=check.merged_meta)
     report = build_report(inputs, relation_items=[*relation_items, *items], relations=[*relations, *checked],
                           check=check)
     write_json(Path(folder) / "report.json", report)

@@ -31,7 +31,7 @@ class SchemaAndForgeryTests(AppendixCase):
         folder = self.root / "xu_ly" / catalog_id
         keys = dict.fromkeys(i["key"] for i in self.work(catalog_id, "report.json")["items"]
                              if i["severity"] == "block")
-        decisions = [{"key": k, "action": "accept"} for k in keys if k not in {x["key"] for x in extra}]
+        decisions = [e.accept_decision(k, TODAY.isoformat()) for k in keys if k not in {x["key"] for x in extra}]
         payload = {"id": catalog_id, "decisions": [*decisions, *extra],
                    "report_sha256": hashlib.sha256((folder / "report.json").read_bytes()).hexdigest()}
         if root_extra:
