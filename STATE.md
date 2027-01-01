@@ -62,18 +62,18 @@ Nhật ký:
 <!-- phien:kien-truc:begin -->
 ### Phiên `kien-truc`
 
-**Cập nhật:** 2026-12-30 · **Nhánh:** `ide/chore-state-kien-truc` · **Handoff:** [2026-12-30-03](docs/handoffs/2026-12-30-03-spec-fixes-after-parser-review.md)
+**Cập nhật:** 2027-01-01 · **Nhánh:** `ide/chore-handoff-3012` · **Handoff:** [2027-01-01-01](docs/handoffs/2027-01-01-01-validity-edge-cases.md)
 
-- **Đang dở:** không có. PR #121–#124, #126 đã vào `main`; mọi spec vẫn `Draft`.
-- **Tiếp theo:** #95 và các dòng `kien-truc` ở "Cần chủ dự án quyết" khi chủ dự án chốt; góp ý spec từ T091 của phiên `parser`.
-- **Giao phiên khác:** `parser` xem handoff mục 6A (T091; T079 → T080 → T084 → T085; T090 trước T024; T024 sau cùng); `crawl` xem [handoff 2026-12-30-02](docs/handoffs/2026-12-30-02-validity-time-axis-spec.md) mục 6B (kiểm dạng 5 PDF đang chặn T024, sáu file ở `Data/nhap/Temp/`, DD-17).
+- **Đang dở:** không có. Ba quyết định về hiệu lực ngày 01/01 chưa vào spec 002, đã giao `parser` (T093).
+- **Tiếp theo:** đọc lại commit spec của T093; #95 và các dòng `kien-truc` ở "Cần chủ dự án quyết" khi chủ dự án chốt.
+- **Giao phiên khác:** handoff mục 6A (`parser`: T093, kiểm độc lập, rồi T024), 6B (`crawl`: bản lưu trang nguồn LD-111), 6C (`kiem-pr`: review PR #129, #128 và các PR từ #114).
 
 Nhật ký:
-- 30/12: PR #126 đã vào `main`; soạn lời giao việc cho phiên `parser` và `crawl`, chủ dự án chuyển.
+- 01/01: chốt ba điểm về hiệu lực (văn bản hướng dẫn khi luật bị thay cả văn bản, Điều có ngày riêng bị dời, nhãn khi văn bản bãi bỏ bị dời ngày); soạn câu chữ cho spec 002.
+- 30/12: PR #126, #127 đã vào `main`; soạn lời giao việc cho `parser`, `crawl`, `kiem-pr`; gỡ 15 worktree đã merge; CI của `main` đỏ do một ca thử chập chờn, đã sửa trên nhánh của PR #129.
 - 30/12: chốt sáu điểm phiên `parser` nêu vào spec 001, 002 (PR #126): T024 chạy sau T085 và T090, thêm T091 chạy nháp B3.
 - 30/12: chép bốn quyết định 20/12 vào spec 004, 005, 007, 010 (PR #124); đóng #16, #19, #20, #22, #23.
 - 30/12: constitution 1.4.0: từ 01/03/2027, hai văn bản cùng cơ quan thì xét quy định cụ thể hơn trước, rồi mới tới văn bản sau.
-- 30/12: thống nhất trục thời gian và hiệu lực ở spec 001, 002, 004, 007, 012; mở PR #123 (#97, #120).
 <!-- phien:kien-truc:end -->
 
 <!-- phien:kiem-pr:begin -->
