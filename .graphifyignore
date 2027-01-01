@@ -1,0 +1,5 @@
+# Graphify chỉ đọc code của sản phẩm và script điều phối (.Agent/rules/code-graph.md)
+*.md
+*.json
+.specify/
+.github/

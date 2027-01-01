@@ -77,3 +77,6 @@ be/ingestion_output.json
 be/ingestion_v2_output.json
 be/ingestion_v2_report.json
 be/embeddings_output/metadata.json
+
+# Đồ thị code của Graphify, mỗi worktree tự sinh (.Agent/scripts/codegraph.py): không commit
+graphify-out/
