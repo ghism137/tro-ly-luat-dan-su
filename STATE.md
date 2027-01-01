@@ -45,13 +45,14 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2026-12-31 · **Nhánh:** `ide/fix-parser-hieu-luc` (chưa push) · **Handoff:** [2026-12-31-02](docs/handoffs/2026-12-31-02-parser-guidance-done.md)
+**Cập nhật:** 2027-01-01 · **Nhánh:** `ide/fix-parser-hieu-luc` (mở PR ngày 01/01) · **Handoff:** [2026-12-31-02](docs/handoffs/2026-12-31-02-parser-guidance-done.md)
 
-- **Đang dở:** không có. T079, T080, T084, T085, T090, T091 viết và kiểm xong, chưa push.
-- **Tiếp theo:** xin phép push và mở PR; sau đó T024.
-- **Chờ người khác:** chủ dự án trả lời 14 câu ở handoff mục 5; người lập đáp án T074; phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục), thiếu thì B1 dừng.
+- **Đang dở:** T092. Phần A (B4, B5) viết xong, chờ kiểm độc lập từ 05/01; phần B (chia chunk, danh sách chờ: câu 3, 5, 11, 12, 14) chưa viết.
+- **Tiếp theo:** viết phần B, kiểm A và B, sửa lỗi; sau đó T024.
+- **Chờ người khác:** người lập đáp án T074; phiên `crawl` kiểm dạng 5 PDF của lô T024 (LD-15b, LD-24b, LD-31, LD-111 và phụ lục), thiếu thì B1 dừng.
 
 Nhật ký:
+- 01/01: chủ dự án duyệt cả 14 câu (31/12), đã vào spec 002; xong T092 phần A, 1751 ca đạt, 12 văn bản mẫu không đổi.
 - 31/12: xong T085: luật đổi thì phần hướng dẫn được đánh dấu chờ xác nhận; kiểm độc lập ra 13 lỗi, sửa 12, một lỗi chờ quyết cách tính `relation_id`; 1730 ca, còn 2 ca hỏng chờ quyết.
 - 31/12: xong T085a, sửa lỗi T080, T084 sau kiểm độc lập; 1676 ca, còn 2 ca hỏng chờ quyết; thêm 20 ca hồi quy. LD-15, LD-15b, LD-31 chưa ghi được `guides` vì chỉ gọi luật bằng tên.
 - 30/12: PR #125 vào `main`; mở nhánh mới, viết T090, T091, T079, T080, T084 bằng Gemini; bổ sung spec 002 (FR-016 ý 17, FR-017, FR-041).
@@ -127,9 +128,9 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2026-12-31 15:07, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2027-01-01 16:43, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main đỏ · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 0 PR mở · 5 worktree trên máy này
+**Sức khỏe:** CI main đỏ · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 1 PR mở · 5 worktree trên máy này
 
 ### Mục đang mở
 
@@ -138,19 +139,20 @@ Nhật ký:
 | `ide/chore-handoff-3012` | chore-handoff-3012 | — | 0/0 | +0 / −0 | — | — | — |
 | `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −87 | — | — | — |
 | `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −87 | — | — | — |
-| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T085) | 5/72 | +23 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T092) | 5/73 | +28 / −0 | — | — | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
 | `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 0/0 | +0 / −12 | — | — | — |
 
 ### Agent đang giữ việc
 
 | Agent | Loại | Job | Trạng thái | Nhánh |
 |---|---|---|---|---|
+| ? | ? | T092 | giao | `ide/fix-parser-hieu-luc` |
 | gemini | code | T076 | review | `ide/fix-parser-hieu-luc` |
 | gemini | code | T077 | review | `ide/fix-parser-hieu-luc` |
 | gemini | code | T079 | review | `ide/fix-parser-hieu-luc` |
 | gemini | code | T080 | review | `ide/fix-parser-hieu-luc` |
 | gemini | code | T084 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T085 | chạy | `ide/fix-parser-hieu-luc` |
+| gemini | code | T085 | review | `ide/fix-parser-hieu-luc` |
 | gemini | code | T090 | review | `ide/fix-parser-hieu-luc` |
 | gemini | search | T044 | review | `ide/fix-parser-hieu-luc` |
 | gemini | test | T091 | review | `ide/fix-parser-hieu-luc` |
@@ -196,8 +198,8 @@ Nhật ký:
 
 ### Cảnh báo
 
-- `ide/chore-handoff-crawl` lệch main 87 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-kiem-pr` lệch main 87 commit, commit cuối 2 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-crawl` lệch main 87 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-kiem-pr` lệch main 87 commit, commit cuối 3 ngày trước: chạy `wt.py sync`
 <!-- status:end -->
 
 ## Đi sâu
