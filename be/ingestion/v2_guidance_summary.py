@@ -22,6 +22,7 @@ class PendingHit:
     from_date: str
     root_change_id: str | None
     root_doc_id: str
+    unplaced: bool = False
 
 
 def _collect_parts(node: dict, start: int, end: int) -> list[str]:
@@ -81,7 +82,7 @@ def summarize_guidance(pending: list[PendingHit], minor_hits: list[tuple[str, st
             if key not in seen_out:
                 seen_out.add(key)
                 out.append({"doc_id": doc_id, "locator": loc, "guides": guides_id, "change": change_id,
-                            "from": from_date})
+                            "from": from_date, **({"position_unknown": True} if hits[0].unplaced else {})})
     out.sort(key=lambda r: (r["from"], r["doc_id"], r["locator"] or "", r["guides"], r["change"] or ""))
     minor_units = {(d, (c or "").split("#", 1)[1].split("~", 1)[0], g, ch)
                    for d, c, g, ch in minor_hits if c in kept_ids}

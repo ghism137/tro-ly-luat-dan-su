@@ -125,13 +125,13 @@ def _values(entry: Entry, chunks: list[dict], known: dict[str, dict], relations:
                     points[key] = points.get(key, False) or bool(places.named(loc))
         for exc in relation.get("exceptions") or ():
             exc_hit = (hit if exc["locators"] is None
-                       else [i for loc in exc["locators"] for i in touched(places.named(places.unit(loc)))])
+                       else [i for loc in exc["locators"] for i in places.marked(loc, touched)])
             for i in exc_hit:
                 effects[i].add(relation["relation_id"])
 
     for relation in suspends_on(home, relations):
         _, position = target_of(relation)
-        hit = list(range(len(chunks))) if position is None else touched(places.named(places.unit(position)))
+        hit = list(range(len(chunks))) if position is None else places.marked(position, touched)
         if hit and position and position.startswith("d") and clause_of(position) != position:
             key = (relation["relation_id"], position)
             points[key] = points.get(key, False) or bool(places.named(position))

@@ -50,7 +50,7 @@ def apply_whole_reschedules(rescheds: list[dict], starts: list[str], ends: list[
     return base_vf
 
 
-def _exc_start(entry: dict, meta_valid_from: str) -> str | None:
+def exc_start(entry: dict, meta_valid_from: str) -> str | None:
     """An exception with `valid_to` and `valid_from == meta.valid_from` only states an end; keep whole start."""
     if entry.get("valid_to") is not None and entry["valid_from"] == meta_valid_from:
         return None
@@ -67,10 +67,10 @@ def apply_position_dates(
             r["relation_id"] for r in rescheds
             if target_of(r)[1] is None and (r.get("new_valid_from") is not None or r.get("new_valid_to") is not None)
         )
-    exceptions = [(loc, _exc_start(e, own["valid_from"]), e.get("valid_to"))
+    exceptions = [(loc, exc_start(e, own["valid_from"]), e.get("valid_to"))
                   for e in own.get("effective_exceptions") or [] for loc in e["locators"]]
     if home is not own:  # the parent document may date its appendix, which is filed on its own
-        exceptions += [(loc, _exc_start(e, home["valid_from"]), e.get("valid_to"))
+        exceptions += [(loc, exc_start(e, home["valid_from"]), e.get("valid_to"))
                        for e in home.get("effective_exceptions") or [] for loc in e["locators"]
                        if loc.startswith("pl") and places.named(loc)]
     by_pos: dict[str, tuple[str | None, str | None, list[str]]] = {}

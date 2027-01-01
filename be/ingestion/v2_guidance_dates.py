@@ -6,10 +6,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from intake.locators import clause_of, overlaps
+from intake.locators import clause_of, overlaps, position_unknown
 from intake.status_reschedule import apply_reschedules, collect_part_ends, own_dates
 
 from .v2_positions import Positions
+from .v2_redate import redate
 from .v2_validity_dates import reschedules_on, target_of
 
 _TRIGGER_REL = ("amends", "repeals", "replaces", "ends_guidance")
@@ -26,6 +27,8 @@ class Change:
     is_whole_end: bool
     root_change_id: str | None
     root_doc_id: str
+    unplaced: bool = False  # it comes from an `amends` whose place is unknown: listed, but marks no chunk
+    whole_text: bool = False  # passed on by a guiding text that waits as a whole
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,7 @@ def _own_and_rescheduled_ends(meta: Mapping, relations: list[dict]
 
 def primary_changes(metas: Mapping[str, Mapping], relations: list[dict]) -> list[Change]:
     """All primary law changes: approved change relations and self-expiry of guided texts."""
+    metas, relations = redate(metas, relations)
     out: list[Change] = []
     for doc_id, meta in sorted(metas.items()):
         if meta.get("doc_type") == "phu_luc":
@@ -150,7 +154,8 @@ def primary_changes(metas: Mapping[str, Mapping], relations: list[dict]) -> list
         minor = rtype == "supplements" or bool(rel.get("partial"))
         whole_end = (not minor) and rtype in _WHOLE_END and tgt_loc is None
         out.append(Change(root, tgt_loc, rel["relation_id"], rel["effective_from"],
-                          minor, whole_end, rel["relation_id"], rel["source_doc_id"]))
+                          minor, whole_end, rel["relation_id"], rel["source_doc_id"],
+                          rtype == "amends" and position_unknown(rel)))
     return out
 
 
