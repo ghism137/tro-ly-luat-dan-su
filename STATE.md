@@ -45,13 +45,14 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2027-01-01 · **Nhánh:** `ide/fix-parser-hieu-luc` (PR #129) · **Handoff:** [2027-01-01-03](docs/handoffs/2027-01-01-03-parser-t093-done-recheck.md)
+**Cập nhật:** 2027-01-02 · **Nhánh:** `ide/fix-parser-hieu-luc` (PR #129) · **Handoff:** [2027-01-02-01](docs/handoffs/2027-01-02-01-parser-recheck-fixed-t094-next.md)
 
-- **Đang dở:** T092, T093 đã có code; 16 lỗi sau kiểm độc lập đã sửa (`f29c6ba`). Đang kiểm lại phần sửa bằng Opus 5.6 high.
-- **Tiếp theo:** sửa lỗi nếu lượt kiểm lại có ra; chủ dự án merge PR #129; sau đó là T024.
+- **Đang dở:** không có. Lượt kiểm lại T092, T093 ra thêm 16 lỗi, đã sửa (`9dbb9ec`), phần sửa này chưa kiểm độc lập.
+- **Tiếp theo:** chủ dự án merge PR #129; nhánh mới: spec cho bảy điểm chốt 02/01, T094, kiểm độc lập một lượt; sau đó là T024.
 - **Chờ người khác:** người lập đáp án T074; phiên `crawl` lo bản lưu trang nguồn của LD-111 trước T024.
 
 Nhật ký:
+- 02/01: kiểm lại phần sửa T092, T093 ra 16 lỗi, đã sửa hết; 1948 ca đạt, 12 văn bản mẫu không đổi; chủ dự án chốt bảy điểm spec (T094).
 - 01/01: xong T093; kiểm độc lập T092, T093 ra 16 lỗi, đã sửa hết; thêm năm điểm vào spec 002 (`acb0064`); 1899 ca đạt, 12 văn bản mẫu không đổi.
 - 01/01: phiên `kiem-pr` review PR #129, ra một lỗi bỏ sót câu tự hết hiệu lực; chủ dự án chốt ba điểm về hiệu lực (T093).
 - 01/01: chủ dự án duyệt cả 14 câu (31/12), đã vào spec 002; xong code T092, mở PR #129; 1783 ca đạt, 12 văn bản mẫu không đổi.
@@ -126,7 +127,7 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2027-01-01 23:57, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2027-01-02 01:00, `python .Agent/scripts/status.py --write`)
 
 **Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 2 PR mở · 4 worktree trên máy này
 
@@ -137,7 +138,7 @@ Nhật ký:
 | `ide/chore-graphify` | chore-graphify | — | 0/0 | +1 / −0 | [#131](https://github.com/ghism137/tro-ly-luat-dan-su/pull/131) | xanh | — |
 | `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −91 | — | — | — |
 | `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −91 | — | — | — |
-| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T093) | 5/74 | +43 / −0 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T093) | 5/74 | +46 / −0 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
 
 ### Agent đang giữ việc
 
@@ -192,12 +193,12 @@ Nhật ký:
 | sonnet | code | T075 | review | `ide/fix-parser-hieu-luc` |
 | sonnet | code | T078 | review | `ide/fix-parser-hieu-luc` |
 | sonnet | code | T092 | review | `ide/fix-parser-hieu-luc` |
+| sonnet | code | T093 | review | `ide/fix-parser-hieu-luc` |
 
 ### Cảnh báo
 
 - `ide/chore-handoff-crawl` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
 - `ide/chore-handoff-kiem-pr` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
-- `ide/fix-parser-hieu-luc` T093 có 8 commit nhưng tasks.md chưa ghi trạng thái
 <!-- status:end -->
 
 ## Đi sâu
