@@ -27,6 +27,7 @@ from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS, settle_sus
 from intake.b4_values import Files
 from intake.b5_fields import apply_field, apply_special_override, blank_fields, check_override
 from intake.b5_relation_lines import preserve_unaffected, relation_lines
+from intake.b5_resolves import check_resolves
 from intake.b5_review import ApproveError, Review, check_human
 from intake.html_text import SourcePage
 from intake.legal_sources import has_link_flag
@@ -51,11 +52,16 @@ class Merged:
     pages: Mapping[str, SourcePage]
     appendices: tuple = ()  # own fields of each separate appendix to store
     dropped: frozenset = frozenset()  # `relation_id` of the stored relations recorded by a link to remove
+    warnings: tuple = ()  # stored guidance decisions whose change is gone
+
+
+def _own_docs(inputs: Inputs) -> set[str]:
+    return {inputs.intake["doc_id"], *(row.get("consolidates") for row in inputs.stored)} - {None}
 
 
 def linked_rows(inputs: Inputs) -> dict[str, str]:
     """`{key: relation_id}` of link-recorded rows and `unaffected_by` decisions for this document."""
-    own = {inputs.intake["doc_id"], *(row.get("consolidates") for row in inputs.stored)} - {None}
+    own = _own_docs(inputs)
     out = {line_key(r): r["relation_id"] for r in inputs.approved_relations
            if not r["provenance"].get("evidence_file") and {r["source_doc_id"], r["target_doc_id"]} & own}
     for r in inputs.approved_relations:
@@ -131,10 +137,11 @@ def _status(out: Merge, inputs: Inputs, pages: Mapping, decision: Mapping | None
             out.meta["valid_to"] = None
             out.provenance.pop("valid_to", None)
     elif decision and decision["action"] == "accept" and pending:
-        proof = decision.get("provenance") or {
-            "method": "human", "source_url": inputs.catalog_row.get("source_url"), "checked_at": today.isoformat()}
-        if proof["method"] != "human":
+        proof = decision.get("provenance") or {}
+        if proof and proof.get("method") != "human":
             raise ApproveError("accept status: provenance phải có method=human")
+        if not proof.get("checked_at"):  # the day the link was opened, never the approval day (data-model §4)
+            raise ApproveError("accept status: cần provenance kèm checked_at là ngày mở link source_url")
         check_human(proof, today=today, link_flagged=files.link_flagged)
         if any(e["code"] == "status_conflict" for e in found) and not _noted(decision):
             raise ApproveError("accept status (status_conflict): cần note")
@@ -259,12 +266,14 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
                    and not (e["code"] == GUIDES_UNLISTED and e["key"] in accepted_unlisted)
                    and not (e["code"] in (REPEAL, RESCHEDULE, OWN, GUIDES_MISSING) and e["key"] in dropped)]
     _refuse(still_open)
+    warnings = check_resolves(relations, inputs.approved_relations, ours.approved_relations, own=_own_docs(inputs),
+                              dropped=dropped_links, dropped_unaffected=dropped_unaffected)
 
     errors = {structure_key(e): e for e in inputs.structure["errors"]}
     accepted = [{"code": errors[k]["code"], "detail": errors[k]["detail"], "reason": d["note"]}
                 for k, d in sorted(review.decisions.items()) if k in errors]
     stored, left_out = settle(inputs.intake, nodes, inputs.appendices, meta, review.decisions)
-    return Merged(meta, relations, accepted + left_out, by_person, pages, tuple(stored), dropped_links)
+    return Merged(meta, relations, accepted + left_out, by_person, pages, tuple(stored), dropped_links, warnings)
 
 
 def _format_refusal(entry: Mapping) -> str:

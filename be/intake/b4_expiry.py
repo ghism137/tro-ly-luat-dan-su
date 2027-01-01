@@ -10,6 +10,7 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_expiry_dates import build_own_items, excepted_targets, numbered_own
+from intake.b4_expiry_examples import example_ranges, in_example
 from intake.b4_expiry_parts import colon_expiry_lead, own_part_locators
 from intake.b4_items import item
 from intake.b4_merge import walk
@@ -25,7 +26,8 @@ _EXCEPT = re.compile(EXCEPT.pattern, re.I)  # "Trừ" also opens a sentence or a
 _ENDED = re.compile(
     r"hết\s+hiệu\s+lực"
     r"|có\s+hiệu\s+lực(?:\s+thi\s+hành)?(?:\s+(?:(?:kể\s+)?từ|trong)[^,;.]*)?"
-    r"(?:\s*,)?\s*(?:cho\s+)?đến(?:\s+hết|\s+trước)?\s+(?:ngày|khi)(?!\w)", re.I)
+    r"(?:\s*,)?\s*(?:cho\s+)?đến(?:\s+hết|\s+trước)?\s+(?:ngày|khi)(?!\w)"
+    r"|(?:(?<!\w)được\s+)?(?:áp\s+dụng|thực\s+hiện)\s+đến\s+hết\s+ngày(?!\w)", re.I)
 _UNIT = r"(?i:điểm|khoản|điều|chương|mục|phụ\s+lục|mẫu)(?!\w)"
 _DOCUMENT = re.compile(rf"{KIND.pattern}|(?<!\w)(?i:văn\s+bản)(?!\w)")
 _A_PART = re.compile(rf"(?<!\w)(?:{_UNIT}\s+(?:số\s+)?(?:\d|[IVX]+(?!\w)|[a-zđ](?!\w)|này|đó|trên|sau)"
@@ -218,10 +220,17 @@ def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
     return out - {None}
 
 
+def _in_example(examples: list[tuple[int, int]], above: list, span: tuple[int, int]) -> bool:
+    return any(in_example(examples, at[0]) for at in (span, *above))
+
+
 def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: str | None) -> list[dict]:
     own = {meta.get("doc_id"), meta.get("consolidates")} - {None}  # a consolidated text speaks as its original
+    examples = example_ranges(masked)
     whole, by_loc, unplaced = {}, {}, {}
     for above, span in _sentences(masked, nodes):
+        if _in_example(examples, above, span):
+            continue
         leads, flat = [_flat(masked, lead) for lead in above], _flat(masked, span)
         if not (what := _said_of_self(flat, leads, own)):
             continue
@@ -250,8 +259,9 @@ def has_self_expiry(text: str, nodes: list[dict], meta: Mapping) -> bool:
     """True when `text` has any sentence saying the document itself (or its original) expires."""
     own = {meta.get("doc_id"), meta.get("consolidates")} - {None}
     masked = mask(text)
+    examples = example_ranges(masked)
     return any("whole" in _said_of_self(_flat(masked, span), [_flat(masked, l) for l in above], own)
-               for above, span in _sentences(masked, nodes))
+               for above, span in _sentences(masked, nodes) if not _in_example(examples, above, span))
 
 
 def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relations: Iterable[Mapping],

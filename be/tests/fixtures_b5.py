@@ -52,7 +52,13 @@ def human(**changes) -> dict:
     return out
 
 
-ACCEPT_STATUS = {"key": "status", "action": "accept"}
+ACCEPT_STATUS = {"key": "status", "action": "accept",
+                 "provenance": {"method": "human", "source_url": f.URL, "checked_at": TODAY.isoformat()}}
+
+
+def accept(key: str) -> dict:
+    """`accept` for one report key; a `status` accept carries the day the link was opened (spec 002 FR-017)."""
+    return dict(ACCEPT_STATUS) if key == "status" else {"key": key, "action": "accept"}
 
 
 def _dump(path: Path, value: object) -> None:

@@ -46,7 +46,7 @@ class SelfApproveMoreCase(AppendixCase):
         folder = self.root / "xu_ly" / catalog_id
         keys = dict.fromkeys(i["key"] for i in self.work(catalog_id, "report.json")["items"]
                              if i["severity"] == "block")
-        payload = {"id": catalog_id, "decisions": [{"key": k, "action": "accept"} for k in keys],
+        payload = {"id": catalog_id, "decisions": [e.accept_decision(k, TODAY.isoformat()) for k in keys],
                    "report_sha256": hashlib.sha256((folder / "report.json").read_bytes()).hexdigest()}
         (folder / "review.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 

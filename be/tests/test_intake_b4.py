@@ -57,11 +57,14 @@ class MergeTests(unittest.TestCase):
             bad = {"value": value, "provenance": quote(evidence)}
             self.assert_dropped(report(proposed=proposed({"valid_from": bad})), "valid_from", "value_mismatch")
 
-    def test_effect_from_the_signing_date_is_not_inferred(self):
+    def test_effect_from_the_signing_date_takes_the_issued_date(self):  # FR-016 item 13
         line = "Nghị định này có hiệu lực kể từ ngày ký."
-        bad = {"value": "2099-03-02", "provenance": quote(line)}
-        out = report(text=TEXT + "\n" + line, proposed=proposed({"valid_from": bad}))
-        self.assert_dropped(out, "valid_from", "value_mismatch")
+        entry = {"value": "2099-03-02", "provenance": quote(line)}
+        out = report(text=TEXT + "\n" + line, proposed=proposed({"valid_from": entry}))
+        self.assertEqual(out["merged_meta"]["valid_from"], "2099-03-02")
+        self.assertEqual(out["merged_meta"]["provenance"]["valid_from"]["evidence"], line)
+        self.assertNotIn(("value_mismatch", BLOCK), codes(out, "valid_from"))
+        self.assertNotIn(("missing_required", BLOCK), codes(out, "valid_from"))
 
     def test_issued_date_uses_any_date_of_the_line(self):
         bad = {"value": "2099-03-03", "provenance": quote(DATE_LINE, "file_text")}

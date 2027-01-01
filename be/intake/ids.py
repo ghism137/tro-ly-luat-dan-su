@@ -76,12 +76,22 @@ def appendix_locator(n: int) -> str:
     return f"pl{n:02d}"
 
 
+def resolves_suffix(type_: str, resolves: object) -> str:
+    """`|change|from` of a line that records one resolution (data-model §5); empty for every other type."""
+    if type_ not in ("continues", "ends_guidance") or not isinstance(resolves, dict):
+        return ""
+    return f"|{resolves.get('change') or ''}|{resolves.get('from') or ''}"
+
+
 def relation_id(
-    type_: str, source_doc_id: str, source_locator: str | None, target_doc_id: str, target_locator: str | None
+    type_: str, source_doc_id: str, source_locator: str | None, target_doc_id: str, target_locator: str | None,
+    resolves: dict | None = None,
 ) -> str:
     """First 16 hex characters of sha256 of `type|source#locator|target#locator` (data-model.md §5, step 3).
 
-    A `None` locator (the whole document) is written as an empty string.
+    A `None` locator (the whole document) is written as an empty string. `continues` and `ends_guidance` add
+    `|resolves.change|resolves.from` (`change` null is written empty), so one text can settle several changes.
     """
     key = f"{type_}|{source_doc_id}#{source_locator or ''}|{target_doc_id}#{target_locator or ''}"
+    key += resolves_suffix(type_, resolves)
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]

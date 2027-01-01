@@ -17,6 +17,7 @@ from tests.fixtures_b5 import ACCEPT_STATUS
 from tests.fixtures_docx import make_docx, paragraph
 from tests.test_spec002_t085_check import (
     BODY, ENTRY, GUIDE_ID, GUIDE_NUM, KEY, LAW_A, LAW_A_ID, SCOPE, _continues, _guide_rel, _human, _override,
+    two_changes,
 )
 from tests.test_spec002_t085_check_guidance import _AMEND, _CIRC, _CIRC_GUIDES, _D, _GUIDES, _Case, _rel
 from tests.test_spec002_t085b_chunks import (
@@ -178,7 +179,7 @@ class GuidanceIntakeSuaTests(b5.DataCase):
         pt_cont = {"type": "continues", "source_doc_id": doc_id_from_number("12/2099/QĐ-TTg"),
                    "source_locator": None, "target_doc_id": GUIDE_ID, "target_locator": "d2k1pa",
                    "effective_from": None, "effective_to": "2097-02-28",
-                   "resolves": {"change": "0" * 16, "from": "2097-01-01"},
+                   "resolves": {"change": None, "from": "2097-01-01"},
                    "provenance": _human(f"Nghị định số {GUIDE_NUM} tiếp tục đến hết ngày 28/02/2097.")}
         self.item("LD-02", GUIDE_NUM, body=guide_body, effect="Nghị định này có hiệu lực từ ngày 01/06/2095.",
                   day="2095-06-01", lines=(g_line,))
@@ -255,16 +256,22 @@ class GuidanceIntakeSuaTests(b5.DataCase):
         self.assertEqual([r.get("unaffected_by") for r in self.lines("relations.jsonl") if r["type"] == "guides"],
                          [None])
 
-    def test_10_same_relation_different_resolves_refused_both_same_batch_and_stored(self):
-        self.item("LD-01", GUIDE_NUM, body=BODY, lines=(_guide_rel(GUIDE_ID, SCOPE, GUIDE_NUM, "d1", "d1"),))
-        self.review("LD-01", [ACCEPT_STATUS], add_relations=[_continues("1" * 16), _continues("2" * 16)])
-        self.refused("cùng quan hệ nhưng khác resolves")
-        self.approved("LD-01", [ACCEPT_STATUS], add_relations=[_continues("1" * 16)])
-        self.item("LD-01", GUIDE_NUM, body=BODY, content=b"v2", row={"download_status": "da_duyet"},
-                  lines=(_guide_rel(GUIDE_ID, SCOPE, GUIDE_NUM, "d1", "d1"),))
-        self.review("LD-01", [ACCEPT_STATUS, {"key": GUIDE_ID, "action": "accept"}],
-                    add_relations=[_continues("2" * 16)])
-        self.refused("cùng quan hệ nhưng khác resolves")
+    def test_10_same_relation_different_resolves_kept_both_same_batch_and_stored(self):
+        for stored_first in (False, True):
+            with self.subTest(stored_first=stored_first):
+                self.setUp()
+                changes = two_changes(self)
+                first, second = (_continues(change) for change in changes)
+                line = (_guide_rel(GUIDE_ID, SCOPE, GUIDE_NUM, "d1", "d1"),)
+                self.item("LD-01", GUIDE_NUM, body=BODY, lines=line)
+                self.approved("LD-01", [ACCEPT_STATUS], add_relations=[first] if stored_first else [first, second])
+                if stored_first:
+                    self.item("LD-01", GUIDE_NUM, body=BODY, content=b"v2", row={"download_status": "da_duyet"},
+                              lines=line)
+                    self.approved("LD-01", [ACCEPT_STATUS, {"key": GUIDE_ID, "action": "accept"}],
+                                  add_relations=[second])
+                saved = [r for r in self.lines("relations.jsonl") if r["type"] == "continues"]
+                self.assertEqual(sorted(r["resolves"]["change"] for r in saved), changes)
 
     def test_11_can_bo_huong_dan_vs_huong_dan_nguoi_lao_dong(self):
         cases = (

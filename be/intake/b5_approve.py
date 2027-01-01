@@ -20,14 +20,12 @@ from pathlib import Path
 
 from data_paths import data_root
 from intake import b4_appendix
-from intake.b4_affected import KEY_PREFIX, affected_items
-from intake.b4_check import build_report, check_fields
-from intake.b4_relations import check_relations
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
 from intake.b5_merge import Merged, linked_rows, merge_review
 from intake.b5_review import (ApproveError, check_approver, check_missing_snapshot, check_review, check_source_page,
                               read_record, tidy_name)
+from intake.b5_seen import check_seen
 from intake.b5_store import (as_bytes, catalog_name, check_report_file, checked_row, conclude_affected, file_names,
                              folder_of, merge_relations, own_change, read_catalogs, read_keyed, with_generated)
 from intake.catalog import update_row
@@ -52,6 +50,7 @@ class Approved:
     kept_foreign: list[str] = field(default_factory=list)  # relation_id with this source, owned by another document
     unconcluded: list[str] = field(default_factory=list)  # affected documents whose status needs a person
     leftover: list[str] = field(default_factory=list)  # files of the replaced version, not deleted
+    warnings: list[str] = field(default_factory=list)  # stored guidance decisions whose change is gone
 
 
 @dataclass
@@ -124,7 +123,7 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     check_source_page(folder, inputs.intake, row, self_approve=self_approve)
     review = check_review(review_record, report, report_sha, catalog_id, lines=lines, linked=linked_rows(inputs))
-    _check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
+    check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
     doc_id = inputs.intake["doc_id"]
     manifest = read_keyed(store / "manifest.jsonl", "doc_id")
@@ -145,30 +144,6 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     merged = merge_review(inputs, lines, manifest_rows, report, review, own_files, today=day)
     return _build(root, catalog_id, by, day, override, inputs, merged, manifest, relations, own_files, keys, undo,
                   pending)
-
-
-def _check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping, store: Path,
-                cells: Mapping | None) -> None:
-    """The reviewer saw every entry B4 gives today: a new one (a later run date, an edited report) needs B4 again.
-
-    What the report says about other documents must still be exactly so: their status changes without a decision.
-    """
-    check = check_fields(inputs)
-    items, relations = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
-    items += affected_items(inputs, relations, manifest, store, store.parent / "danh_muc", undo=cells)
-
-    def others(entries: list) -> list[str]:
-        return sorted(json.dumps(e, sort_keys=True) for e in entries if e["key"].startswith(KEY_PREFIX))
-
-    if others(items) != others(report["items"]):
-        raise ApproveError("tình trạng văn bản bị tác động đã khác lúc chạy B4, chạy lại B4 rồi duyệt lại")
-    now = build_report(inputs, relation_items=items, relations=relations, check=check)
-
-    def keys(record: Mapping) -> set:
-        return {(e["kind"], e["key"], e["code"], e["severity"]) for e in record["items"]}
-
-    if keys(now) - keys(report):
-        raise ApproveError("report.json thiếu mục mà B4 hiện ra, chạy lại B4 rồi duyệt lại")
 
 
 def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | None, inputs, merged: Merged,
@@ -246,7 +221,7 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
                      if (previous / n) not in files and (previous / n).exists()]
     result = Approved(
         catalog_id, doc_id, changed=True, unconcluded=statuses.unconcluded, leftover=leftover,
-        status_changed=sorted(row_id for _, row_id, _ in statuses.changes),
+        status_changed=sorted(row_id for _, row_id, _ in statuses.changes), warnings=list(merged.warnings),
         kept_foreign=sorted(r["relation_id"] for r in linked
                             if r["source_doc_id"] == doc_id and r["provenance"].get("evidence_file") not in own_files))
     record = {**keys, **considered(inputs.intake, merged.appendices), "approved_on": stamp, "done": False, "undo": undo}

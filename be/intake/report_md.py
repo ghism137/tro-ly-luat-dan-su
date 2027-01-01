@@ -13,6 +13,7 @@ import unicodedata
 from pathlib import Path
 
 from intake.b5_fields import blank_fields
+from intake.ids import resolves_suffix
 from intake.jsonio import write_bytes_atomic
 from intake.report_codes import CODES, UNKNOWN_CODE, advice
 from intake.schemas import validate
@@ -170,7 +171,8 @@ def _agent_rows(report: dict) -> list[str]:
                 value = {k: v for k, v in row.items() if k != "provenance"}
                 entries.append((f"{field_name}[{index}]", value, row.get("provenance")))
     for relation in report["relations"]:
-        key = f"{relation['type']}|{_end(relation, 'source')}|{_end(relation, 'target')}"
+        key = (f"{relation['type']}|{_end(relation, 'source')}|{_end(relation, 'target')}"
+               + resolves_suffix(relation["type"], relation.get("resolves")))
         entries.append((key, None, relation["provenance"]))
         if relation.get("effective_to_provenance"):
             entries.append((f"{key} (effective_to)", relation.get("effective_to"), relation["effective_to_provenance"]))

@@ -145,7 +145,7 @@ class DecisionB5Tests(b5.DataCase):
         self.assertEqual((self.meta(GUIDE_ID)["status"], self.meta(GUIDE_ID)["valid_to"]),
                          ("het_hieu_luc_toan_bo", "2099-05-14"))
 
-        # Re-approve without drop keeps ends_guidance; re-add with different resolves refused; drop removes
+        # Re-approve without drop keeps ends_guidance; another resolves is a second line (FR-041 item 3); drop removes
         self.item("LD-02", GUIDE_NUM, content=b"v3", row={"download_status": "da_duyet"},
                   body="\n".join([f"Điều 1. Phạm vi điều chỉnh\nNghị định này quy định chi tiết Điều 1 của Luật số {LAW_A}.",
                                   "Điều 2. Hiệu lực", b5.EFFECT]),
@@ -158,11 +158,18 @@ class DecisionB5Tests(b5.DataCase):
                                   "Điều 2. Hiệu lực", b5.EFFECT]),
                   lines=(_guide_rel(GUIDE_ID, LAW_A_ID, f"Nghị định này quy định chi tiết Điều 1 của Luật số {LAW_A}.",
                                     GUIDE_NUM, "d1", "d1"),))
-        self.review("LD-02", [ACCEPT_STATUS, {"key": GUIDE_ID, "action": "accept"}],
-                    add_relations=[good_end | {"resolves": {"change": None, "from": "2099-05-15"}}])
-        self.refused("drop dòng cũ", catalog_id="LD-02")
+        self.approved("LD-02", [ACCEPT_STATUS, {"key": GUIDE_ID, "action": "accept"}],
+                      add_relations=[good_end | {"resolves": {"change": None, "from": "2099-05-15"}}])
+        self.assertCountEqual([r["resolves"]["change"] for r in self.lines("relations.jsonl")
+                               if r["type"] == "ends_guidance"], [change_id, None])
+        scope = f"Nghị định này quy định chi tiết Điều 1 của Luật số {LAW_A}."
+        self.item("LD-02", GUIDE_NUM, content=b"v5", row={"download_status": "da_duyet"},
+                  body="\n".join(["Điều 1. Phạm vi điều chỉnh", scope, "Điều 2. Hiệu lực", b5.EFFECT]),
+                  lines=(_guide_rel(GUIDE_ID, LAW_A_ID, scope, GUIDE_NUM, "d1", "d1"),))
+        line = f"ends_guidance|{b5.NEW_DOC}#|{GUIDE_ID}#"
         self.approved("LD-02", [ACCEPT_STATUS, {"key": GUIDE_ID, "action": "accept"},
-                                {"key": f"ends_guidance|{b5.NEW_DOC}#|{GUIDE_ID}#", "action": "drop"}])
+                                {"key": f"{line}|{change_id}|2099-05-15", "action": "drop"},
+                                {"key": f"{line}||2099-05-15", "action": "drop"}])
         self.assertNotIn("ends_guidance", [r["type"] for r in self.lines("relations.jsonl")])
 
     def test_continues_valid_and_missing_data_and_reapprove(self):
@@ -170,7 +177,7 @@ class DecisionB5Tests(b5.DataCase):
         q = f"Quyết định số {ADMIN} công bố Nghị định số {GUIDE_NUM} tiếp tục có hiệu lực đến hết ngày 31/12/2099."
         cont = {"type": "continues", "source_doc_id": ADMIN_ID, "source_locator": None,
                 "target_doc_id": GUIDE_ID, "target_locator": "d1", "effective_from": None,
-                "effective_to": "2099-12-31", "resolves": {"change": "0" * 16, "from": "2099-05-15"},
+                "effective_to": "2099-12-31", "resolves": {"change": None, "from": "2099-05-15"},
                 "provenance": _human(evidence=q)}
         self.item("LD-02", GUIDE_NUM, content=b"v2", row={"download_status": "da_duyet"},
                   body="\n".join([f"Điều 1. Phạm vi điều chỉnh\nNghị định này quy định chi tiết Điều 1 của Luật số {LAW_A}.",
@@ -201,7 +208,7 @@ class DecisionB5Tests(b5.DataCase):
                                                   "value": {"unaffected_by": [bad]}, "provenance": _human()}])
             self.refused("note|checked_at")
 
-        good = {"resolves": {"change": "0" * 16, "from": "2099-05-15"}, "note": "không chạm", "checked_at": "2099-05-30"}
+        good = {"resolves": {"change": None, "from": "2099-05-15"}, "note": "không chạm", "checked_at": "2099-05-30"}
         self.approved("LD-01", [ACCEPT_STATUS, {"key": g_key, "action": "override",
                                                 "value": {"unaffected_by": [good]}, "provenance": _human()}])
         [saved] = self.lines("relations.jsonl")

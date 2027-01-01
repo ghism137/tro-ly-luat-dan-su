@@ -40,7 +40,7 @@ def set_cell(path: Path, catalog_id: str, column: str, value: str) -> None:
 class RuleCase(b5.DataCase):
     def decide(self, catalog_id: str = "LD-01") -> None:
         keys = dict.fromkeys(i["key"] for i in self.report(catalog_id)["items"] if i["severity"] == "block")
-        self.review(catalog_id, decisions=[{"key": k, "action": "accept"} for k in keys])
+        self.review(catalog_id, decisions=[b5.accept(k) for k in keys])
 
     def make(self, *, priority: str = "P0", assignee: str = "m1", **changes) -> None:
         intake = {"crawler": assignee, **changes.pop("intake", {})}

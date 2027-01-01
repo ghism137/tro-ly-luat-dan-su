@@ -57,7 +57,10 @@ def read_record(path: Path, schema: str) -> tuple[dict, str]:
         raise ApproveError(f"{path.name} không đọc được: {error}") from None
     errors = validate(schema, record)
     if errors:
-        raise ApproveError(f"{path.name} không đạt schema: " + "; ".join(errors))
+        hint = ""
+        if any("provenance.checked_at: thiếu" in e for e in errors):  # the link day is never the approval day
+            hint = " (checked_at của provenance là ngày mở link source_url, không phải ngày duyệt)"
+        raise ApproveError(f"{path.name} không đạt schema: " + "; ".join(errors) + hint)
     return record, hashlib.sha256(data).hexdigest()
 
 

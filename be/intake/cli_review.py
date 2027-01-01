@@ -97,7 +97,8 @@ def step_approve(env: Env, catalog_id: str, by: str, self_approve: bool = False)
     for title, values in (("Đã ghi", done.written), ("Đổi status trong danh mục", done.status_changed),
                           ("CẦN LÀM TAY, chưa kết luận được status", done.unconcluded),
                           ("CẦN LÀM TAY, quan hệ cùng nguồn do văn bản khác ghi, giữ nguyên", done.kept_foreign),
-                          ("CẦN LÀM TAY, file của bản cũ chưa xóa", done.leftover)):
+                          ("CẦN LÀM TAY, file của bản cũ chưa xóa", done.leftover),
+                          ("CẢNH BÁO, quyết định đã lưu không còn thay đổi tương ứng", done.warnings)):
         if values:
             say(f"{title}:")
             for value in values:

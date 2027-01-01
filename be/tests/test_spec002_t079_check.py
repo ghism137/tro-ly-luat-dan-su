@@ -227,7 +227,6 @@ class DatesAndReapproveB5Tests(b5.DataCase):
 
 class StatusCheckedAtPathsTests(b5.DataCase):
     # Bug: accept status_unconfirmed không có provenance tự điền ngày duyệt vào status_checked_at (FR-034).
-    @unittest.expectedFailure
     def test_accept_without_provenance_must_never_fill_approval_date(self):
         self.item()
         self.review(decisions=[{"key": "status", "action": "accept"}])

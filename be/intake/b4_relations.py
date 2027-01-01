@@ -16,6 +16,7 @@ from intake.b4_guidance import check_guidance_relation
 from intake.b4_guidance_decisions import check_batch_guidance_decisions, dedupe_relations
 from intake.b4_headings import renamed_targets
 from intake.b4_items import WARN, item
+from intake.b4_law_names import quote_names_law, resolve_named_laws
 from intake.b4_lead import lead_names
 from intake.b4_merge import walk
 from intake.b4_phrases import phrase_only
@@ -26,7 +27,7 @@ from intake.catalog import row_doc_id
 from intake.check_catalog import NUMBER
 from intake.evidence import _ANY_NUMBER, contains_number, contains_quote, join_numbers, normalize
 from intake.html_text import read_snapshot
-from intake.ids import doc_id_from_number, relation_id
+from intake.ids import doc_id_from_number, relation_id, resolves_suffix
 from intake.legal_sources import has_link_flag, site_of
 from intake.locators import position_unknown
 from intake.schemas import validate
@@ -56,6 +57,7 @@ class _Context:
         notes = tuple(f["text"] for f in inputs.structure["footnotes"])
         self.files = Files(name, inputs.text, pages, flagged, notes)
         self.nodes = inputs.structure["nodes"]
+        self.named_laws = resolve_named_laws(inputs.text, self.nodes, rows, notes)
         self.preamble = "\n".join(inputs.text[n["char_start"]:n["char_end"]]
                                   for n in self.nodes if n["locator"] == "mo-dau")
 
@@ -64,7 +66,7 @@ def line_key(row: Mapping) -> str:
     def end(side: str) -> str:
         return f"{row.get(side + '_doc_id')}#{row.get(side + '_locator') or ''}"
 
-    return f"{row.get('type')}|{end('source')}|{end('target')}"
+    return f"{row.get('type')}|{end('source')}|{end('target')}" + resolves_suffix(row.get("type"), row.get("resolves"))
 
 
 def _other_side(row: Mapping, context: _Context) -> tuple[str | None, str]:
@@ -165,7 +167,9 @@ def _failure(row: Mapping, context: _Context, by_person: bool) -> tuple[str, str
         if (row_type == "suspends" and not _names(quote, row["target_doc_id"], context, administrative=True)
                 and suspended_ids(quote) - {row["source_doc_id"]}):
             return "value_mismatch", f"Câu trích nói ngưng văn bản khác, không phải {row['target_doc_id']}"
-    elif not _names(quote, other, context) and not _lead_proves(row, other, context):
+    elif (not _names(quote, other, context) and not _lead_proves(row, other, context)
+          and not (row_type == "guides" and other == row["target_doc_id"]
+                   and quote_names_law(quote, other, context.named_laws))):
         return "value_mismatch", f"Câu trích không chứa số hiệu của {other}"
     target, locator = row["target_doc_id"], row["target_locator"]
     for end, place in ((target, locator), (row["source_doc_id"], row["source_locator"])):
@@ -223,7 +227,7 @@ def _read(lines: Iterable[str], context: _Context, items: list[dict],
         failure = _failure(row, context, number in by_person)
         if failure is None:
             row["relation_id"] = relation_id(row["type"], row["source_doc_id"], row["source_locator"],
-                                             row["target_doc_id"], row["target_locator"])
+                                             row["target_doc_id"], row["target_locator"], row.get("resolves"))
             if row["type"] in _CHANGES and phrase_only(row["provenance"]["evidence"]):
                 row["partial"] = True
             errors = validate("relation.schema.json", row)

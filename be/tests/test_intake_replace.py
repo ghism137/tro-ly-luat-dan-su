@@ -13,7 +13,7 @@ from intake.b1_receive import receive
 from intake.jsonio import write_bytes_atomic
 from tests import fixtures_docx as fx
 from tests import fixtures_e2e as e
-from tests.fixtures_appendix import PL, AppendixCase, appendix_docx
+from tests.fixtures_appendix import PL, TODAY, AppendixCase, appendix_docx
 
 PDF_DOC = e.doc_id(e.NUMBERS[e.PDF])
 NEW_ENTRY = "Mục thử đã được sửa lại, vẫn do nhóm tự đặt ra cho bản phụ lục mới."
@@ -56,7 +56,7 @@ class ReplaceCase(AppendixCase):
         folder = self.root / "xu_ly" / catalog_id
         keys = dict.fromkeys(i["key"] for i in self.work(catalog_id, "report.json")["items"]
                              if i["severity"] == "block")
-        decisions = [{"key": k, "action": "accept"} for k in keys if k != PDF_DOC]
+        decisions = [e.accept_decision(k, TODAY.isoformat()) for k in keys if k != PDF_DOC]
         if action:
             decisions.append({"key": PDF_DOC, "action": action})
         (folder / "review.json").write_text(json.dumps({

@@ -199,7 +199,8 @@ class E2eBatchRepealTests(unittest.TestCase):
             review = {
                 "id": e.PDF,
                 "report_sha256": hashlib.sha256((root / "xu_ly" / e.PDF / "report.json").read_bytes()).hexdigest(),
-                "decisions": [{"key": i["key"], "action": "accept"} for i in report["items"] if i["code"] != CODE],
+                "decisions": [e.accept_decision(i["key"], today.isoformat())
+                              for i in report["items"] if i["code"] != CODE],
             }
             review_path = root / "xu_ly" / e.PDF / "review.json"
             review_path.write_text(json.dumps(review, ensure_ascii=False), encoding="utf-8")

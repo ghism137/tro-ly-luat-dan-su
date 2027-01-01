@@ -92,7 +92,7 @@ class SnapshotIntegrityMatrixTests(b5.DataCase):
                 (self.folder("LD-01") / name).write_bytes(raw)
         self.b4("LD-01")
         keys = dict.fromkeys(i["key"] for i in self.report()["items"] if i["severity"] == "block")
-        self.review(decisions=[{"key": k, "action": "accept"} for k in keys])
+        self.review(decisions=[b5.accept(k) for k in keys])
 
     def assert_refused_untouched(self, name: str, issue: str, *, by: str, self_approve: bool) -> None:
         before = self.files()
@@ -172,7 +172,7 @@ class SnapshotIntegrityMatrixTests(b5.DataCase):
         (self.folder("LD-01") / PAGE).write_bytes(OTHER_HTML.encode("utf-8"))
         self.b4("LD-01")
         keys = dict.fromkeys(i["key"] for i in self.report()["items"] if i["severity"] == "block")
-        self.review(decisions=[{"key": k, "action": "accept"} for k in keys])
+        self.review(decisions=[b5.accept(k) for k in keys])
         self.assert_refused_untouched(PAGE, "khác mã băm", by="m2", self_approve=False)
 
     def test_old_intake_without_hashes_allows_nonempty_and_refuses_missing_or_empty(self):
@@ -226,7 +226,7 @@ class CliEndToEndSnapshotTests(unittest.TestCase):
             self.assertEqual(intake["source_snapshot_sha256"], {snap_name: _sha(html)})
 
             sha = _sha((folder / "report.json").read_bytes())
-            decisions = [{"key": i["key"], "action": "accept"}
+            decisions = [b5.accept(i["key"])
                          for i in json.loads((folder / "report.json").read_text("utf-8"))["items"]
                          if i["severity"] == "block"]
             (folder / "review.json").write_text(json.dumps(

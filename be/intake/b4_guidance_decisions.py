@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Mapping
 
 from ingestion.v2_guidance_dates import family_root, primary_changes
 from intake.b4_items import WARN, item
+from intake.ids import resolves_suffix
 
 
 def _line_key(row: Mapping) -> str:
     return (f"{row.get('type')}|{row.get('source_doc_id')}#{row.get('source_locator') or ''}|"
-            f"{row.get('target_doc_id')}#{row.get('target_locator') or ''}")
+            f"{row.get('target_doc_id')}#{row.get('target_locator') or ''}"
+            + resolves_suffix(row.get("type"), row.get("resolves")))
 
 
 def dedupe_relations(rows: list[tuple[int, dict]], items: list[dict]) -> list[dict]:
-    """One relation per `relation_id`. Repeats disagreeing on `effective_from` or `resolves` are all dropped."""
+    """One relation per `relation_id`. Repeats disagreeing on `effective_from` are all dropped."""
     groups: dict[str, list[tuple[int, dict]]] = {}
     for number, row in rows:
         groups.setdefault(row["relation_id"], []).append((number, row))
@@ -27,10 +28,6 @@ def dedupe_relations(rows: list[tuple[int, dict]], items: list[dict]) -> list[di
             if len({row["effective_from"] for _, row in group}) > 1:
                 items.append(item("value_mismatch", _line_key(first), f"Dòng {lines} trùng quan hệ nhưng khác ngày",
                                   kind="relation"))
-                continue
-            if len({json.dumps(row.get("resolves"), sort_keys=True) for _, row in group}) > 1:
-                items.append(item("value_mismatch", _line_key(first),
-                                  f"Dòng {lines} cùng quan hệ nhưng khác resolves", kind="relation"))
                 continue
             items.append(item("agent_conflict", _line_key(first), f"Dòng {lines} trùng quan hệ, chỉ giữ một",
                               severity=WARN, kind="relation"))
@@ -67,7 +64,6 @@ def check_batch_guidance_decisions(context, relations: list[dict], stored: list[
     """Validate `resolves` against stored and in-flight relations using the chunking day D."""
     if not any(r["type"] in ("ends_guidance", "continues") or "unaffected_by" in r for r in relations):
         return relations
-    stored_by_id = {r["relation_id"]: r for r in stored if r.get("relation_id")}
     metas = {row["doc_id"]: row for row in context.manifest
              if row.get("doc_id") and row.get("doc_id") != context.doc_id}
     metas[context.doc_id] = {"doc_id": context.doc_id, **context.meta}
@@ -84,12 +80,6 @@ def check_batch_guidance_decisions(context, relations: list[dict], stored: list[
 
     kept = []
     for row in relations:
-        rid = row["relation_id"]
-        old = stored_by_id.get(rid)
-        if old is not None and "resolves" in row and row.get("resolves") != old.get("resolves"):
-            _fail(row, f"Hai dòng cùng quan hệ nhưng khác resolves ({_line_key(row)}; "
-                       "drop dòng cũ trước khi ghi lại)", items)
-            continue
         entries = ([row["resolves"]] if row["type"] in ("ends_guidance", "continues")
                    else [e["resolves"] for e in row.get("unaffected_by") or ()])
         bad = None

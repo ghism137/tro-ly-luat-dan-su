@@ -248,7 +248,8 @@ def guidance_items(inputs, context, relations: Iterable[Mapping], merged_meta: M
             continue
         law_nodes = load_law_nodes(inputs.store, context.manifest, law_id)
         citations = law_citations(inputs.text, context.nodes, doc_id=context.doc_id,
-                                  known_doc_ids=known, law_id=law_id, law_nodes=law_nodes)
+                                  known_doc_ids=known, law_id=law_id, law_nodes=law_nodes,
+                                  named_laws=context.named_laws)
         unlisted, missed, unk_divs = [], {}, {}
         for art in candidates:
             loc = art["locator"]

@@ -25,7 +25,7 @@ SCOPE = f"Nghị định này quy định chi tiết Điều 1 của Luật số
 BODY = "\n".join(["Điều 1. Phạm vi điều chỉnh", SCOPE, "Điều 2. Hiệu lực", b5.EFFECT])
 KEY = f"guides|{GUIDE_ID}#d1|{LAW_A_ID}#d1"
 ACCEPT_DOC = {"key": GUIDE_ID, "action": "accept"}
-ENTRY = {"resolves": {"change": "0" * 16, "from": "2099-05-15"}, "note": "không chạm", "checked_at": "2099-05-30"}
+ENTRY = {"resolves": {"change": None, "from": "2099-05-15"}, "note": "không chạm", "checked_at": "2099-05-30"}
 
 
 def _guide_rel(src: str, quote: str, file_of: str, src_loc: str | None = None, tgt_loc: str | None = None) -> dict:
@@ -45,6 +45,19 @@ def _continues(change: str, day: str = "2099-05-15") -> dict:
     return {"type": "continues", "source_doc_id": ADMIN_ID, "source_locator": None, "target_doc_id": GUIDE_ID,
             "target_locator": "d1", "effective_from": None, "resolves": {"change": change, "from": day},
             "provenance": _human(f"Nghị định số {GUIDE_NUM} tiếp tục có hiệu lực.")}
+
+
+def two_changes(case: b5.DataCase) -> list[str]:
+    """A law and a later one that changes two of its Điều from 2099-05-15: the ids of those two stored changes."""
+    case.item("LD-08", LAW_A, doc_type="luat")
+    case.approved("LD-08")
+    first, second = f"Sửa đổi Điều 1 của Luật số {LAW_A}.", f"Bãi bỏ Điều 2 của Luật số {LAW_A}."
+    case.item("LD-09", b5.NEW, doc_type="luat", extra=(first, second), effect=b5.LATER, day="2099-05-15",
+              lines=tuple(b5.relation(kind, b5.NEW, sentence, b5.NEW, place, effective="2099-05-15",
+                                      target_doc_id=LAW_A_ID)
+                          for kind, sentence, place in (("amends", first, "d1"), ("repeals", second, "d2"))))
+    case.approved("LD-09")
+    return sorted(r["relation_id"] for r in case.lines("relations.jsonl"))
 
 
 class GuidesMissingCheckTests(b5.DataCase):
@@ -154,14 +167,14 @@ class DecisionCheckTests(b5.DataCase):
         self.review("LD-03", [ACCEPT_STATUS], add_relations=[wrong])
         self.refused("resolves", catalog_id="LD-03")
 
-    # chờ chủ dự án quyết relation_id
-    @unittest.expectedFailure
+    # data-model §5: relation_id of continues carries resolves, so one announcement settles several changes.
     def test_one_announcement_can_continue_a_part_against_two_changes(self):
+        changes = two_changes(self)
         self._guide()
-        self.review("LD-01", [ACCEPT_STATUS], add_relations=[_continues("1" * 16), _continues("2" * 16)])
+        self.review("LD-01", [ACCEPT_STATUS], add_relations=[_continues(change) for change in changes])
         self.approve("LD-01")
         saved = [r for r in self.lines("relations.jsonl") if r["type"] == "continues"]
-        self.assertEqual(sorted(r["resolves"]["change"] for r in saved), ["1" * 16, "2" * 16])
+        self.assertEqual(sorted(r["resolves"]["change"] for r in saved), changes)
 
 
 if __name__ == "__main__":

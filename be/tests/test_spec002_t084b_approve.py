@@ -18,6 +18,7 @@ ENDED = "Nghị định này có hiệu lực từ ngày 01/5/2099 đến hết 
 OPEN = "Nghị định này có hiệu lực từ ngày 01/5/2099 đến hết ngày 31/12/2099."
 PART = "Khoản 1 Điều 1 của Nghị định này có hiệu lực đến hết ngày 20/5/2099."
 ADMIN = "12/2099/QĐ-TTg"
+BARE_ACCEPT = {"key": "status", "action": "accept"}  # redundant here: the text gives the status
 
 
 def moved(to: str, shown: str) -> dict:
@@ -49,8 +50,8 @@ class OwnEndTests(EndCase):
 
     def test_the_day_the_link_was_opened_is_kept(self):
         self.item(effect=ENDED)
-        self.approved(decisions=[ACCEPT_STATUS, {"key": "valid_to", "action": "override", "value": "2099-05-20",
-                                                 "provenance": b5.human(checked_at="2099-05-28")}])
+        self.approved(decisions=[BARE_ACCEPT, {"key": "valid_to", "action": "override", "value": "2099-05-20",
+                                               "provenance": b5.human(checked_at="2099-05-28")}])
         meta = self.meta()
         self.assertEqual((meta["status"], meta["status_checked_at"]), (EXPIRED, "2099-05-28"))
         self.assertEqual(meta["provenance"]["status"], b5.human(checked_at="2099-05-28"))
@@ -68,7 +69,7 @@ class RescheduledTests(EndCase):
     def test_a_shortened_text_expires_and_keeps_the_day_it_states(self):
         self.own(OPEN, "2099-12-31")
         row = moved("2099-05-20", "20/5/2099")
-        self.approved(add_relations=[row])
+        self.approved(decisions=[BARE_ACCEPT], add_relations=[row])
         meta = self.meta()
         self.assertEqual((meta["status"], meta["valid_to"]), (EXPIRED, "2099-12-31"))
         self.assertEqual((meta["provenance"]["status"], meta["provenance"]["valid_to"]),

@@ -54,7 +54,7 @@ def _write_review(folder: Path) -> None:
     raw = (folder / "report.json").read_bytes()
     keys = dict.fromkeys(i["key"] for i in json.loads(raw.decode("utf-8"))["items"] if i["severity"] == "block")
     write_json(folder / "review.json", {"id": folder.name, "report_sha256": _sha(raw),
-                                        "decisions": [{"key": k, "action": "accept"} for k in keys]})
+                                        "decisions": [b5.accept(k) for k in keys]})
 
 def _rerun_pipeline(root: Path, folder: Path) -> None:
     for step in ("b1", "b2"):
@@ -196,7 +196,7 @@ class OldIntakeInterruptedAndReapproveTests(b5.DataCase):
         snap.write_bytes(raw)
         self.b4("LD-01")
         keys = dict.fromkeys(i["key"] for i in self.report()["items"] if i["severity"] == "block")
-        self.review(decisions=[{"key": k, "action": "accept"} for k in keys])
+        self.review(decisions=[b5.accept(k) for k in keys])
 
         def stop_at_manifest(path: Path, data: bytes) -> None:
             if path.name == "manifest.jsonl":

@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 import zipfile
 from collections.abc import Collection, Iterable, Mapping
 from functools import lru_cache
 from pathlib import Path
 
 from intake import cross_refs_names as names
+from intake.b4_law_names import NamedLaw, owner_named_law, resolve_named_laws
 from intake.cross_refs import CrossRefs
+from intake.cross_refs_text import ATOM_RE, RANGE, read_chain
 from intake.docx_text import read_docx
-from intake.ids import doc_id_from_number
+from intake.ids import doc_id_from_number, locator
 from intake.locators import _ARTICLE
 from intake.parts import file_list
 from intake.pdf_text import read_pdf
@@ -96,7 +99,10 @@ def _parsed_articles(files: tuple[bytes, ...], file_format: str, genre: str) -> 
     return [n for n in parse_document(join(docs).text, genre).nodes if n.get("level") == "dieu"] or None
 
 
-def _owner_id(clean: str, end: int, aliases: dict[str, set[str]], known: Collection[str]) -> str | None:
+def _owner_id(clean: str, end: int, aliases: dict[str, set[str]], known: Collection[str],
+              named: Mapping[str, NamedLaw]) -> str | None:
+    if by_name := owner_named_law(clean, end, named):
+        return by_name if by_name in known else None
     doc = names.owner(clean, end, aliases, False)
     if doc and doc.kind in ("numbered", "named") and doc.doc_id in known:
         return doc.doc_id
@@ -108,6 +114,38 @@ def _owner_id(clean: str, end: int, aliases: dict[str, set[str]], known: Collect
         except ValueError:
             return None
     return None
+
+
+def _named_article_citations(segment: str, law_id: str, named: Mapping[str, NamedLaw]) -> set[str]:
+    if not any(item.doc_id == law_id for item in named.values()):
+        return set()
+    cited: set[str] = set()
+    pos = 0
+    while atom := ATOM_RE.search(segment, pos):
+        chain = read_chain(segment, atom.start())
+        if not chain:
+            pos = atom.end()
+            continue
+        atoms, _, end = chain
+        pos = end
+        if owner_named_law(segment, end, named) != law_id:
+            continue
+        parents = {a.parent for a in atoms}
+        for idx, leaf in enumerate(atoms):
+            if idx in parents or leaf.value is None:
+                continue
+            path: dict[int, str | None] = {}
+            cur: int | None = idx
+            while cur is not None:
+                path[atoms[cur].level] = atoms[cur].value
+                cur = atoms[cur].parent
+            if None in path.values() or path.get(3) in (None, RANGE) or RANGE in path.values():
+                continue
+            try:
+                cited.add(article_of(locator(article=path[3], clause=path.get(2), point=path.get(1))))
+            except ValueError:
+                continue
+    return cited
 
 
 def _expand_division(chap_label: str | None, sec_label: str | None, law_nodes: list[dict]
@@ -158,9 +196,12 @@ def _mask_quotes(text: str, quotes: list[tuple[int, int]]) -> str:
 
 
 def law_citations(text: str, nodes: list[dict], *, doc_id: str, known_doc_ids: Collection[str],
-                  law_id: str, law_nodes: list[dict] | None) -> dict[str, tuple[set[str], list[str]]]:
+                  law_id: str, law_nodes: list[dict] | None,
+                  catalog_rows: Iterable[Mapping] = (), notes: Iterable[str] = (),
+                  named_laws: Mapping[str, NamedLaw] | None = None) -> dict[str, tuple[set[str], list[str]]]:
     """Return `{art_locator: (cited_article_locators, unknown_division_labels)}` for `law_id`."""
     known = frozenset(known_doc_ids) | {doc_id, law_id}
+    named = resolve_named_laws(text, nodes, catalog_rows, notes) if named_laws is None else named_laws
     xrefs = CrossRefs(text, doc_id=doc_id, nodes=nodes, known_doc_ids=known)
     masked = _mask_quotes(xrefs.clean, xrefs.quotes)
     out: dict[str, tuple[set[str], list[str]]] = {}
@@ -171,9 +212,10 @@ def law_citations(text: str, nodes: list[dict], *, doc_id: str, known_doc_ids: C
         for ref in xrefs.between(art["char_start"], art["char_end"]):
             if ref["doc_id"] == law_id and ref["locator"]:
                 cited.add(article_of(ref["locator"]))
-        segment = masked[art["char_start"]:art["char_end"]]
+        segment = unicodedata.normalize("NFC", masked[art["char_start"]:art["char_end"]])
+        cited |= _named_article_citations(segment, law_id, named)
         for m in _RANGE_RE.finditer(segment):
-            if _owner_id(segment, m.end(), xrefs.aliases, known) == law_id:
+            if _owner_id(segment, m.end(), xrefs.aliases, known, named) == law_id:
                 expanded, ok = _expand_range(m[1], m[2], law_nodes)
                 if ok:
                     cited |= expanded
@@ -182,7 +224,7 @@ def law_citations(text: str, nodes: list[dict], *, doc_id: str, known_doc_ids: C
         for m in _DIV_PHRASE.finditer(segment):
             if _PRECEDED_BY_ART.search(segment[:m.start()]) or _SELF_WORD.match(segment[m.start():]):
                 continue
-            if _owner_id(segment, m.end(), xrefs.aliases, known) != law_id:
+            if _owner_id(segment, m.end(), xrefs.aliases, known, named) != law_id:
                 continue
             parts = [" ".join(sub[0].split()) for sub in _SUB_DIV.finditer(m[0])]
             chaps = [p for p in parts if p.lower().startswith("ch")]
