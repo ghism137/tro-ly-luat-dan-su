@@ -20,7 +20,8 @@ def check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping, 
     """
     check = check_fields(inputs)
     items, relations = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
-    items += affected_items(inputs, relations, manifest, store, store.parent / "danh_muc", undo=cells)
+    items += affected_items(inputs, relations, manifest, store, store.parent / "danh_muc", undo=cells,
+                            meta=check.merged_meta)
 
     def others(entries: list) -> list[str]:
         return sorted(json.dumps(e, sort_keys=True) for e in entries if e["key"].startswith(KEY_PREFIX))

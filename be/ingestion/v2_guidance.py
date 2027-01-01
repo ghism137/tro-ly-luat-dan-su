@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from intake.b4_guidance_refs import _articles_of
@@ -11,7 +12,8 @@ from intake.locators import overlaps
 
 from .v2_guidance_dates import (Change, Unit, apply_guidance_dates, fallback_units, family_root,
                                 guidance_date_relations_on, guidance_date_warnings, primary_changes)
-from .v2_guidance_match import guide_src, is_resolved, line_key, matches_guides
+from .v2_guidance_match import (change_order, guide_src, is_resolved, joint_end, line_key, matches_guides,
+                                only_elsewhere)
 from .v2_guidance_summary import PendingHit, chunk_units, summarize_guidance, with_days_remaining
 from .v2_redate import redate
 from .v2_validity_dates import target_of
@@ -59,18 +61,26 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
     minor_hits: list[tuple[str, str | None, str, str | None]] = []
     seen_pending: set[tuple] = set()
     seen_minor: set[tuple] = set()
-    queue: list[Change] = list(changes)
+    queue: list[Change] = [replace(ch, from_end=ch.is_whole_end) for ch in changes]
     visited_changes: set[tuple] = set()
+    waits: dict[str, dict[Unit, Change]] = {}  # only for texts that ended whole
+    whole_from: dict[str, str] = {}
 
-    while queue:
+    while queue or (joint := joint_end(waits, units_by_doc, whole_from, metas)):
+        if not queue:
+            whole_from[joint[0]] = joint[1].from_date
+            queue.append(joint[1])
         ch = queue.pop(0)
-        ckey = (ch.target_root, ch.locator, ch.change_id, ch.from_date, ch.is_minor, ch.is_whole_end, ch.whole_text)
+        ckey = (ch.target_root, ch.locator, ch.change_id, ch.from_date, ch.is_minor, ch.is_whole_end,
+                ch.from_end, ch.joint)
         if ckey in visited_changes:
             continue
         visited_changes.add(ckey)
         for doc_id, by_root in guides_by_doc.items():
             g_list = by_root.get(ch.target_root, ())
             has_per_art = any(r.get("target_locator") is not None or guide_src(r) is not None for r in g_list)
+            if ch.joint and not has_per_art:  # the line for the whole text was reached by every part already
+                continue
             if not (matching := [g for g in g_list if matches_guides(g, ch, has_per_art)]):
                 continue
             doc_root = family_root(doc_id, metas)
@@ -78,7 +88,10 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
             units = units_by_doc[doc_id]
             onward: list[Change] = []
             waiting: set[Unit] = set()
-            for guide, g_src, unaffected, covered in _reach(matching, g_list, units, ch):
+            others = [g for root, lines in by_root.items() if root != ch.target_root for g in lines]
+            for guide, g_src, unaffected, covered in _reach(matching, g_list, others, units, ch):
+                if ch.joint and g_src is not None:  # so was every place with a line of its own
+                    continue
                 eligible = [u for u in covered
                             if u.rewrite_from < ch.from_date and (u.valid_to is None or u.valid_to >= ch.from_date)]
                 if ch.is_minor:
@@ -92,6 +105,9 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                     if is_resolved(unaffected, g_src, u, ch, decs):
                         continue
                     waiting.add(u)
+                    if ch.from_end:
+                        known = waits.setdefault(doc_id, {})
+                        known[u] = min(known.get(u, ch), ch, key=change_order)
                     pkey = (doc_id, u.chunk_id, u.locator, guide["relation_id"], ch.change_id, ch.from_date)
                     if pkey in seen_pending:
                         continue
@@ -102,30 +118,34 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                     prop_loc = u.locator.split("~", 1)[0] if u.locator else g_src
                     prop_whole = u.locator is None and g_src is None
                     onward.append(Change(doc_root, prop_loc, ch.change_id, ch.from_date, False,
-                                         prop_whole, ch.root_change_id, ch.root_doc_id, ch.unplaced))
+                                         prop_whole, ch.root_change_id, ch.root_doc_id, ch.unplaced, ch.from_end))
             # A text that waits as a whole passes that on: the texts guiding it wait whole too (FR-041 item 2).
             if ch.is_whole_end and waiting and all(
                     u in waiting for u in units if u.valid_to is None or u.valid_to >= ch.from_date):
                 onward = [Change(doc_root, None, ch.change_id, ch.from_date, False, True,
-                                 ch.root_change_id, ch.root_doc_id, whole_text=True)]
+                                 ch.root_change_id, ch.root_doc_id, from_end=True)]
+                whole_from[doc_id] = min(whole_from.get(doc_id, ch.from_date), ch.from_date)
             queue += onward
     return pending, minor_hits
 
 
-def _reach(matching: list[dict], g_list: list[dict], units: list[Unit], ch: Change
+def _reach(matching: list[dict], g_list: list[dict], others: list[dict], units: list[Unit], ch: Change
            ) -> list[tuple[dict, str | None, tuple, list[Unit]]]:
-    """(line, its place in the guiding text, its `unaffected_by`, the units it reaches) for one guiding text."""
+    """(line, its place in the guiding text, its `unaffected_by`, the units it reaches) for one guiding text.
+    `g_list`, `others`: the lines of that text to the changed text, and to every other text."""
     named = [loc for r in g_list if (loc := guide_src(r)) is not None]
+    left_out = only_elsewhere(units, named, [loc for r in others if (loc := guide_src(r)) is not None])
     out = []
     for guide in matching:
         g_src = guide_src(guide)
         covered = [u for u in units if g_src is None or u.locator is None or overlaps(g_src, u.locator)]
-        if g_src is None and named:  # the line for the whole document leaves the places with lines of their own
-            covered = [u for u in covered if u.locator is None or not any(overlaps(p, u.locator) for p in named)]
+        if g_src is None:  # the line for the whole document leaves the places with lines of their own, here or elsewhere
+            covered = [u for u in covered if u not in left_out
+                       and (u.locator is None or not any(overlaps(p, u.locator) for p in named))]
         out.append((guide, g_src, guide.get("unaffected_by") or (), covered))
-    if ch.whole_text:  # the guided text waits as a whole: so does every Điều here, however the lines are written
+    if ch.is_whole_end:  # the guided text ends or waits as a whole: so does every Điều here, whatever the lines say
         reached = {u for *_, covered in out for u in covered}
-        if rest := [u for u in units if u not in reached]:
+        if rest := [u for u in units if u not in reached and u not in left_out]:
             out.append((matching[0], None, (), rest))
     return out
 

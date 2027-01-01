@@ -11,7 +11,6 @@ import csv
 import datetime as dt
 import io
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 
 from intake.catalog import read_catalog, update_row
@@ -20,13 +19,10 @@ from intake.evidence import read_date
 from intake.html_text import SourcePage
 from intake.jsonio import write_bytes_atomic
 from intake.locators import position_unknown
+from intake.status_basis import (EXPIRED, IN_FORCE, NOT_YET, PARTLY, UNKNOWN, Basis, StatusResult, quotes,
+                                 relation_basis)
 from intake.status_reschedule import apply_reschedules, collect_part_ends
 
-IN_FORCE = "con_hieu_luc"
-PARTLY = "het_hieu_luc_mot_phan"
-EXPIRED = "het_hieu_luc_toan_bo"
-NOT_YET = "chua_co_hieu_luc"
-UNKNOWN = "chua_xac_dinh"
 # Phrases of `html_text`. "Ngưng hiệu lực" has no value in spec 001 FR-029: B4 blocks it (`b4_suspension`).
 _PAGE_STATUS = {
     "còn hiệu lực": IN_FORCE,
@@ -41,42 +37,6 @@ _CHANGING = (*_EFFECT_CHANGES, "reschedules", "continues")
 REPORT_COLUMNS = ("id", "official_number", "old_status", "new_status", "evidence", "evidence_file", "date")
 
 
-@dataclass(frozen=True)
-class Basis:
-    """One piece of evidence; `method`, `quote`, `evidence_file` are those of `provenance` (spec 001 FR-014)."""
-
-    kind: str  # "relation", "reschedule", "valid_from", "valid_to", "effective_exception" or "source_page"
-    method: str | None = None
-    quote: str | None = None
-    evidence_file: str | None = None
-    source_doc_id: str | None = None
-    proof: Mapping | None = None  # the provenance it was taken from, when that is stored as it is
-
-    def provenance(self) -> dict:
-        if self.proof:
-            return dict(self.proof)
-        return {"method": self.method, "evidence": self.quote, "evidence_file": self.evidence_file}
-
-
-@dataclass(frozen=True)
-class StatusResult:
-    """`status` is the conclusion (`None`: none reached); `effective_status` falls back to the catalog value.
-
-    `basis` holds the evidence of the conclusion, or the pieces that disagree when `conflict`. `valid_to` is filled
-    only for `het_hieu_luc_toan_bo`; `valid_to_missing` then means B4 reports `missing_required` as `block`.
-    """
-
-    status: str | None
-    effective_status: str
-    status_as_of: str
-    basis: tuple[Basis, ...] = ()
-    conflict: bool = False
-    reason: str = ""
-    valid_to: str | None = None
-    valid_to_basis: Basis | None = None
-    valid_to_missing: bool = False
-
-
 def status_as_of(today: dt.date, override: str | None = None) -> str:
     """`STATUS_AS_OF`: `override` when given, else the later of 2027-01-01 and the run date `today` (R19)."""
     if override:
@@ -88,15 +48,6 @@ def _day(text: str) -> dt.date:
     if len(text) != 10:
         raise ValueError(f"status: ngày phải có dạng YYYY-MM-DD: {text!r}")
     return dt.date.fromisoformat(text)
-
-
-def _relation_basis(relation: Mapping) -> Basis:
-    proof = relation["provenance"]
-    kind = "reschedule" if relation["type"] == "reschedules" else "relation"
-    if not proof.get("evidence_file"):  # recorded from a link a person opened (FR-014)
-        return Basis(kind, proof["method"], proof.get("evidence"), proof.get("source_url"),
-                     relation["source_doc_id"], proof)
-    return Basis(kind, "file_text", proof["evidence"], proof["evidence_file"], relation["source_doc_id"])
 
 
 def _order(relation: Mapping) -> tuple[str, ...]:
@@ -117,11 +68,16 @@ def conclude_status(
     consolidated_through: Collection[str] = (),
     page: SourcePage | None = None,
     page_file: str | None = None,
+    held_status: str | None = None,
+    held_proof: Mapping | None = None,
+    moved_by: Mapping[str, Mapping] | None = None,
 ) -> StatusResult:
     """Apply research R19 to one document.
 
-    `relations` are the checked relations that target this document, shaped as `relation.schema.json`;
+    `relations` are the checked relations that target this document, shaped as `relation.schema.json`, on the days
+    `ingestion.v2_redate.redate` gives them; `moved_by` (`movers`) names the `reschedules` behind a moved day.
     `consolidated_through` is that of a consolidated text. `valid_from` is the checked general date of the text.
+    `held_status`, `held_proof`: `status` and `provenance.status` as the store holds them now.
     """
     if catalog_status not in STATUS:
         raise ValueError(f"status: giá trị danh mục không hợp lệ: {catalog_status!r}")
@@ -145,15 +101,15 @@ def conclude_status(
 
     reschedules = [r for r in relations if r["type"] == "reschedules"]
     eff_vf, vf_basis, eff_vt, vt_basis, resched_clash = apply_reschedules(
-        reschedules, valid_from, started, valid_to, ended_own, part_ends, day_fn=_day, relation_basis=_relation_basis)
+        reschedules, valid_from, started, valid_to, ended_own, part_ends, day_fn=_day, relation_basis=relation_basis)
     for rel in (r for r in relations if r["type"] == "continues" and r.get("effective_to") is not None):
         end = _day(rel["effective_to"])
         if not rel.get("target_locator") and "__pl" not in rel["target_doc_id"]:
             if eff_vt is None or end < _day(eff_vt):
-                eff_vt, vt_basis = rel["effective_to"], _relation_basis(rel)
+                eff_vt, vt_basis = rel["effective_to"], relation_basis(rel)
         elif (loc := rel.get("target_locator") or rel["target_doc_id"]) not in part_ends or end < _day(
                 part_ends[loc][0]):
-            part_ends[loc] = (rel["effective_to"], _relation_basis(rel))
+            part_ends[loc] = (rel["effective_to"], relation_basis(rel))
 
     changes = [r for r in relations if r["type"] in _EFFECT_CHANGES]
     ending = [r for r in changes if r["type"] in _ENDING and not r.get("target_locator") and not r.get("partial")]
@@ -195,7 +151,7 @@ def conclude_status(
         return clash(f"Trang nguồn ghi {printed!r}, không có giá trị status tương ứng", said)
 
     if ended:  # row 1
-        proofs = [_relation_basis(r) for r in ended]
+        proofs = [relation_basis(r) for r in ended]
         if len({r["effective_from"] for r in ended}) > 1:
             return clash("Các quan hệ bãi bỏ, thay thế toàn văn bản ghi ngày khác nhau", *proofs)
         effect = _day(ended[0]["effective_from"])
@@ -217,7 +173,7 @@ def conclude_status(
         return result(NOT_YET, [vf_basis], "Ngày có hiệu lực sau mốc xét")
 
     if changed:  # row 4
-        proofs = [_relation_basis(changed[0])]
+        proofs = [relation_basis(changed[0])]
         if shown and shown != PARTLY:
             return clash("Trang nguồn trái với quan hệ sửa đổi, bãi bỏ một phần", proofs[0], said)
         return result(PARTLY, proofs, "Một số vị trí bị sửa đổi, bãi bỏ, thay thế")
@@ -236,7 +192,7 @@ def conclude_status(
             for relation in ending:
                 effect = _day(relation["effective_from"])
                 if page_end not in (effect - dt.timedelta(days=1), effect):
-                    return clash("Trang nguồn trái ngày với quan hệ bãi bỏ, thay thế", _relation_basis(relation),
+                    return clash("Trang nguồn trái ngày với quan hệ bãi bỏ, thay thế", relation_basis(relation),
                                  said, until)
             if eff_vt is not None:
                 last = _day(eff_vt)
@@ -247,6 +203,13 @@ def conclude_status(
 
     if catalog == NOT_YET and eff_vf is not None:  # row 7
         return result(IN_FORCE, [vf_basis], "Danh mục ghi chưa có hiệu lực nhưng đã đến ngày có hiệu lực")
+
+    if held_status in (EXPIRED, PARTLY) and held_proof:  # the ending it was stored for is now after the mark
+        for relation in changes:
+            if _day(relation["effective_from"]) > mark and quotes(held_proof, relation):
+                move = (moved_by or {}).get(relation.get("relation_id"))
+                return result(IN_FORCE, [relation_basis(move or relation)],
+                              "Quan hệ làm văn bản hết hiệu lực nay có hiệu lực sau mốc xét")
 
     end = page_end.isoformat() if page_end else None
     return result(None, reason="Không có căn cứ, giữ giá trị danh mục", valid_to=end, valid_to_basis=until)

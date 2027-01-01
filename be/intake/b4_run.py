@@ -16,6 +16,7 @@ from intake.b4_relations import check_relations
 from intake.catalog import read_catalog
 from intake.jsonio import inputs_sha256, write_json
 from intake.replace import differs, of_document, stored_files, unreadable
+from intake.status_affected import rescheduled
 
 WORK_FILES = ("intake.json", "structure.json", "text.md", "proposed.meta.json", "proposed.relations.jsonl")
 
@@ -83,10 +84,11 @@ def prepare(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt
     # A source's approved dates or guided law's structure decide relations, so its row makes the report stale.
     guided = {r.get(k) for r in inputs.approved_relations if r.get("type") == "guides"
               for k in ("source_doc_id", "target_doc_id")}
+    guided |= rescheduled(inputs.approved_relations)
     used = [row for row in manifest if any(str(row.get("doc_id")) in line for line in lines)
             or row.get("doc_id") in guided or row.get("consolidates") in guided]
     stored = of_document(manifest, inputs.intake["doc_id"])
-    inputs = replace(inputs, stored=stored)
+    inputs = replace(inputs, stored=stored, manifest=tuple(manifest))
     if differs(inputs.intake, stored, unreadable(inputs.appendices)):  # the approved files the report names
         digest = json.dumps([inputs.inputs_sha256, stored_files(stored)], ensure_ascii=False, sort_keys=True)
         inputs = replace(inputs, inputs_sha256=hashlib.sha256(digest.encode("utf-8")).hexdigest())
@@ -108,7 +110,8 @@ def run_b4(folder: Path, catalog_path: Path, relations_path: Path, *, today: dt.
                                       status_override=status_override)
     check = check_fields(inputs)
     items, checked = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
-    items += affected_items(inputs, checked, manifest, Path(relations_path).parent, Path(catalog_path).parent)
+    items += affected_items(inputs, checked, manifest, Path(relations_path).parent, Path(catalog_path).parent,
+                            meta=check.merged_meta)
     report = build_report(inputs, relation_items=[*relation_items, *items], relations=[*relations, *checked],
                           check=check)
     write_json(Path(folder) / "report.json", report)

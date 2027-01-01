@@ -28,7 +28,8 @@ class Change:
     root_change_id: str | None
     root_doc_id: str
     unplaced: bool = False  # it comes from an `amends` whose place is unknown: listed, but marks no chunk
-    whole_text: bool = False  # passed on by a guiding text that waits as a whole
+    from_end: bool = False  # the chain starts at a text that ends whole
+    joint: bool = False  # several ended texts together make `target_root` wait whole: reaches what no line names
 
 
 @dataclass(frozen=True)

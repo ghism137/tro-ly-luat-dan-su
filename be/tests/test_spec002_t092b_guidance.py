@@ -68,8 +68,9 @@ class ArticleLineToWholeLawTests(_Case):
             with self.subTest(loc=loc):
                 change = _rel(_R1, "replaces" if loc is None else "amends", _LAW_A, loc)
                 labelled, lines = self._run(self._law(), self._doc(_GUIDE), relations=[self._LINE, change])
-                self.assertEqual(labelled, {_GUIDE: ["d2"]})
-                self.assertEqual(self._listed(lines, _GUIDE), ["d2"])
+                expected = _ALL if loc is None else ["d2"]  # the law ends whole: every Điều (FR-041 item 2)
+                self.assertEqual(labelled, {_GUIDE: expected})
+                self.assertEqual(self._listed(lines, _GUIDE), expected)
 
     def test_partial_change_is_only_counted_and_another_article_of_the_law_does_not_match_a_placed_line(self):
         part = _rel(_R1, "amends", _LAW_A, "d55", partial=True)
@@ -101,10 +102,11 @@ class LawEndsWholeTests(_Case):
         labelled, _ = self._run(law, self._doc(_GUIDE), self._circular(), relations=[*_EVERY_ARTICLE, _CIRC_D1])
         self.assertEqual(labelled, {_GUIDE: _ALL, _CIRC: _CIRC_ALL})
 
-    def test_decree_with_lines_for_some_articles_only_is_not_waiting_as_a_whole(self):
-        # FR-041 item 2: without a line for the whole document, only the Điều with a line are listed.
+    def test_decree_with_lines_for_some_articles_only_waits_as_a_whole_when_the_law_ends(self):
+        # FR-041 item 2: the law ends whole, so every Điều of the decree is listed, with or without a line; the
+        # decree then waits as a whole and so does the circular.
         labelled, _ = self._chain(_DECREE_D2, _CIRC_D1, _REPLACED)
-        self.assertEqual(labelled, {_GUIDE: ["d2"], _CIRC: ["d1"]})
+        self.assertEqual(labelled, {_GUIDE: _ALL, _CIRC: _CIRC_ALL})
 
     def test_decree_waiting_for_one_article_only_passes_on_that_article(self):
         amend = _rel(_R1, "amends", _LAW_A, "d54")

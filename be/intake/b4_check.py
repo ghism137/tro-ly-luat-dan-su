@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ingestion.v2_redate import movers, redate
 from intake.b4_appendix import appendix_items
 from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
@@ -26,6 +27,7 @@ from intake.legal_sources import has_link_flag, is_allowed_source, site_of, sour
 from intake.parts import tie_items
 from intake.replace import duplicate_items
 from intake.schemas import validate
+from intake.status_basis import combine_pages
 from intake.status_reschedule import keeps_own_end, own_dates
 from intake.status_rules import UNKNOWN, StatusResult, conclude_status, status_as_of
 
@@ -56,6 +58,7 @@ class Inputs:
     stored: tuple = ()  # this document's rows of `van_ban/manifest.jsonl` (`replace`)
     snapshot_dates: Mapping[str, str] = field(default_factory=dict)  # saved source page -> YYYY-MM-DD
     store: Path | None = None  # `van_ban/` folder, for reading approved law structure
+    manifest: tuple = ()  # every row of `van_ban/manifest.jsonl`: a source's dates decide its relations (R12)
 
 
 @dataclass(frozen=True)
@@ -113,32 +116,24 @@ def _page_checks(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) ->
 
 
 def _conclude(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage], catalog_status: str) -> StatusResult:
-    consolidates = out.meta.get("consolidates")
-    targets = {inputs.intake["doc_id"], consolidates} - {None}
+    doc_id = inputs.intake["doc_id"]
+    targets = {doc_id, out.meta.get("consolidates")} - {None}
+    metas = {**{row["doc_id"]: row for row in inputs.manifest}, doc_id: out.meta}
+    relations = redate(metas, inputs.approved_relations)[1]
+    moved_by = movers(metas, inputs.approved_relations)
+    held = next((row for row in inputs.stored if row["doc_id"] == doc_id), {})
 
     def conclude(name: str | None = None) -> StatusResult:
         return conclude_status(
             status_as_of=status_as_of(inputs.today, inputs.status_override), catalog_status=catalog_status,
             **own_dates(out.meta, out.provenance, inputs.intake["file_name"]),
-            relations=[r for r in inputs.approved_relations if r["target_doc_id"] in targets],
+            relations=[r for r in relations if r["target_doc_id"] in targets],
             consolidated_through=out.meta.get("consolidated_through") or (),
-            page=pages.get(name), page_file=name,
+            page=pages.get(name), page_file=name, held_status=held.get("status"),
+            held_proof=(held.get("provenance") or {}).get("status"), moved_by=moved_by,
         )
 
     return combine_pages(conclude, pages, catalog_status)
-
-
-def combine_pages(conclude, pages: Mapping[str, SourcePage], catalog_status: str) -> StatusResult:
-    """One conclusion from `conclude(page name)` over every saved page; pages that disagree give none."""
-    results = [conclude(name) for name in sorted(pages)] or [conclude()]
-    clashes = [r for r in results if r.conflict]
-    reached = [r for r in results if r.status is not None]
-    if clashes:
-        return clashes[0]
-    if len({(r.status, r.valid_to) for r in reached}) > 1:
-        return StatusResult(None, catalog_status or UNKNOWN, results[0].status_as_of, conflict=True,
-                            reason="Các bản lưu trang nguồn ghi tình trạng khác nhau")
-    return reached[0] if reached else results[0]
 
 
 def apply_status(out: Merge, inputs: Inputs, pages: Mapping[str, SourcePage]) -> tuple[StatusResult, bool]:

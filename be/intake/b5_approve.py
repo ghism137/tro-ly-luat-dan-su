@@ -33,7 +33,7 @@ from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_
 from intake.parts import file_list
 from intake.replace import considered, differs, of_document, unreadable
 from intake.schemas import load_schemas
-from intake.status_affected import own_file_names, reached
+from intake.status_affected import follows_reschedules, own_file_names, reached, rescheduled
 from intake.status_rules import record_status, status_as_of
 
 __all__ = ["ApproveError", "Approved", "approve"]
@@ -164,12 +164,17 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
 
     # Documents the relations of this one reach, before or after; a stopped run may have dropped some already.
     removed = [r for r in pending.get("relations", {}).values() if r]
-    targets = reached({k: v[0] for k, v in after.items()}, [*mine, *merged.relations, *removed])
+    stored_after = {k: v[0] for k, v in after.items()}
+    changed = [*mine, *merged.relations, *removed]
+    # A `reschedules` also reconsiders what the moved document's relations target, but not this one (R19).
+    follows = reached(stored_after, follows_reschedules(changed, [*linked, *mine, *removed])) - {doc_id}
+    targets = reached(stored_after, changed) | follows
     affected = targets | (set() if merged.status_by_person else {doc_id})
     catalogs = read_catalogs(root / "danh_muc", undo.get("catalog", {}))
     lost = {r["target_doc_id"] for r in [*mine, *removed] if r["relation_id"] not in new_relations}
     statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
-                                 today=day, override=override, own_by_person=merged.status_by_person)
+                                 today=day, override=override, own_by_person=merged.status_by_person,
+                                 moved=rescheduled(changed))
     place_appendices(after, manifest, doc_id, list(merged.appendices),
                      lambda record: checked_row(with_generated(record, linked)))
     catalog_path = root / "danh_muc" / catalog_name(catalog_id)

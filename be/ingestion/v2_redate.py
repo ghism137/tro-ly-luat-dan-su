@@ -1,9 +1,10 @@
 """Relations of an amender whose own first day was moved by `reschedules` (spec 002 T092, research R12).
 
     redate(metas, relations) -> (metas, relations); those that follow the moved day carry the new one
+    movers(metas, relations) -> {relation_id: the `reschedules` that moved it}
 
-Neither file is touched: the quotes of `relations.jsonl` state the old day. Chunk dates, the day D of FR-041 and the
-B4 checks all read both through here. Running it twice changes nothing more.
+Neither file is touched: the quotes of `relations.jsonl` state the old day. Chunk dates, the day D of FR-041, the
+B4 checks and the `status` conclusion (R19) all read both through here. Running it twice changes nothing more.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from datetime import date, timedelta
 
 from intake.locators import contains, depth, is_range
 
-from .v2_validity_dates import apply_whole_reschedules, exc_start, reschedule_conflict, reschedules_on, target_of
+from .v2_validity_dates import exc_start, reschedule_conflict, reschedules_on, target_of
 
 _DATED_BY_SOURCE = ("amends", "supplements", "repeals", "replaces", "ends_guidance")
 _ENDING = ("repeals", "replaces", "ends_guidance")
@@ -26,30 +27,53 @@ def _holds(outer: str, inner: str) -> bool:
         return False
 
 
-def _new_day(relation: Mapping, metas: Mapping[str, Mapping], reschedules: list[dict]) -> str | None:
-    """The day `relation` takes effect when its source was moved, else `None`."""
+def _rank(position: str) -> tuple[int, bool]:
+    """How narrow a position is, as the chunk dates compare them."""
+    return depth(position), not is_range(position)
+
+
+def _new_day(relation: Mapping, metas: Mapping[str, Mapping], reschedules: list[dict]
+             ) -> tuple[str, Mapping] | None:
+    """`(day, reschedules)`: the day `relation` takes effect when its source was moved, and what moved it."""
     if relation["type"] not in _DATED_BY_SOURCE:
         return None
     doc_id, _, appendix = relation["source_doc_id"].partition("__pl")
     meta = metas.get(doc_id)
     old = meta.get("valid_from") if meta else None
-    if not old or relation.get("effective_from") != old:  # another day than the general one is a day of its own
+    if not old:
         return None
     position = f"pl{appendix}" if appendix else relation.get("source_locator")
-    if position and any(_holds(loc, position) for entry in meta.get("effective_exceptions") or ()
-                        if exc_start(entry, old) is not None for loc in entry["locators"]):
+    own = [(loc, start) for entry in meta.get("effective_exceptions") or () if position
+           if (start := exc_start(entry, old)) is not None for loc in entry["locators"] if _holds(loc, position)]
+    # A position with a day of its own had that day, and only a decision aimed at that very place moves it: one for
+    # the whole text, or for a wider place, does not. Any other position had the general day.
+    place, day = max(own, key=lambda p: (_rank(p[0]), p[1], p[0])) if own else (None, old)
+    if relation.get("effective_from") != day:  # the quote states another day
         return None
     moves = reschedules_on(meta, reschedules)
     if reschedule_conflict(moves):  # the source is blocked for it: no day is better than the other
         return None
-    new = apply_whole_reschedules(moves, [], [], old)
-    narrow = [(target_of(m)[1], m) for m in moves
-              if position and m.get("new_valid_from") is not None and target_of(m)[1] is not None
-              and _holds(target_of(m)[1], position)]
+    starts = [m for m in moves if m.get("new_valid_from") is not None]
+    order = lambda m: (m["effective_from"], m.get("relation_id") or "")  # a row a reviewer adds has no id yet
+    narrow = [m for m in starts if position and (loc := target_of(m)[1]) is not None and _holds(loc, position)
+              and (place is None or _holds(place, loc))]
     if narrow:  # the most specific position wins, as for the chunks of the source itself
-        new = max(narrow, key=lambda p: (depth(p[0]), not is_range(p[0]), p[0], p[1]["effective_from"],
-                                         p[1]["relation_id"]))[1]["new_valid_from"]
-    return None if new == old else new
+        move = max(narrow, key=lambda m: (_rank(target_of(m)[1]), target_of(m)[1], order(m)))
+    else:
+        whole = [m for m in starts if target_of(m)[1] is None] if place is None else []
+        move = max(whole, key=order, default=None)
+    if move is None or move["new_valid_from"] == day:
+        return None
+    return move["new_valid_from"], move
+
+
+def movers(metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> dict[str, Mapping]:
+    """`relation_id` -> the `reschedules` that moved it. `relations` as stored, not yet redated."""
+    relations = list(relations)
+    reschedules = [r for r in relations if r["type"] == "reschedules"]
+    if not reschedules:
+        return {}
+    return {r["relation_id"]: found[1] for r in relations if (found := _new_day(r, metas, reschedules))}
 
 
 def _day_before(day: str) -> str:
@@ -78,7 +102,8 @@ def redate(metas: Mapping[str, Mapping], relations: Iterable[dict]) -> tuple[dic
         return dict(metas), relations
     out, ended = [], []
     for relation in relations:
-        day = _new_day(relation, metas, reschedules)
+        found = _new_day(relation, metas, reschedules)
+        day = found[0] if found else None
         out.append(relation if day is None else {**relation, "effective_from": day})
         whole = not relation.get("target_locator") and not relation.get("partial")
         if day is not None and whole and relation["type"] in _ENDING:

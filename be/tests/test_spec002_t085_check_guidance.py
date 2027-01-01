@@ -127,7 +127,8 @@ class CountingTests(_Case):
         law = self._law(valid_to="2097-02-28")
         repeal = _rel(_R1, "replaces", _LAW_A, None)
         _, report = self._report(law, self._doc(_GUIDE), relations=[_GUIDES, repeal])
-        self.assertEqual([(x["locator"], x["change"]) for x in report["guidance_pending"]], [("d2", _R1)])
+        self.assertEqual([(x["locator"], x["change"]) for x in report["guidance_pending"]],
+                         [(loc, _R1) for loc in ("d1", "d2", "d3")])
 
     def test_part_whose_last_day_is_d_is_listed_and_one_ending_before_d_is_not(self):
         law, guide = self._law(), self._doc(_GUIDE)

@@ -8,10 +8,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+from ingestion.v2_redate import movers, redate
 from intake.b4_check import Inputs
 from intake.b4_items import WARN, item
-from intake.status_affected import (Outcome, judge, listed_rows, own_file_names, reached, read_catalogs,
-                                    saved_pages)
+from intake.status_affected import (Outcome, follows_reschedules, judge, listed_rows, own_file_names, reached,
+                                    read_catalogs, rescheduled, saved_pages)
 from intake.status_rules import EXPIRED, status_as_of
 
 KEY_PREFIX = "status|"
@@ -42,8 +43,9 @@ def _entry(doc_id: str, row: Mapping | None, listed: list, found: Outcome) -> di
 
 
 def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Iterable[Mapping], store: Path,
-                   catalog_folder: Path, *, undo: Mapping | None = None) -> list[dict]:
-    """`relations`: those of this document that passed; `store`: `van_ban/`; `manifest`: its rows.
+                   catalog_folder: Path, *, meta: Mapping, undo: Mapping | None = None) -> list[dict]:
+    """`relations`: those of this document that passed; `meta`: its merged meta; `store`: `van_ban/`; `manifest`:
+    its rows.
 
     `undo` (B5 only): the catalog cells an unfinished approval changed.
     """
@@ -55,20 +57,24 @@ def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Itera
     after = {r["relation_id"]: r for r in relations}
     # A row another document owns stays as it is stored, also when this one states the same relation.
     after.update({r["relation_id"]: r for r in stored if r["provenance"].get("evidence_file") not in own})
-    affected = reached(rows, [*mine, *relations]) - {doc_id}
+    every, changed = list(after.values()), [*mine, *relations]
+    affected = reached(rows, [*changed, *follows_reschedules(changed, every)]) - {doc_id}
     if not affected:
         return []
     catalogs = read_catalogs(catalog_folder, undo or {})
     mark = status_as_of(inputs.today, inputs.status_override)
+    metas = {**rows, doc_id: meta}
+    days, moved_by, moved = redate(metas, every)[1], movers(metas, every), rescheduled(changed)
     out = []
     for target in sorted(affected):
         row, listed = rows.get(target), listed_rows(catalogs, target)
         if row is None and not listed:
             continue
-        found = judge(target, row, listed, after.values(), lambda: saved_pages(store.parent, row) if row else {},
-                      mark)
-        # No basis at all and nothing to write is not worth an entry; evidence that disagrees is.
-        if found.undecided and not found.conflict:
+        found = judge(target, row, listed, days, lambda: saved_pages(store.parent, row) if row else {},
+                      mark, moved_by=moved_by, moved=moved)
+        # No basis at all and nothing to write is not worth an entry; evidence that disagrees is, and so is an
+        # ending that was moved away from a status nobody can now prove.
+        if found.undecided and not found.conflict and not found.stale:
             continue
         if found.reason or found.row_differs or found.catalog:
             out.append(_entry(target, row, listed, found))

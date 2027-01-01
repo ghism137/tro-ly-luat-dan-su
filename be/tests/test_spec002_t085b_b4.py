@@ -266,7 +266,7 @@ class GuidanceB4Tests(b5.DataCase):
         self.assertEqual(len(affected), 1)
         self.assertIn("from=2097-03-01", affected[0]["detail"])
 
-        # Adding continues in B5 clears guidance_affected on re-run of B4
+        # Adding continues for d2 in B5 clears d2 on re-run of B4; the law ended whole, so the other Điều still wait
         cont = {"type": "continues", "source_doc_id": ADMIN_ID, "source_locator": None,
                 "target_doc_id": GUIDE_ID, "target_locator": "d2", "effective_from": None,
                 "resolves": {"change": None, "from": "2097-03-01"},
@@ -275,7 +275,9 @@ class GuidanceB4Tests(b5.DataCase):
         self.item("LD-02", GUIDE_NUM, body=self._guide_body(), content=b"v2",
                   effect="Nghị định này có hiệu lực từ ngày 01/06/2095.", day="2095-06-01",
                   row={"download_status": "da_duyet"}, lines=(g_line,))
-        self.assertEqual([i for i in self.report("LD-02")["items"] if i["code"] == GUIDANCE_AFFECTED], [])
+        affected = [i for i in self.report("LD-02")["items"] if i["code"] == GUIDANCE_AFFECTED]
+        self.assertEqual(len(affected), 1)
+        self.assertIn("(tại d1, d3, d4)", affected[0]["detail"])
 
 
 if __name__ == "__main__":

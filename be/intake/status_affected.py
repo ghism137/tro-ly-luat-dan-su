@@ -6,18 +6,20 @@ B4 reports what this module concludes and B5 writes it, so both follow one rule.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from intake.b4_check import combine_pages
+from ingestion.v2_validity_dates import target_of
 from intake.b5_review import ApproveError
 from intake.catalog import read_catalog, row_doc_id
 from intake.check_catalog import STATUS
 from intake.html_text import read_snapshot
 from intake.legal_sources import site_of
+from intake.status_basis import PARTLY, combine_pages, quotes
 from intake.status_reschedule import keeps_own_end, own_dates
-from intake.status_rules import _CHANGING, EXPIRED, UNKNOWN, StatusResult, conclude_status
+from intake.status_rules import (_CHANGING, _EFFECT_CHANGES, _ENDING, EXPIRED, UNKNOWN, StatusResult,
+                                 conclude_status)
 
 _COURT = ("an_le", "ban_an", "giai_dap")
 _APPENDIX_ID = re.compile(r"__pl[0-9]{2}$")
@@ -80,6 +82,28 @@ def reached(rows: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[st
     return {doc_id for doc_id in found if not _APPENDIX_ID.search(doc_id)}
 
 
+def rescheduled(relations: Iterable[Mapping]) -> set[str]:
+    """Documents whose days a `reschedules` of `relations` sets."""
+    return {target_of(r)[0] for r in relations if r.get("type") == "reschedules"}
+
+
+def follows_reschedules(changed: Iterable[Mapping], relations: Iterable[Mapping]) -> list[Mapping]:
+    """The relations to reconsider when the `reschedules` among `changed` are approved, changed or dropped: those
+    whose source is a document it dates, as what they target may now change at another time (R19)."""
+    moved = rescheduled(changed)
+    return [r for r in relations if r["source_doc_id"].partition("__pl")[0] in moved]
+
+
+def without_derived_end(row: Mapping, relations: Iterable[Mapping]) -> Mapping:
+    """`row` without a `valid_to` an earlier status step copied from one of `relations`: it is not the text's own
+    day, also when that relation was recorded by a link and so names no file."""
+    proof = row["provenance"].get("valid_to")
+    if not proof or proof.get("evidence_file") == row["file_name"] \
+            or not any(r["type"] in _ENDING and quotes(proof, r) for r in relations):
+        return row
+    return {**row, "valid_to": None, "provenance": {k: v for k, v in row["provenance"].items() if k != "valid_to"}}
+
+
 def listed_rows(catalogs: Iterable[tuple[Path, Mapping]], doc_id: str) -> list[tuple[Path, Mapping]]:
     return [(p, c) for p, c in catalogs if row_doc_id(c) == doc_id and c["download_status"] != "bo_qua"]
 
@@ -99,35 +123,51 @@ class Outcome:
     reason: str = ""
     undecided: bool = False
     conflict: bool = False
+    stale: bool = False  # the stored ending was moved past the mark and nothing proves the new status
+    base: Mapping | None = None  # the stored meta to write the conclusion into
 
 
 def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Mapping],
-          pages_of: Callable[[], Mapping], mark: str, *, dropped: bool = False) -> Outcome:
-    """`row`: the stored meta, `None` when only the catalog has the document; `relations`: all after approval.
+          pages_of: Callable[[], Mapping], mark: str, *, dropped: bool = False,
+          moved_by: Mapping[str, Mapping] | None = None, moved: Collection[str] = ()) -> Outcome:
+    """`row`: the stored meta, `None` when only the catalog has the document; `relations`: all after approval, on
+    the days `redate` gives them; `moved_by`: its `movers`; `moved`: also the documents a `reschedules` dated until
+    this approval.
 
     `dropped`: the document loses a relation, so keeping its old status is worth a word.
     """
+    relations = list(relations)
     current = row["status"] if row else listed[0][1]["status"]
     if current not in STATUS:
         return Outcome(current, reason="status trong danh mục không hợp lệ")
     targets = {doc_id, row.get("consolidates") if row else None} - {None}
     hits = [r for r in relations if r["target_doc_id"] in targets and r["type"] in _CHANGING]
     pages = pages_of()
-    dates = own_dates(row, row["provenance"], row["file_name"]) if row else {}
+    base = without_derived_end(row, hits) if row else None
+    dates = own_dates(base, base["provenance"], base["file_name"]) if row else {}
+    held = {"held_status": row["status"], "held_proof": row["provenance"].get("status")} if row else {}
 
     def conclude(name: str | None = None) -> StatusResult:
         return conclude_status(
             status_as_of=mark, catalog_status=current, **dates, relations=hits,
-            consolidated_through=(row or {}).get("consolidated_through") or (), page=pages.get(name), page_file=name)
+            consolidated_through=(row or {}).get("consolidated_through") or (), page=pages.get(name), page_file=name,
+            **held, moved_by=moved_by)
 
     result = combine_pages(conclude, pages, current)
     if result.status is None:
+        moved = {*moved, *rescheduled(relations)}
+        if not result.conflict and current in (EXPIRED, PARTLY) and any(
+                r["type"] in _EFFECT_CHANGES and r["effective_from"] > mark
+                and r["source_doc_id"].partition("__pl")[0] in moved for r in hits):
+            return Outcome(current, undecided=True, stale=True, reason="quan hệ làm văn bản hết hiệu lực đã được dời "
+                           "sang sau mốc xét, không đủ căn cứ để tự đổi status")
         return Outcome(current, reason=result.reason if hits or dropped else "", undecided=True,
                        conflict=result.conflict)
-    differs = bool(row) and (result.status != row["status"]
-                             or (result.status == EXPIRED and row["valid_to"] != result.valid_to
-                                 and not keeps_own_end(row, row["provenance"], row["file_name"], result)))
+    differs = bool(row) and (
+        result.status != row["status"] or (base is not row and result.status != EXPIRED)
+        or (result.status == EXPIRED and row["valid_to"] != result.valid_to
+            and not keeps_own_end(base, base["provenance"], base["file_name"], result)))
     if differs and result.valid_to_missing:
         return Outcome(current, reason="hết hiệu lực toàn bộ nhưng không suy ra được valid_to")
     catalog = tuple((p, c) for p, c in listed if result.status != (c["status"] or UNKNOWN))
-    return Outcome(current, result, differs, catalog)
+    return Outcome(current, result, differs, catalog, base=base)

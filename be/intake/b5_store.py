@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingestion.v2_manifest import _date_errors
+from ingestion.v2_redate import movers, redate
 from intake.b4_expiry_dates import extra_date_errors
 from intake.b4_repeal import ENDING
 from intake.b5_review import ApproveError
@@ -152,29 +153,33 @@ def _apply(row: dict, result: StatusResult, day: str) -> dict:
 
 def conclude_affected(root: Path, rows: Rows, relations: list[dict], affected: set[str], own: str,
                       own_pages: Mapping, catalogs: list, dropped: set[str], *, day: str, today,
-                      override: str | None, own_by_person: bool = False) -> Statuses:
+                      override: str | None, own_by_person: bool = False,
+                      moved: Collection[str] = ()) -> Statuses:
     """Conclude `status` again for `affected` (research R19). Changes `rows` in place; no conclusion changes nothing.
 
     `dropped`: targets that lose a relation; without a conclusion their old status stays, so a person is told.
     Without a conclusion `own` keeps the status this approval has just settled, so it is not listed; evidence that
-    disagrees is, unless the reviewer decided the status (`own_by_person`).
+    disagrees is, unless the reviewer decided the status (`own_by_person`). `moved`: documents a `reschedules` of
+    this approval dates, or dated until it.
     """
     out, mark = Statuses(), status_as_of(today, override)
+    metas = {key: value[0] for key, value in rows.items()}
+    days, moved_by = redate(metas, relations)[1], movers(metas, relations)
     for doc_id in sorted(affected):
         row = rows[doc_id][0] if doc_id in rows else None
         listed = listed_rows(catalogs, doc_id)
         if row is None and not listed:
             continue
-        found = judge(doc_id, row, listed, relations,
+        found = judge(doc_id, row, listed, days,
                       lambda: own_pages if doc_id == own else saved_pages(root, row) if row else {}, mark,
-                      dropped=doc_id in dropped)
+                      dropped=doc_id in dropped, moved_by=moved_by, moved=moved)
         if found.result is None:
             settled = doc_id == own and found.undecided and (own_by_person or not found.conflict)
             if found.reason and not settled:
                 out.unconcluded.append(f"{doc_id}: {found.reason}")
             continue
         if found.row_differs:
-            rows[doc_id] = (checked_row(_apply(row, found.result, day)), None)
+            rows[doc_id] = (checked_row(_apply(found.base, found.result, day)), None)
         if doc_id != own:
             out.changes += [(p, c["id"], found.result) for p, c in found.catalog]
     return out

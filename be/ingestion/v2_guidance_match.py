@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 from intake.b4_guidance_refs import article_of
 from intake.locators import contains, overlaps
 
-from .v2_guidance_dates import Change, Unit
+from .v2_guidance_dates import Change, Unit, family_root
 from .v2_validity_dates import target_of
 
 
@@ -20,6 +20,46 @@ def _same_article(a: str, b: str) -> bool:
 def guide_src(guide: Mapping) -> str | None:
     _, _, appendix = guide["source_doc_id"].partition("__pl")
     return f"pl{appendix}" if appendix else guide.get("source_locator")
+
+
+def only_elsewhere(units: Iterable[Unit], here: list[str], elsewhere: list[str]) -> set[Unit]:
+    """Units of a Điều (or appendix) whose `guides` lines all go to other texts: the end of this one does not list
+    them (FR-041 item 2). `here`, `elsewhere`: places of the guiding text that have a line to it, or to others."""
+    out = set()
+    for unit in units:
+        if unit.locator is None:
+            continue
+        article = article_of(unit.locator.split("~", 1)[0])
+        if any(overlaps(p, article) for p in elsewhere) and not any(overlaps(p, article) for p in here):
+            out.add(unit)
+    return out
+
+
+def joint_end(waits: Mapping[str, Mapping[Unit, Change]], units_by_doc: Mapping[str, list[Unit]],
+              whole_from: Mapping[str, str], metas: Mapping[str, Mapping]) -> tuple[str, Change] | None:
+    """The earliest text all of whose parts wait, each for a text that ended whole, though no single ended text
+    makes all of them wait. Its day is the first on which every part waits (FR-041 item 2).
+
+    `waits`: part -> the earliest change it waits for; `whole_from`: texts already passed on whole, and since when."""
+    found = []
+    for doc_id, by_unit in waits.items():
+        for day in sorted({ch.from_date for ch in by_unit.values()}):
+            if whole_from.get(doc_id, "9999-12-31") <= day:
+                break
+            live = [u for u in units_by_doc[doc_id] if u.valid_to is None or u.valid_to >= day]
+            if all(u in by_unit and by_unit[u].from_date <= day for u in live):
+                last = min((ch for ch in by_unit.values() if ch.from_date == day), key=change_order)
+                found.append((day, doc_id, last))
+                break
+    if not found:
+        return None
+    day, doc_id, last = min(found, key=lambda f: f[:2])
+    return doc_id, Change(family_root(doc_id, metas), None, last.change_id, day, False, True, last.root_change_id,
+                          last.root_doc_id, from_end=True, joint=True)
+
+
+def change_order(ch: Change) -> tuple[str, str, str]:
+    return ch.from_date, ch.change_id or "", ch.root_doc_id
 
 
 def matches_guides(guide: Mapping, ch: Change, has_per_article: bool) -> bool:
