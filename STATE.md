@@ -47,8 +47,8 @@ Nhật ký:
 
 **Cập nhật:** 2027-01-01 · **Nhánh:** `ide/fix-parser-hieu-luc` (PR #129) · **Handoff:** [2027-01-01-02](docs/handoffs/2027-01-01-02-parser-t092-done-t093-next.md)
 
-- **Đang dở:** PR #129 mới có T092 phần A; phần B đã commit trên máy, chưa push. Còn năm việc sau review, xem handoff mục 6.
-- **Tiếp theo:** đưa phần B lên PR, sửa lỗi bỏ sót câu tự hết hiệu lực; rồi T093, kiểm độc lập T092 cùng T093 (từ 05/01), sau cùng là T024.
+- **Đang dở:** T092 xong cả hai phần, lỗi từ review đã sửa (PR #129). T093 đã có trong spec, chưa viết code, chờ duyệt model.
+- **Tiếp theo:** viết T093; kiểm độc lập T092 cùng T093 (từ 05/01), sửa lỗi; sau cùng là T024.
 - **Chờ người khác:** người lập đáp án T074; phiên `crawl` lo bản lưu trang nguồn của LD-111 trước T024.
 
 Nhật ký:
@@ -109,7 +109,7 @@ Nhật ký:
 | `crawl` | #92, #94 | Dùng kết quả tra cũ của Claude làm lượt thứ hai cho 39 dòng lao động P0, P1 (hiện hai lượt đều là Gemini) không? |
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
-| `parser` | PR #129 | Cho phép commit, push phần B và các sửa đổi sau review; sửa skill `intake-b3` cho khớp FR-016 ý 2 ([handoff 2027-01-01-02](docs/handoffs/2027-01-01-02-parser-t092-done-t093-next.md) mục 6) |
+| `parser` | T093 | Duyệt bảng model để viết code T093 và để kiểm gộp T093 cùng T092 |
 | `parser` | #117 | Chốt năm điểm còn lại (4, 6, 7, 8, 9) |
 | `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | T074, T083, T086 | Ai lập đáp án? Người này không xem kết quả của máy, và không duyệt B5 của cùng văn bản |
@@ -126,7 +126,7 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2027-01-01 20:08, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2027-01-01 20:56, `python .Agent/scripts/status.py --write`)
 
 **Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 1 PR mở · 4 worktree trên máy này
 
@@ -136,7 +136,7 @@ Nhật ký:
 |---|---|---|---|---|---|---|---|
 | `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −91 | — | — | — |
 | `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −91 | — | — | — |
-| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T092) | 5/73 | +31 / −4 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T092) | 5/74 | +37 / −0 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
 | `ide/fix-parser-luat-moi` | fix-parser-luat-moi | — | 0/0 | +0 / −16 | — | — | — |
 
 ### Agent đang giữ việc
@@ -197,7 +197,8 @@ Nhật ký:
 
 - `ide/chore-handoff-crawl` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
 - `ide/chore-handoff-kiem-pr` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
-- `ide/fix-parser-hieu-luc` khóa của opus đã 3 giờ: còn làm hay quên trả?
+- `ide/fix-parser-hieu-luc` T093 có 2 commit nhưng tasks.md chưa ghi trạng thái
+- `ide/fix-parser-hieu-luc` khóa của opus đã 4 giờ: còn làm hay quên trả?
 <!-- status:end -->
 
 ## Đi sâu
