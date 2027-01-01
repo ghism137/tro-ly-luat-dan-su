@@ -22,6 +22,7 @@ from data_paths import data_root
 from intake import b4_appendix
 from intake.b4_run import WORK_FILES, prepare
 from intake.b5_appendix import is_separate, place_appendices
+from intake.b5_lapsed import retired
 from intake.b5_merge import Merged, linked_rows, merge_review
 from intake.b5_review import (ApproveError, check_approver, check_missing_snapshot, check_review, check_source_page,
                               read_record, tidy_name)
@@ -123,7 +124,8 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
         raise ApproveError(f"dòng danh mục có download_status = {row['download_status']!r}, không duyệt")
     by = check_approver(by, row.get("assignee") or "", self_approve, crawler=inputs.intake.get("crawler") or "")
     check_source_page(folder, inputs.intake, row, self_approve=self_approve)
-    review = check_review(review_record, report, report_sha, catalog_id, lines=lines, linked=linked_rows(inputs))
+    review = check_review(review_record, report, report_sha, catalog_id, lines=lines,
+                          linked=linked_rows(inputs, report["items"]))
     check_seen(inputs, lines, manifest_rows, report, store, undo.get("catalog"))
 
     doc_id = inputs.intake["doc_id"]
@@ -144,12 +146,12 @@ def _plan(catalog_id: str, by: str, root: Path, today: dt.date, override: str | 
     own_files = own_file_names((inputs.intake, old))
     merged = merge_review(inputs, lines, manifest_rows, report, review, own_files, today=day)
     return _build(root, catalog_id, by, day, override, inputs, merged, manifest, relations, own_files, keys, undo,
-                  pending)
+                  pending, report["items"])
 
 
 def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | None, inputs, merged: Merged,
            manifest: dict, relations: dict, own_files: set[str], keys: dict, undo: Mapping,
-           pending: Mapping) -> _Plan:
+           pending: Mapping, items: list[dict]) -> _Plan:
     doc_id, folder, stamp = inputs.intake["doc_id"], root / "xu_ly" / catalog_id, day.isoformat()
     meta = {**merged.meta, "verified_by": by} | ({"self_approved": True} if keys.get("self_approve") else {})
     if merged.accepted:
@@ -176,7 +178,9 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     affected = targets | (set() if merged.status_by_person else {doc_id})
     catalogs = read_catalogs(root / "danh_muc", undo.get("catalog", {}))
     lost = targets_of([r for r in [*mine, *removed] if r["relation_id"] not in new_relations], stored_after)
-    statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
+    ended = retired(before[0], [*mine, *removed], items, new_relations)  # a dropped decision takes its writing back
+    statuses = conclude_affected(root, after, [*linked, *ended], affected, doc_id, merged.pages, catalogs, lost,
+                                 day=stamp,
                                  today=day, override=override, own_by_person=merged.status_by_person,
                                  moved=rescheduled(changed, stored_after))
     place_appendices(after, manifest, doc_id, list(merged.appendices),

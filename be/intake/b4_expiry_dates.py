@@ -16,6 +16,10 @@ OWN = "own_expiry_missing"
 _END_UNTIL = re.compile(r"(?:cho\s+)?đến(?:\s+hết)?(?:\s+ngày)?\s*$", re.I)
 _END_BEFORE = re.compile(
     r"(?:đến\s+trước|hết\s+hiệu\s+lực(?:\s+một\s+phần)?[^;.]*?(?:kể\s+)?từ)(?:\s+ngày)?\s*$", re.I)
+# Read for `valid_to` only, of a text or of an `effective_exceptions` item (FR-016 ý 12, research R7).
+_GONE_BEFORE = re.compile(
+    r"(?:chấm\s+dứt|không\s+còn)\s+hiệu\s+lực(?:\s+thi\s+hành)?\s*,?\s*(?:kể\s+)?từ\s+ngày\s*$", re.I)
+_END_YEAR = re.compile(r"đến\s+hết\s+năm\s+(\d{4})(?!\d)", re.I)
 _START_LEAD = re.compile(
     r"(?:có\s+hiệu\s+lực(?:\s+thi\s+hành)?|thi\s+hành|áp\s+dụng|(?<=được\s)thực\s+hiện)"
     r"(?:\s+(?:kể|bắt\s+đầu))?(?:\s+từ|\s+vào)?(?:\s+ngày|\s*:)*\s*$", re.I)
@@ -27,12 +31,18 @@ _MINUS_ONE = re.compile(r"(?:trước|(?:kể\s+)?từ)(?:\s+ngày)?\s*$", re.I)
 _EXPIRY_BEFORE = re.compile(r"hết\s+hiệu\s+lực[^;.]*$", re.I)
 
 
-def scan_effect_dates(quote: str) -> tuple[set[dt.date], set[dt.date], bool]:
-    """Return `(start_dates, end_dates, has_bad_date)` from a period or expiry quote."""
+def scan_effect_dates(quote: str, own_end: bool = False) -> tuple[set[dt.date], set[dt.date], bool]:
+    """Return `(start_dates, end_dates, has_bad_date)` from a period or expiry quote. `own_end`: the quote is that of
+    a `valid_to`, which may also be "đến hết năm N", or "chấm dứt, không còn hiệu lực từ ngày X" (X - 1)."""
     text = join_numbers(normalize(quote))
     starts: set[dt.date] = set()
     ends: set[dt.date] = set()
     bad = False
+    for match in _END_YEAR.finditer(text) if own_end else ():
+        try:
+            ends.add(dt.date(int(match[1]), 12, 31))
+        except ValueError:
+            bad = True
     for match in _DATE.finditer(text):
         day = _date_of(match)
         if day is None:
@@ -41,7 +51,8 @@ def scan_effect_dates(quote: str) -> tuple[set[dt.date], set[dt.date], bool]:
         before, after = text[:match.start()], text[match.end():]
         if _END_UNTIL.search(before):
             ends.add(day)
-        elif _END_BEFORE.search(before) or (_MINUS_ONE.search(before) and _ENDS_LATER.search(after)):
+        elif (_END_BEFORE.search(before) or (own_end and _GONE_BEFORE.search(before))
+              or (_MINUS_ONE.search(before) and _ENDS_LATER.search(after))):
             ends.add(day - dt.timedelta(days=1))
         elif ((_START_LEAD.search(before) or _AFTER_EFFECT.search(before) or _AFTER_APPLY.search(before))
               and not _EXPIRY_BEFORE.search(before)):
@@ -59,15 +70,16 @@ def read_period_start_date(quote: str) -> dt.date | None:
     return next(iter(starts)) if not bad and len(starts) == 1 else None
 
 
-def end_date_matches(value: object, quote: str) -> bool:
-    """`valid_to` is the last day in force: `đến hết ngày X` = X, `hết hiệu lực kể từ ngày X` = X - 1."""
+def end_date_matches(value: object, quote: str, own_end: bool = False) -> bool:
+    """`valid_to` is the last day in force: `đến hết ngày X` = X, `hết hiệu lực kể từ ngày X` = X - 1. `own_end`:
+    as in `scan_effect_dates`."""
     if not isinstance(value, str):
         return False
     try:
         target = dt.date.fromisoformat(value)
     except ValueError:
         return False
-    starts, ends, bad = scan_effect_dates(quote)
+    starts, ends, bad = scan_effect_dates(quote, own_end)
     if bad:
         return False
     if ends:
@@ -106,7 +118,7 @@ def effective_exception_failure(entry: Mapping, files, tree: Collection[str], *,
         if missing:
             return "value_mismatch", "Văn bản không có vị trí: " + ", ".join(missing)
     quote = proof["evidence"]
-    starts, ends, bad = scan_effect_dates(quote)
+    starts, ends, bad = scan_effect_dates(quote, own_end=True)
     if bad:
         return "value_mismatch", "Câu trích chứa ngày không có thật"
     if starts:
@@ -132,7 +144,7 @@ def effective_exception_failure(entry: Mapping, files, tree: Collection[str], *,
     if ends:
         if len(ends) != 1 or next(iter(ends)) != end_day:
             return "value_mismatch", "valid_to khác ngày kết thúc ghi trong câu trích"
-    elif not end_date_matches(v_to, quote):
+    elif not end_date_matches(v_to, quote, own_end=True):
         return "value_mismatch", "valid_to không khớp ngày kết thúc trong câu trích"
     return None
 
@@ -173,7 +185,7 @@ def build_own_items(whole: Mapping[str, list[str]], by_loc: Mapping[str, list[st
 
 
 def _read_end_date(sentence: str) -> dt.date | None:
-    starts, ends, bad = scan_effect_dates(sentence)
+    starts, ends, bad = scan_effect_dates(sentence, own_end=True)
     if bad:
         return None
     if ends:

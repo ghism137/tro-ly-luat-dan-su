@@ -84,7 +84,7 @@ def _matches(name: str, value: object, quote: str, proof_file: str, files: Files
         return bool(issued_date and from_signing_date(quote, doc_type=doc_type, official_number=official_number)
                     and value == issued_date)
     if name == "valid_to":
-        return end_date_matches(value, quote)
+        return end_date_matches(value, quote, own_end=True)
     if name in ("issuer", "official_title", "source_doc_id"):
         return isinstance(value, str) and bool(value) and _fold(value) in _fold(quote)
     if name == "signers":

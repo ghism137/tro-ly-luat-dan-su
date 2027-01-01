@@ -11,9 +11,9 @@ from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_expiry_dates import build_own_items, excepted_targets, numbered_own
 from intake.b4_expiry_examples import example_ranges, in_example
-from intake.b4_expiry_parts import colon_expiry_lead, own_part_locators
-from intake.b4_expiry_subject import ENDED, UNTIL, _A_PART, _DOCUMENT, _NO_SUBJECT, _PAPER
-from intake.b4_expiry_subject import _mentions, _paper_lapses, _subject
+from intake.b4_expiry_parts import colon_expiry_lead, here_locators, own_part_locators
+from intake.b4_expiry_subject import BEYOND_HET, ENDED, _A_PART, _DOCUMENT, _NO_SUBJECT, _PAPER
+from intake.b4_expiry_subject import _here_ends, _mentions, _paper_lapses, _subject
 from intake.b4_items import item
 from intake.b4_merge import walk
 from intake.b4_repeal import mask, outline
@@ -25,7 +25,6 @@ from intake.locators import overlaps
 EXCEPTION = "expiry_with_exception"
 OWN = "own_expiry_missing"
 _EXCEPT = re.compile(EXCEPT.pattern, re.I)  # "Trừ" also opens a sentence or a list
-_UNTIL = re.compile(UNTIL, re.I)
 
 
 def _sentences(masked: str, nodes: list[dict]):
@@ -67,7 +66,7 @@ def _names(sentence: str) -> bool:
 
 def _ends(sentence: str, own: Collection, leads: Collection[str] = ()) -> bool:
     """One of the ";" parts ends a text or a part of one; a permit or a contract that lapses is neither."""
-    if _UNTIL.search(sentence) and _said_of_self(sentence, leads, own):  # this text "được áp dụng đến hết ngày …"
+    if BEYOND_HET.search(sentence) and _said_of_self(sentence, leads, own):  # "… được áp dụng đến hết ngày …"
         return True
     named = bool(_DOCUMENT.search(sentence) or _ANY_NUMBER.search(sentence))
     for segment in sentence.split(";"):
@@ -119,7 +118,7 @@ def _exceptions(text: str, masked: str, nodes: list[dict], own: Collection) -> l
 
 
 def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
-    out = set()
+    out = {"part"} if any(_here_ends(sentence)) else set()
     opens = any(start == 0 for start, _ in _mentions(sentence, own))
     for at, clause in enumerate(sentence.split(";")):
         if at and opens and _NO_SUBJECT.match(clause):
@@ -154,7 +153,8 @@ def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: s
         leads, flat = [_flat(masked, lead) for lead in above], _flat(masked, span)
         if not (what := _said_of_self(flat, leads, own)):
             continue
-        spans = [span] + (above[-1:] if not ENDED.search(flat) or not list(_mentions(flat, own)) else [])
+        named = any(_mentions(flat, own)) or any(_here_ends(flat))
+        spans = [span] + (above[-1:] if not ENDED.search(flat) or not named else [])
         raw, place = _words(text, spans), _place(span[0], nodes)
         if "whole" in what:
             whole.setdefault(place, []).append(raw)
@@ -162,6 +162,7 @@ def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: s
             locs = own_part_locators(flat, own, ENDED, _mentions, _subject, leads=leads,
                                      except_re=_EXCEPT, paper_fn=_paper_lapses,
                                      has_doc_or_paper=lambda c: bool(_DOCUMENT.search(c) or _PAPER.search(c)))
+            locs |= here_locators(_here_ends(flat), span, masked, nodes)
             for loc in sorted(locs):
                 by_loc.setdefault(loc, []).append(raw)
             if not locs:

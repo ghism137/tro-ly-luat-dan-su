@@ -57,6 +57,10 @@ CODES: dict[str, tuple[str, str]] = {
     "guidance_affected": ("Phần hướng dẫn chờ xác nhận", "Văn bản được hướng dẫn thay đổi từ ngày D: thêm quan hệ "
                           "`ends_guidance` hoặc `continues` bằng `add_relations`, hoặc `override` dòng `guides` thêm "
                           "`unaffected_by` (`resolves`, `note` không rỗng, `checked_at`). Máy không tự đổi `valid_to`."),
+    "decision_lapsed": ("Quyết định không còn hiệu lực hoặc chưa đối chiếu được", "Thay đổi mà quyết định giải quyết "
+                        "đã sang ngày khác: `drop` dòng quyết định cũ (dòng ghi từ file của văn bản khác thì duyệt lại "
+                        "văn bản đó), rồi ghi quyết định mới nếu có căn cứ. Ghi \"chưa đối chiếu được\" thì nhận văn "
+                        "bản còn thiếu, hoặc mở link xem ngày của nó. Không chặn duyệt."),
     "duplicate_document": ("Trùng văn bản", "Chọn file đúng, hoặc xác nhận việc ghi đè bản đã duyệt."),
     "doc_type_mismatch": ("Loại văn bản không thống nhất", "Xem văn bản và xác nhận loại đúng."),
     "agent_conflict": ("Agent ghi nhận mâu thuẫn", "Đọc ghi chú, kiểm trong văn bản xem giá trị nào đúng."),

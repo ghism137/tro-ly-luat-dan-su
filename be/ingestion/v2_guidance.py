@@ -12,8 +12,8 @@ from intake.locators import overlaps
 from .v2_guidance_b4 import appendix_units, waiting_items
 from .v2_guidance_dates import (Change, Unit, apply_guidance_dates, fallback_units, family_root,
                                 guidance_date_relations_on, guidance_date_warnings, primary_changes)
-from .v2_guidance_match import (guide_src, is_resolved, joint_end, line_key, matches_guides, only_elsewhere,
-                                says_whole)
+from .v2_guidance_match import (guide_src, is_resolved, joint_end, line_key, matches_guides, newer, only_elsewhere,
+                                pointed_at, says_whole)
 from .v2_guidance_summary import PendingHit, chunk_units, summarize_guidance, with_days_remaining
 from .v2_redate import redate
 from .v2_validity_dates import target_of
@@ -89,6 +89,9 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
             doc_root = family_root(doc_id, metas)
             decs = decisions_by_family.get(doc_root, ())
             units = units_by_doc[doc_id]
+            live = [u for u in units if u.valid_to is None or u.valid_to >= ch.from_date]
+            # A whole end with a newer place in this text: what is below it is looked at Điều by Điều.
+            by_place = ch.is_whole_end and any(newer(u, ch.from_date) for u in live)
             onward: list[Change] = []
             waiting: set[Unit] = set()
             others = [g for root, lines in by_root.items() if root != ch.target_root for g in lines]
@@ -118,12 +121,14 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                                               g_src, ch.change_id, ch.from_date, ch.root_change_id, ch.root_doc_id,
                                               ch.unplaced, unlined))
                     prop_loc = u.locator.split("~", 1)[0] if u.locator else g_src
-                    prop_whole = u.locator is None and g_src is None
+                    prop_whole = u.locator is None and g_src is None and not by_place
                     onward.append(Change(doc_root, prop_loc, ch.change_id, ch.from_date, False,
                                          prop_whole, ch.root_change_id, ch.root_doc_id, ch.unplaced, ch.from_end))
+                    if by_place and u.locator is None:
+                        onward += [replace(onward[-1], locator=loc)
+                                   for loc in pointed_at(relations, doc_root, metas, u, ch.from_date)]
             # A text that waits as a whole passes that on: the texts guiding it wait whole too (FR-041 item 2).
-            if ch.is_whole_end and waiting and all(
-                    u in waiting for u in units if u.valid_to is None or u.valid_to >= ch.from_date) \
+            if ch.is_whole_end and not by_place and waiting and all(u in waiting for u in live) \
                     and says_whole(doc_id, metas, units_by_doc):
                 onward = [Change(doc_root, None, ch.change_id, ch.from_date, False, True,
                                  ch.root_change_id, ch.root_doc_id, from_end=True)]

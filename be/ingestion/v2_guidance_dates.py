@@ -42,6 +42,7 @@ class Unit:
     rewrite_from: str
     valid_to: str | None
     parts: tuple[str, ...] = ()
+    later: tuple[tuple[str, str], ...] = ()  # (place, first day) of what the records start after the text itself
 
 
 def closes(relation: Mapping, position: str | None, new_text_in_kho: bool = False) -> bool:
@@ -211,12 +212,14 @@ def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | Non
                 and target_of(r)[0] in family and target_of(r)[1] is None and closes(r, None)]
     closed = min(closing, default=None)
     base_vf = eff_vf or meta.get("valid_from") or "0001-01-01"
+    starts = _position_dates(meta, relations, "new_valid_from", lambda entry: exc_start(entry, meta.get("valid_from")))
+    later = lambda places: tuple((p, day) for p in places if (day := _dated(p, base_vf, starts)) > base_vf)
     if not nodes:
-        return [Unit(doc_id, None, None, base_vf, min(filter(None, (general, closed)), default=None))]
+        return [Unit(doc_id, None, None, base_vf, min(filter(None, (general, closed)), default=None),
+                     later=later(sorted({loc for loc, _ in starts})))]
     merged_from = [r for r in relations if r["type"] in ("amends", "replaces") and not r.get("partial")
                    and target_of(r)[0] in family and meta.get("is_consolidated")
                    and r["source_doc_id"] in (meta.get("consolidated_through") or ())]
-    starts = _position_dates(meta, relations, "new_valid_from", lambda entry: exc_start(entry, meta.get("valid_from")))
     leaves: list[tuple[str, tuple[str, ...]]] = []
     for art in (n for n in nodes if n.get("level") == "dieu"):
         clauses = [c for c in art.get("children") or () if c.get("level") == "khoan"]
@@ -247,5 +250,5 @@ def fallback_units(meta: Mapping, relations: list[dict], nodes: list[dict] | Non
                     end = day_before(r["effective_from"])
                     if vt is None or end < vt:
                         vt = end
-        units.append(Unit(doc_id, None, loc, vf, vt, parts))
+        units.append(Unit(doc_id, None, loc, vf, vt, parts, later(parts)))
     return units

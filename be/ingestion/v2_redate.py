@@ -3,6 +3,8 @@
     redate(metas, relations) -> (metas, relations); those that follow the moved day carry the new one
     movers(metas, relations) -> {relation_id: the `reschedules` that moved it}
     lapsed_ids(metas, relations) -> {relation_id} of the decisions that no longer act
+    lapse_notes(metas, relations) -> {relation_id: (old day, new day, texts with no record)} to report
+    lapse_warnings(metas, relations) -> the `decision_lapsed` entries of the IngestReport
 
 A source that is in the store only as its consolidated text takes its days from there. A reviewer decision on a
 consolidated text is read as one on the text it consolidates, and decisions whose change now falls on another day are
@@ -18,7 +20,7 @@ from datetime import date, timedelta
 
 from intake.locators import contains, depth, is_range
 
-from .v2_lapsed import dates_record, lapsed_decisions, on_original, retire
+from .v2_lapsed import CODE, dates_record, detail_of, lapsed_decisions, notes, on_original, retire
 from .v2_validity_dates import exc_start, reschedule_conflict, reschedules_on, target_of
 
 _DATED_BY_SOURCE = ("amends", "supplements", "repeals", "replaces", "ends_guidance")
@@ -141,6 +143,20 @@ def _on_moved_days(metas: Mapping[str, Mapping], relations: Iterable[Mapping]
 
 def lapsed_ids(metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:
     return set(_on_moved_days(metas, relations)[2])
+
+
+def lapse_notes(metas: Mapping[str, Mapping], relations: Iterable[Mapping]
+                ) -> dict[str, tuple[str, str, list[str]]]:
+    """`relations` as stored, not yet redated; the same for `lapse_warnings`."""
+    return notes(*_on_moved_days(metas, relations))
+
+
+def lapse_warnings(metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> list[dict]:
+    relations = list(relations)
+    targets = {r.get("relation_id"): r["target_doc_id"] for r in on_original(relations, metas)}
+    return [{"code": CODE, "doc_id": targets[rid], "relation_id": rid, "old_date": old, "new_date": new,
+             "detail": detail_of(rid, old, new, missing)}
+            for rid, (old, new, missing) in lapse_notes(metas, relations).items()]
 
 
 def redate(metas: Mapping[str, Mapping], relations: Iterable[dict]) -> tuple[dict[str, Mapping], list[dict]]:

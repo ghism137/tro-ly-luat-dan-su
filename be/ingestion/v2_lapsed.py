@@ -2,6 +2,7 @@
 
     on_original(relations, metas)             -> decisions on a consolidated text read as on the text it consolidates
     lapsed_decisions(metas, relations, moved) -> {relation_id: the `reschedules` behind the new day, or None}
+    notes(metas, relations, lapsed)           -> {relation_id: (old day, new day, texts with no record)} to report
     retire(metas, relations, lapsed) -> (metas, relations) as they count from now on
 
 A decision (`ends_guidance`, `continues`) resolves one change on one day. When that change has moved, it no longer
@@ -9,6 +10,10 @@ ends or keeps anything: its part waits again from the new day. `retire` turns su
 before in `was`), which no date or list step reads, and takes from a meta the `valid_to` copied from it. The
 `status` step alone reads those rows, to take back the label it had drawn from them (R19). `unaffected_by` needs
 nothing: it is matched on the day.
+
+A decision with `change` null resolved the day a guided text expired by itself. It stops acting when a
+`reschedules` or a lapsed `continues` took that day away, or when no guided text expires on it any more and every
+guided text has a record in the store; with a record missing it stays, and a person is told (FR-041 item 3).
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from intake.status_basis import quotes
 from .v2_validity_dates import family_root, reschedules_on, target_of
 
 LAPSED = "lapsed"
+CODE = "decision_lapsed"  # the warning of B4 and of the IngestReport (data-model §4, §9)
 DECISIONS = ("ends_guidance", "continues")
 _CHANGE = ("amends", "repeals", "replaces", "ends_guidance")
 
@@ -85,10 +91,10 @@ def _expiry_days(meta: Mapping, reschedules: list[Mapping]) -> tuple[set[str], s
     return {_shift(day, 1) for day in ends.values() if day}, {_shift(day, 1) for day in said}
 
 
-def _self_expiry_moved(rel: Mapping, metas: Mapping[str, Mapping], relations: list[Mapping],
-                       lapsed: Collection[str]) -> bool:
-    """`change` null: the day resolved was an expiry of a guided text, and no guided text expires then any more: its
-    days moved, or the `continues` that gave it that last day no longer acts (`lapsed`)."""
+def _self_expiry(rel: Mapping, metas: Mapping[str, Mapping], relations: list[Mapping],
+                 lapsed: Collection[str]) -> tuple[bool, set[str], list[str]]:
+    """`change` null: `(the decision no longer acts, the days guided texts expire now, guided texts with no record
+    when the day it resolved is none of those)`. The `continues` in `lapsed` give no last day any more."""
     day = rel["resolves"]["from"]
     reschedules = [r for r in relations if r["type"] == "reschedules"]
     dead = [r for r in relations if r.get("relation_id") in lapsed]
@@ -106,7 +112,11 @@ def _self_expiry_moved(rel: Mapping, metas: Mapping[str, Mapping], relations: li
             before.add(expired)
             if other.get("relation_id") not in lapsed:
                 now.add(expired)
-    return day in before and day not in now
+    if day in now:
+        return False, now, []
+    records = {family_root(doc_id, metas) for doc_id, meta in metas.items() if meta.get("doc_type") != "phu_luc"}
+    missing = sorted(guided - records)
+    return day in before or bool(guided) and not missing, now, missing
 
 
 def lapsed_decisions(metas: Mapping[str, Mapping], relations: list[Mapping], moved: Mapping[str, Mapping]
@@ -123,7 +133,7 @@ def lapsed_decisions(metas: Mapping[str, Mapping], relations: list[Mapping], mov
                 continue
             change, day = rel["resolves"]["change"], rel["resolves"]["from"]
             if change is None:
-                gone, why = _self_expiry_moved(rel, metas, relations, out), None
+                gone, why = _self_expiry(rel, metas, relations, out)[0], None
             else:
                 hit = by_id.get(change)
                 gone = bool(hit) and (change in out or (hit["type"] in _CHANGE and hit.get("effective_from") != day))
@@ -132,6 +142,36 @@ def lapsed_decisions(metas: Mapping[str, Mapping], relations: list[Mapping], mov
                 out[rel["relation_id"]] = why
                 grown = True
     return out
+
+
+def notes(metas: Mapping[str, Mapping], relations: list[Mapping], lapsed: Mapping[str, object]
+          ) -> dict[str, tuple[str, str, list[str]]]:
+    """The decisions to report: those of `lapsed`, and those kept only because a guided text has no record. The new
+    day is empty when the change has no day left. `relations` and `metas` as given to `lapsed_decisions`."""
+    by_id = {r["relation_id"]: r for r in relations if r.get("relation_id")}
+    out = {}
+    for rid, rel in sorted(by_id.items()):
+        if rel["type"] not in DECISIONS or not rel.get("resolves"):
+            continue
+        change, day = rel["resolves"]["change"], rel["resolves"]["from"]
+        if change is None:
+            _, now, missing = _self_expiry(rel, metas, relations, lapsed)
+            if rid in lapsed or missing:
+                out[rid] = (day, ", ".join(sorted(now)), [] if rid in lapsed else missing)
+        elif rid in lapsed:
+            hit = by_id[change]
+            moved_to = hit.get("effective_from") if change not in lapsed and hit["type"] in _CHANGE else None
+            out[rid] = (day, moved_to or "", [])
+    return out
+
+
+def detail_of(relation_id: str, old: str, new: str, missing: list[str]) -> str:
+    """The words of one entry of `notes`."""
+    days = f"ngày cũ {old}, ngày mới {new or '(trống: thay đổi không còn ngày nào)'}"
+    if missing:
+        return (f"Quyết định {relation_id} chưa đối chiếu được: {days}; thiếu bản ghi của {', '.join(missing)} trong "
+                "kho, quyết định vẫn giữ")
+    return f"Quyết định {relation_id} không còn hiệu lực: {days}"
 
 
 def _copied_end(meta: Mapping, ended: list[Mapping], metas: Mapping[str, Mapping]) -> Mapping:

@@ -22,27 +22,32 @@ def _sentence_end(line: str, at: int) -> int:
 
 
 def example_ranges(text: str) -> list[tuple[int, int]]:
-    """Character ranges of the example paragraphs: the line; the sentence right below it when it holds only the
-    label; and its bullets when it ends with a colon. A numbered or lettered line after it is read again, and so is
-    a bullet like the one the label stands behind: it may be the next item."""
+    """Character ranges of the examples. An example is one sentence: what follows it on its line is read. With it go
+    the line right below a label that stands alone, and the bullets of one that ends its line with a colon. A numbered
+    or lettered line after those is read again, and so is a bullet like the one the label stands behind: it may be the
+    next item."""
     out: list[tuple[int, int]] = []
     start, colon, bare, mark = 0, False, False, None
     for line in text.split("\n"):
         end = start + len(line)
         found, bullet = _EXAMPLE.match(line), _BULLET.match(line)
         sibling = bullet is not None and bullet[1] == mark
-        if found:
+        stop = _sentence_end(line, found.end()) if found else 0
+        if found and stop == len(line):
             colon = line.rstrip().endswith(":")
             bare, mark = not line[found.end():].strip(), found["mark"]
             out.append((start, end))
-        elif bare and not line.strip():
+        elif not found and bare and not line.strip():
             pass  # the sentence is still to come
-        elif (colon and bullet and not sibling) or (bare and not sibling and not _UNIT_LINE.match(line)):
+        elif not found and ((colon and bullet and not sibling)
+                            or (bare and not sibling and not _UNIT_LINE.match(line))):
             out[-1] = (out[-1][0], end)
             colon = colon if bullet else line.rstrip().endswith(":")
             bare = False
         else:
             colon = bare = False
+            if found:
+                out.append((start, start + stop))
             for label in _INLINE.finditer(line):
                 stop = _sentence_end(line, label.end())
                 out.append((start + label.start(), start + stop))

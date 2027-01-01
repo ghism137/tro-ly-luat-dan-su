@@ -35,6 +35,21 @@ def only_elsewhere(units: Iterable[Unit], here: list[str], elsewhere: list[str])
     return out
 
 
+def newer(unit: Unit, day: str) -> bool:
+    """Do the records show a place of `unit` that starts on `day` or later? The text then does not wait as a whole
+    (FR-041 item 2)."""
+    return any(start >= day for _, start in unit.later)
+
+
+def pointed_at(relations: Iterable[Mapping], root: str, metas: Mapping[str, Mapping], unit: Unit, day: str
+               ) -> list[str]:
+    """Places of the text `root` that `guides` lines of other texts point at, less those starting on `day` or later:
+    the only Điều known of a text that was not read, when what is below it is looked at Điều by Điều."""
+    places = {r["target_locator"] for r in relations if r["type"] == "guides" and r.get("target_locator")
+              and family_root(r["target_doc_id"], metas) == root}
+    return sorted(p for p in places if not any(start >= day and contains(held, p) for held, start in unit.later))
+
+
 def says_whole(doc_id: str, metas: Mapping[str, Mapping], units_by_doc: Mapping[str, list[Unit]]) -> bool:
     """May `doc_id` say that its text waits as a whole? Where consolidated texts are stored, the newest one with Điều
     does: the original holds no new wording of a rewritten Điều, only its end, so what is left of it looks like all
@@ -68,7 +83,8 @@ def joint_end(waits: Mapping[str, Mapping[Unit, set[Change]]], units_by_doc: Map
             if whole_from.get(doc_id, "9999-12-31") <= day:
                 break
             live = [u for u in units if u.valid_to is None or u.valid_to >= day]
-            if not live or not all(u in first and first[u].from_date <= day for u in live):
+            if not live or any(newer(u, day) for u in live) \
+                    or not all(u in first and first[u].from_date <= day for u in live):
                 continue
             because = [ch for ch in first.values() if ch.from_date == day] or _ending(
                 family_root(doc_id, metas), day, units, changes)

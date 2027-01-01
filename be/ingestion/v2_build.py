@@ -31,7 +31,7 @@ from .v2_contract_types import tag as tag_contract_types
 from .v2_dedupe import Dropped, dedupe, duplicate_files
 from .v2_guidance import apply_guidance_pending, guidance_date_relations_on, summarize_guidance
 from .v2_manifest import BlockedLine, Manifest, load_manifest
-from .v2_redate import redate
+from .v2_redate import lapse_warnings, redate
 from .v2_sources import Blocked, read_source
 from .v2_split import Options
 from .v2_validity import Entry, apply, relations_on, reschedules_on, suspends_on, target_of
@@ -75,7 +75,9 @@ def build(opts: Options, folder: Path | None = None) -> BuildResult:
                       manifest=manifest)
     out.warnings = [{"code": "manifest", "detail": text} for text in manifest.warnings]
     # An amender that was moved takes effect on its new day: everything below reads that day (R12).
-    known, manifest.relations = redate({meta["doc_id"]: meta for meta in manifest.documents}, manifest.relations)
+    stored = {meta["doc_id"]: meta for meta in manifest.documents}
+    out.warnings += lapse_warnings(stored, manifest.relations)  # read before `redate` retires those rows
+    known, manifest.relations = redate(stored, manifest.relations)
     manifest.documents = [known[meta["doc_id"]] for meta in manifest.documents]
     amending = {r["source_doc_id"] for r in manifest.relations if r["type"] in ("amends", "supplements")}
     unsure: dict[str, list[str]] = {}  # doc_id -> blocked relation lines it is the source of
