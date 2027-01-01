@@ -81,6 +81,24 @@ class Point3AppliedUntilTests(unittest.TestCase):
             inputs = ready(article(*lines))
             self.assertEqual(has_self_expiry(inputs.text, inputs.structure["nodes"], META), expected)
 
+    def test_p3_a_numbered_or_lettered_line_after_an_example_is_still_read(self):
+        said = f"Nghị định này hết hiệu lực từ ngày {DAY}."
+        example = "Ví dụ: cách tính như sau:"
+        for lines in (("1. Nội dung thử.", example, f"2. {said}"),
+                      ("1. Nội dung thử.", example, "- Bước một.", f"2. {said}"),
+                      ("1. Nội dung thử:", "a) Nội dung a.", example, f"b) {said}")):
+            with self.subTest(lines):
+                self.assertEqual(_own(*lines), ["valid_to"])
+                inputs = ready(article(*lines))
+                self.assertTrue(has_self_expiry(inputs.text, inputs.structure["nodes"], META))
+
+    def test_p3_the_bullets_of_a_real_example_are_not_read(self):
+        said = f"Nghị định này hết hiệu lực từ ngày {DAY}."
+        for lines in (("1. Nội dung thử.", "Ví dụ: các câu sau:", f"- {said}", f"+ {said}"),
+                      ("1. Nội dung thử.", f"Ví dụ 2: {said}", "2. Nội dung khác.")):
+            with self.subTest(lines):
+                self.assertEqual(_own(*lines), [])
+
 
 if __name__ == "__main__":
     unittest.main()

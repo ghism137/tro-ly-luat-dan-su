@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 
 _EXAMPLE = re.compile(r"[ \t]*(?:ví\s+dụ|thí\s+dụ)(?:[ \t]+\d+)?[ \t]*:", re.I)
-_ITEM = re.compile(r"[ \t]*(?:[a-zđ]\)|\d+[.)]|[-–+•])\s")
+_BULLET = re.compile(r"[ \t]*[-–+•]\s")  # never "2." or "a)": those can be a real Khoản or điểm of the text
 
 
 def example_ranges(text: str) -> list[tuple[int, int]]:
-    """Character ranges of the example paragraphs: the line, and its list items when the line ends with a colon."""
+    """Character ranges of the example paragraphs: the line, and its bullets when the line ends with a colon."""
     out: list[tuple[int, int]] = []
     start, colon = 0, False
     for line in text.split("\n"):
@@ -17,7 +17,7 @@ def example_ranges(text: str) -> list[tuple[int, int]]:
         if _EXAMPLE.match(line):
             colon = line.rstrip().endswith(":")
             out.append((start, end))
-        elif colon and _ITEM.match(line):
+        elif colon and _BULLET.match(line):
             out[-1] = (out[-1][0], end)
         else:
             colon = False

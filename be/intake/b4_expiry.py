@@ -220,16 +220,12 @@ def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
     return out - {None}
 
 
-def _in_example(examples: list[tuple[int, int]], above: list, span: tuple[int, int]) -> bool:
-    return any(in_example(examples, at[0]) for at in (span, *above))
-
-
 def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: str | None) -> list[dict]:
     own = {meta.get("doc_id"), meta.get("consolidates")} - {None}  # a consolidated text speaks as its original
     examples = example_ranges(masked)
     whole, by_loc, unplaced = {}, {}, {}
     for above, span in _sentences(masked, nodes):
-        if _in_example(examples, above, span):
+        if in_example(examples, span[0]):
             continue
         leads, flat = [_flat(masked, lead) for lead in above], _flat(masked, span)
         if not (what := _said_of_self(flat, leads, own)):
@@ -261,7 +257,7 @@ def has_self_expiry(text: str, nodes: list[dict], meta: Mapping) -> bool:
     masked = mask(text)
     examples = example_ranges(masked)
     return any("whole" in _said_of_self(_flat(masked, span), [_flat(masked, l) for l in above], own)
-               for above, span in _sentences(masked, nodes) if not _in_example(examples, above, span))
+               for above, span in _sentences(masked, nodes) if not in_example(examples, span[0]))
 
 
 def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relations: Iterable[Mapping],
