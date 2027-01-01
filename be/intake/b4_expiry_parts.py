@@ -24,10 +24,14 @@ def own_part_locators(flat: str, own: Collection, ended_re: re.Pattern[str], men
                       leads: Collection[str] = (), except_re: re.Pattern[str] | None = None,
                       paper_fn=None, has_doc_or_paper=None) -> set[str]:
     """Return locators of parts of `own` whose expiry is stated in `flat` or inherited from `leads`."""
-    out = {loc for clause in flat.split(";") for verb in ended_re.finditer(clause)
-           for s, e in mentions_fn(clause[:verb.start()], own)
-           if subject_fn(clause[:verb.start()], s, e, verb[0]) == "part"
-           for loc in parts_of(clause[:s]) if loc != "?"}
+    out: set[str] = set()
+    for clause in flat.split(";"):
+        for verb in ended_re.finditer(clause):
+            before, since = clause[:verb.start()], 0
+            for s, e in sorted(mentions_fn(before, own)):
+                if subject_fn(before, s, e, verb[0]) == "part":  # its places stand after the name before it
+                    out |= {loc for loc in parts_of(before[since:s]) if loc != "?"}
+                since = e
     if not ended_re.search(flat) and not KEPT.search(flat) and except_re and paper_fn:
         matching_leads = [l for l in leads if colon_expiry_lead(l, ended_re, except_re, paper_fn)]
         if matching_leads:

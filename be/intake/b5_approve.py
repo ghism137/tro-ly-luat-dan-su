@@ -33,7 +33,8 @@ from intake.jsonio import encode_json, inputs_sha256, write_bytes_atomic, write_
 from intake.parts import file_list
 from intake.replace import considered, differs, of_document, unreadable
 from intake.schemas import load_schemas
-from intake.status_affected import follows_reschedules, own_file_names, reached, rescheduled
+from intake.status_affected import (follows_reschedules, own_file_names, reached, rescheduled, switched_decisions,
+                                    targets_of)
 from intake.status_rules import record_status, status_as_of
 
 __all__ = ["ApproveError", "Approved", "approve"]
@@ -167,11 +168,14 @@ def _build(root: Path, catalog_id: str, by: str, day: dt.date, override: str | N
     stored_after = {k: v[0] for k, v in after.items()}
     changed = [*mine, *merged.relations, *removed]
     # A `reschedules` also reconsiders what the moved document's relations target, but not this one (R19).
-    follows = reached(stored_after, follows_reschedules(changed, [*linked, *mine, *removed], stored_after)) - {doc_id}
+    before = ({k: v[0] for k, v in manifest.items()}, [r for r, _ in relations.values()])
+    follows = follows_reschedules(changed, [*linked, *mine, *removed], stored_after)
+    follows += switched_decisions(before, (stored_after, linked))
+    follows = reached(stored_after, follows) - {doc_id}
     targets = reached(stored_after, changed) | follows
     affected = targets | (set() if merged.status_by_person else {doc_id})
     catalogs = read_catalogs(root / "danh_muc", undo.get("catalog", {}))
-    lost = {r["target_doc_id"] for r in [*mine, *removed] if r["relation_id"] not in new_relations}
+    lost = targets_of([r for r in [*mine, *removed] if r["relation_id"] not in new_relations], stored_after)
     statuses = conclude_affected(root, after, linked, affected, doc_id, merged.pages, catalogs, lost, day=stamp,
                                  today=day, override=override, own_by_person=merged.status_by_person,
                                  moved=rescheduled(changed, stored_after))

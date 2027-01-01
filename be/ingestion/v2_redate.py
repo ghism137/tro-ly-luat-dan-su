@@ -2,9 +2,11 @@
 
     redate(metas, relations) -> (metas, relations); those that follow the moved day carry the new one
     movers(metas, relations) -> {relation_id: the `reschedules` that moved it}
+    lapsed_ids(metas, relations) -> {relation_id} of the decisions that no longer act
 
-A source that is in the store only as its consolidated text takes its days from there. Reviewer decisions whose
-change now falls on another day are retired (`v2_lapsed`), and `movers` names what moved that change too.
+A source that is in the store only as its consolidated text takes its days from there. A reviewer decision on a
+consolidated text is read as one on the text it consolidates, and decisions whose change now falls on another day are
+retired (`v2_lapsed`); `movers` names what moved that change too.
 Neither file is touched: the quotes of `relations.jsonl` state the old day. Chunk dates, the day D of FR-041, the
 B4 checks and the `status` conclusion (R19) all read both through here. Running it twice changes nothing more.
 """
@@ -16,7 +18,7 @@ from datetime import date, timedelta
 
 from intake.locators import contains, depth, is_range
 
-from .v2_lapsed import lapsed_decisions, retire
+from .v2_lapsed import dates_record, lapsed_decisions, on_original, retire
 from .v2_validity_dates import exc_start, reschedule_conflict, reschedules_on, target_of
 
 _DATED_BY_SOURCE = ("amends", "supplements", "repeals", "replaces", "ends_guidance")
@@ -83,6 +85,7 @@ def _moved_to(day: str, place: str | None, position: str | None, moves: list[dic
 
 def _moves(metas: Mapping[str, Mapping], relations: list[dict]) -> tuple[list[dict], dict[str, Mapping], list]:
     """(relations on the moved days, `relation_id` -> what moved it, the pairs that end a whole text)."""
+    relations = on_original(relations, metas)
     reschedules = [r for r in relations if r["type"] == "reschedules"]
     if not reschedules:
         return relations, {}, []
@@ -113,23 +116,34 @@ def _day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 
 
-def _moved_end(meta: Mapping, moved: list[tuple[dict, dict]]) -> Mapping:
+def _moved_end(meta: Mapping, moved: list[tuple[dict, dict]], metas: Mapping[str, Mapping]) -> Mapping:
     """B5 writes into a meta the `valid_to` it takes from a relation that ends the whole text (FR-029): that end
-    moves with the relation. A day the text states itself, or one a person quoted from elsewhere, stays."""
+    moves with the relation, also the copy an appendix filed apart holds. A day the text states itself, or one a
+    person quoted from elsewhere, stays."""
     proof = (meta.get("provenance") or {}).get("valid_to") or {}
     if not meta.get("valid_to") or not proof.get("evidence") or proof.get("evidence_file") == meta.get("file_name"):
         return meta
     for old, new in moved:
-        if (old["target_doc_id"] in (meta.get("doc_id"), meta.get("consolidates"))
+        if (dates_record(old, meta, metas)
                 and proof["evidence"] == old["provenance"].get("evidence")
                 and meta["valid_to"] == _day_before(old["effective_from"])):
             return {**meta, "valid_to": _day_before(new["effective_from"])}
     return meta
 
 
+def _on_moved_days(metas: Mapping[str, Mapping], relations: Iterable[Mapping]
+                   ) -> tuple[dict[str, Mapping], list[dict], dict[str, Mapping | None]]:
+    """(metas, relations, lapsed decisions) on the moved days."""
+    out, moved, ended = _moves(metas, list(relations))
+    dated = {doc_id: _moved_end(meta, ended, metas) for doc_id, meta in metas.items()}
+    return dated, out, lapsed_decisions(dated, out, moved)
+
+
+def lapsed_ids(metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:
+    return set(_on_moved_days(metas, relations)[2])
+
+
 def redate(metas: Mapping[str, Mapping], relations: Iterable[dict]) -> tuple[dict[str, Mapping], list[dict]]:
     """`metas`: manifest records by `doc_id`. What moves is a copy; the inputs are left as they are."""
-    out, moved, ended = _moves(metas, list(relations))
-    dated = {doc_id: _moved_end(meta, ended) for doc_id, meta in metas.items()}
-    lapsed = lapsed_decisions(dated, out, moved)
+    dated, out, lapsed = _on_moved_days(metas, relations)
     return retire(dated, out, lapsed) if lapsed else (dated, out)

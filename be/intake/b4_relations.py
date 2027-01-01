@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Iterable, Mapping
 
+from ingestion.v2_lapsed import on_original
 from intake.b4_body_amend import said_by_body
 from intake.b4_check import Inputs
 from intake.b4_dates import date_failure, preamble_date, source_valid_from
@@ -284,8 +285,9 @@ def check_relations(inputs: Inputs, lines: Iterable[str], *, merged_meta: Mappin
             items.append(item("unknown_target", key, "Văn bản đích không có trong danh mục", severity=WARN,
                               kind="relation"))
     ours = {context.doc_id, context.original}
-    if merged_meta.get("status") == PARTLY and not any(
-            _names_a_place(r, ours) for r in [*relations, *inputs.approved_relations]):
+    texts = {row.get("doc_id"): row for row in context.manifest}  # a decision on a consolidated text names a place
+    if merged_meta.get("status") == PARTLY and not any(           # of the text it consolidates too
+            _names_a_place(r, ours) for r in on_original([*relations, *inputs.approved_relations], texts)):
         items.append(item("partial_repeal_without_relation", "status",
                           "Hết hiệu lực một phần nhưng chưa biết vị trí nào", severity=WARN))
     items += extra_document_items(inputs, context, relations, stored, merged_meta)

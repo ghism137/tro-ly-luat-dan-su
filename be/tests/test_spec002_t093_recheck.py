@@ -55,7 +55,6 @@ class SelfExpiryMovedTests(_Recheck):
         self.assertEqual(self._decree(self._law(valid_to=_LAST)), dict.fromkeys(_ALL, (None, "2098-03-01")))
 
     # FR-041 ý 3: thay đổi bị dời thì quyết định cũ thôi tác dụng, cả khi kho chỉ có VBHN của luật được hướng dẫn.
-    @unittest.expectedFailure
     def test_law_stored_only_as_its_consolidated_text(self):
         law = self._merged(_LAW_VBHN, _LAW_A, _LAW_LINES, valid_to=_LAST)
         self.assertEqual(self._decree(law), dict.fromkeys(_ALL, (None, "2098-03-01")))
@@ -64,7 +63,6 @@ class SelfExpiryMovedTests(_Recheck):
 class ChainedExpiryTests(_Recheck):
     # FR-041 ý 3: `continues` của nghị định mất tác dụng thì ngày cuối của nó cũng mất; `ends_guidance` của thông tư
     # dựa vào ngày cuối đó phải thôi tác dụng theo.
-    @unittest.expectedFailure
     def test_decision_on_the_end_of_a_lapsed_continues_lapses_too(self):
         kept = _dec_rel(_R2, "continues", _GUIDE, {"change": _R1, "from": _D}, effective_to="2097-12-31")
         ends = _dec_rel(_R3, "ends_guidance", _CIRC, {"change": None, "from": "2098-01-01"},
@@ -78,7 +76,6 @@ class ChainedExpiryTests(_Recheck):
 class ConsolidatedDecreeTests(_Recheck):
     # FR-041 ý 3: B4 của VBHN bảo thêm `ends_guidance` cho chính VBHN; ghi vậy thì văn bản gốc hết chờ mà vẫn còn
     # hiệu lực, không nhãn.
-    @unittest.expectedFailure
     def test_a_decision_on_the_consolidated_text_does_not_silence_the_original(self):
         ends = _dec_rel(_R2, "ends_guidance", _GUIDE_VBHN, {"change": _R1, "from": _D}, effective_from=_D)
         records = (self._law(), self._doc(_GUIDE), self._merged(_GUIDE_VBHN, _GUIDE, _GUIDE_LINES))
@@ -96,7 +93,6 @@ class ConsolidatedDecreeTests(_Recheck):
 
     # FR-041 ý 2: Điều 2 đã viết lại từ ngày D nên nghị định không chờ toàn bộ; có thêm bản gốc trong kho thì kết
     # quả không được khác.
-    @unittest.expectedFailure
     def test_the_same_when_the_original_is_stored_too(self):
         merged = self._merged(_GUIDE_VBHN, _GUIDE, _GUIDE_LINES)
         self.assertEqual(self._circular_waits(self._doc(_GUIDE), merged), {"d1"})
@@ -128,19 +124,16 @@ class PositionLastsLongerTests(_Recheck):
                          ({"d1", "d2"}, {"d1", "d2"}))
 
     # FR-041 ý 4, R12: Điều còn hiệu lực lâu hơn cả văn bản thì vẫn đang chờ; B4 lấy ngày chung nên bỏ sót.
-    @unittest.expectedFailure
     def test_b4_lists_the_article_that_outlives_its_text(self):
         guide = self._doc(_GUIDE, valid_to=_LAST, effective_exceptions=[self._longer("d3")])
         self.assertEqual(self._both(guide), ({"d3"}, {"d3"}))
 
     # R12: vị trí cụ thể hơn thắng (Khoản 2 thắng Điều 2); B4 lấy ngày sớm nhất.
-    @unittest.expectedFailure
     def test_b4_takes_the_day_of_the_narrower_position(self):
         guide = self._doc(_GUIDE, effective_exceptions=[self._longer("d2", valid_to=_LAST), self._longer("d2k2")])
         self.assertEqual(self._both(guide), (set(_ALL), set(_ALL)))
 
     # FR-041 ý 2: Điều 54 của luật tự hết sau cả luật; đó là một thay đổi, phần hướng dẫn nó phải chờ lại từ ngày đó.
-    @unittest.expectedFailure
     def test_guided_article_that_outlives_its_law_is_a_change_when_it_ends(self):
         law = self._law(valid_to=_LAST, effective_exceptions=[self._longer("d54")])
         done = [{"resolves": {"change": None, "from": _D}, "note": "Điều 54 còn", "checked_at": "2096-05-30"}]
@@ -150,7 +143,6 @@ class PositionLastsLongerTests(_Recheck):
 
 class CopiedEndOfAnAppendixTests(_Recheck):
     # R12: `valid_to` chép từ quan hệ dời theo quan hệ đó; bản ghi phụ lục tách riêng chép cùng ngày, cùng căn cứ.
-    @unittest.expectedFailure
     def test_it_moves_with_the_end_of_the_parent(self):
         ends = _change("replaces", _GUIDE, None)
         guide = self._doc(_GUIDE)

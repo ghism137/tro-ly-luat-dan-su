@@ -51,7 +51,6 @@ class _Flow(MoveCase):
 class ReviewerEndDayTests(_Flow):
     # R19: `valid_to` do người duyệt ghi theo link, quan hệ làm văn bản hết hiệu lực (ở đây `ends_guidance`) bị dời
     # sang sau mốc: B4 và B5 phải nêu. Cả hai im lặng.
-    @unittest.expectedFailure
     def test_b4_and_b5_ask_when_the_ending_was_a_decision(self):
         self._ended()
         rows = self.lines("manifest.jsonl")
@@ -68,7 +67,6 @@ class ReviewerEndDayTests(_Flow):
 
 class CatalogOnlyTests(_Flow):
     # R19: B4 và B5 cùng nêu; văn bản hướng dẫn chỉ có trong danh mục thì nay chỉ B5 nêu (trước `f29c6ba` cả hai).
-    @unittest.expectedFailure
     def test_b4_names_the_decree_as_b5_does(self):
         self._ended(stored=False)
         self.decide(_LATE, approve=False)
@@ -80,7 +78,6 @@ class CatalogOnlyTests(_Flow):
 class CorrectedDayTests(_Flow):
     # FR-041 ý 3, data-model §5 bước 6: duyệt lại luật sửa đổi với ngày khác thì quyết định cũ mất tác dụng khi chia
     # chunk, nhưng `status`, `valid_to` trong kho vẫn là hết hiệu lực và không ai được báo.
-    @unittest.expectedFailure
     def test_store_and_chunk_dates_agree_after_the_amending_law_is_corrected(self):
         self._ended()
         self._amend(_LATE, content=b"v2", row={"download_status": "da_duyet"})

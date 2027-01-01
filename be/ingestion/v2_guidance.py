@@ -12,7 +12,8 @@ from intake.locators import overlaps
 from .v2_guidance_b4 import appendix_units, waiting_items
 from .v2_guidance_dates import (Change, Unit, apply_guidance_dates, fallback_units, family_root,
                                 guidance_date_relations_on, guidance_date_warnings, primary_changes)
-from .v2_guidance_match import guide_src, is_resolved, joint_end, line_key, matches_guides, only_elsewhere
+from .v2_guidance_match import (guide_src, is_resolved, joint_end, line_key, matches_guides, only_elsewhere,
+                                says_whole)
 from .v2_guidance_summary import PendingHit, chunk_units, summarize_guidance, with_days_remaining
 from .v2_redate import redate
 from .v2_validity_dates import target_of
@@ -122,7 +123,8 @@ def _evaluate(metas: Mapping[str, Mapping], relations: list[dict],
                                          prop_whole, ch.root_change_id, ch.root_doc_id, ch.unplaced, ch.from_end))
             # A text that waits as a whole passes that on: the texts guiding it wait whole too (FR-041 item 2).
             if ch.is_whole_end and waiting and all(
-                    u in waiting for u in units if u.valid_to is None or u.valid_to >= ch.from_date):
+                    u in waiting for u in units if u.valid_to is None or u.valid_to >= ch.from_date) \
+                    and says_whole(doc_id, metas, units_by_doc):
                 onward = [Change(doc_root, None, ch.change_id, ch.from_date, False, True,
                                  ch.root_change_id, ch.root_doc_id, from_end=True)]
                 whole_from[doc_id] = min(whole_from.get(doc_id, ch.from_date), ch.from_date)

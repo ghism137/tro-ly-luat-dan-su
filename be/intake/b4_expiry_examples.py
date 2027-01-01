@@ -7,9 +7,18 @@ import re
 # The label may stand behind the number of a Khoản, the letter of a điểm or a dash.
 _EXAMPLE = re.compile(r"[ \t]*(?:(?P<mark>\d+(?:\.\d+)*[.)]|[a-zđ]\)|[-–+•])[ \t]+)?"
                       r"(?:ví\s+dụ|thí\s+dụ)(?:[ \t]+\d+)?[ \t]*:", re.I)
+# A label after a sentence of the same line: the example is the sentence it opens, what follows is read again.
+_INLINE = re.compile(r"(?<=[.!?])[ \t]+\(?(?:ví\s+dụ|thí\s+dụ)(?:[ \t]+\d+)?[ \t]*:", re.I)
+_NEXT = re.compile(r"(?<=[.!?])[ \t]+(?=(\S))")
 _BULLET = re.compile(r"[ \t]*([-–+•])\s")  # never "2." or "a)": those can be a real Khoản or điểm of the text
 # A line that opens a unit of the text, whatever stands above it.
 _UNIT_LINE = re.compile(r"[ \t]*(?:\d+(?:\.\d+)*[.)]|[a-zđ]\)|(?:Điều|Chương|Mục|Phụ\s+lục)[ \t]+[\dIVX])", re.I)
+
+
+def _sentence_end(line: str, at: int) -> int:
+    """Where the sentence going on at `at` ends, cut as `b4_repeal` cuts sentences."""
+    return next((m.start() for m in _NEXT.finditer(line, at)
+                 if m.start() > at and (m[1].isupper() or m[1] in "§(")), len(line))
 
 
 def example_ranges(text: str) -> list[tuple[int, int]]:
@@ -34,6 +43,12 @@ def example_ranges(text: str) -> list[tuple[int, int]]:
             bare = False
         else:
             colon = bare = False
+            for label in _INLINE.finditer(line):
+                stop = _sentence_end(line, label.end())
+                out.append((start + label.start(), start + stop))
+                if stop == len(line):  # it may go on below, like a label that opens its line
+                    colon = line.rstrip().endswith(":")
+                    bare, mark = not line[label.end():].strip(), None
         start = end + 1
     return out
 

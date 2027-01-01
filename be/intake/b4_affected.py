@@ -12,7 +12,8 @@ from ingestion.v2_redate import movers, redate
 from intake.b4_check import Inputs
 from intake.b4_items import WARN, item
 from intake.status_affected import (Outcome, follows_reschedules, judge, listed_rows, moved_end_notice,
-                                    own_file_names, reached, read_catalogs, rescheduled, saved_pages)
+                                    own_file_names, reached, read_catalogs, rescheduled, saved_pages,
+                                    switched_decisions)
 from intake.status_rules import EXPIRED, status_as_of
 
 KEY_PREFIX = "status|"
@@ -76,7 +77,8 @@ def affected_items(inputs: Inputs, relations: Iterable[Mapping], manifest: Itera
     metas = {**rows, doc_id: meta}
     days, moved_by, moved = redate(metas, every)[1], movers(metas, every), rescheduled(changed, metas)
     out = _own_notice(rows.get(doc_id), days, moved, moved_by, mark)
-    affected = reached(rows, [*changed, *follows_reschedules(changed, every, metas)]) - {doc_id}
+    follows = [*follows_reschedules(changed, every, metas), *switched_decisions((rows, stored), (metas, every))]
+    affected = reached(metas, [*changed, *follows]) - {doc_id}
     if not affected:
         return out
     catalogs = read_catalogs(catalog_folder, undo or {})

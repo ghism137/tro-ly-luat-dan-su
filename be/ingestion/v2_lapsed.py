@@ -1,18 +1,19 @@
 """Reviewer decisions whose change now takes effect on another day (spec 002 FR-041 item 3).
 
+    on_original(relations, metas)             -> decisions on a consolidated text read as on the text it consolidates
     lapsed_decisions(metas, relations, moved) -> {relation_id: the `reschedules` behind the new day, or None}
     retire(metas, relations, lapsed) -> (metas, relations) as they count from now on
 
 A decision (`ends_guidance`, `continues`) resolves one change on one day. When that change has moved, it no longer
-ends or keeps anything: its part waits again from the new day. `retire` turns such a row into type `lapsed`, which
-no date or list step reads, and takes from a meta the `valid_to` copied from it. The `status` step alone reads
-those rows, to take back the label it had drawn from them (R19). `unaffected_by` needs nothing: it is matched on
-the day.
+ends or keeps anything: its part waits again from the new day. `retire` turns such a row into type `lapsed` (its type
+before in `was`), which no date or list step reads, and takes from a meta the `valid_to` copied from it. The
+`status` step alone reads those rows, to take back the label it had drawn from them (R19). `unaffected_by` needs
+nothing: it is matched on the day.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
 
 from intake.status_basis import quotes
@@ -26,6 +27,30 @@ _CHANGE = ("amends", "repeals", "replaces", "ends_guidance")
 
 def _shift(day: str, days: int) -> str:
     return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+
+
+def on_original(relations: Iterable[Mapping], metas: Mapping[str, Mapping]) -> list[Mapping]:
+    """A decision recorded on a consolidated text counts for its whole family: read as one on the text it
+    consolidates, so it sets the end days, the waiting list and the `status` of both (FR-041 item 3). A copy:
+    `relations.jsonl` keeps the row as written."""
+    out = []
+    for rel in relations:
+        if rel.get("type") in DECISIONS:
+            base, mark, appendix = rel["target_doc_id"].partition("__pl")
+            if (root := family_root(base, metas)) != base:
+                rel = {**rel, "target_doc_id": root + mark + appendix}
+        out.append(rel)
+    return out
+
+
+def dates_record(rel: Mapping, meta: Mapping, metas: Mapping[str, Mapping]) -> bool:
+    """`rel` acts on all that the record `meta` holds: its text or the one it consolidates; for an appendix filed
+    apart, that appendix or the whole text of its parent, whose days it takes."""
+    doc_id, position = target_of(rel)
+    if parent := meta.get("parent_doc_id"):
+        family = {parent, metas.get(parent, {}).get("consolidates")}
+        return doc_id in family and position in (None, f"pl{meta['doc_id'].partition('__pl')[2]}")
+    return position is None and doc_id in (meta.get("doc_id"), meta.get("consolidates"))
 
 
 def guided_texts(doc_id: str, metas: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:
@@ -60,17 +85,27 @@ def _expiry_days(meta: Mapping, reschedules: list[Mapping]) -> tuple[set[str], s
     return {_shift(day, 1) for day in ends.values() if day}, {_shift(day, 1) for day in said}
 
 
-def _self_expiry_moved(rel: Mapping, metas: Mapping[str, Mapping], relations: list[Mapping]) -> bool:
-    """`change` null: the day resolved was an expiry of a guided text, and no guided text expires then any more."""
+def _self_expiry_moved(rel: Mapping, metas: Mapping[str, Mapping], relations: list[Mapping],
+                       lapsed: Collection[str]) -> bool:
+    """`change` null: the day resolved was an expiry of a guided text, and no guided text expires then any more: its
+    days moved, or the `continues` that gave it that last day no longer acts (`lapsed`)."""
     day = rel["resolves"]["from"]
     reschedules = [r for r in relations if r["type"] == "reschedules"]
+    dead = [r for r in relations if r.get("relation_id") in lapsed]
+    guided = guided_texts(target_of(rel)[0], metas, relations)
     now: set[str] = set()
     before: set[str] = set()
-    for root in guided_texts(target_of(rel)[0], metas, relations):
-        if root in metas:
-            current, said = _expiry_days(metas[root], reschedules)
-            now |= current
-            before |= said
+    for doc_id, meta in metas.items():  # the record of a text and those of its consolidated texts state its days
+        if meta.get("doc_type") != "phu_luc" and family_root(doc_id, metas) in guided:
+            before |= _expiry_days(meta, reschedules)[1]
+            now |= _expiry_days(_copied_end(meta, dead, metas), reschedules)[0]
+    for other in relations:
+        if other["type"] == "continues" and other.get("effective_to") \
+                and family_root(target_of(other)[0], metas) in guided:
+            expired = _shift(other["effective_to"], 1)
+            before.add(expired)
+            if other.get("relation_id") not in lapsed:
+                now.add(expired)
     return day in before and day not in now
 
 
@@ -81,14 +116,14 @@ def lapsed_decisions(metas: Mapping[str, Mapping], relations: list[Mapping], mov
     decisions = [r for r in by_id.values() if r["type"] in DECISIONS and r.get("resolves")]
     out: dict[str, Mapping | None] = {}
     grown = True
-    while grown:  # a decision on a lapsed `ends_guidance` lapses with it
+    while grown:  # a decision on a lapsed `ends_guidance`, or on the end a lapsed `continues` gave, lapses with it
         grown = False
         for rel in sorted(decisions, key=lambda r: r["relation_id"]):
             if rel["relation_id"] in out:
                 continue
             change, day = rel["resolves"]["change"], rel["resolves"]["from"]
             if change is None:
-                gone, why = _self_expiry_moved(rel, metas, relations), None
+                gone, why = _self_expiry_moved(rel, metas, relations, out), None
             else:
                 hit = by_id.get(change)
                 gone = bool(hit) and (change in out or (hit["type"] in _CHANGE and hit.get("effective_from") != day))
@@ -99,12 +134,12 @@ def lapsed_decisions(metas: Mapping[str, Mapping], relations: list[Mapping], mov
     return out
 
 
-def _copied_end(meta: Mapping, ended: list[Mapping]) -> Mapping:
+def _copied_end(meta: Mapping, ended: list[Mapping], metas: Mapping[str, Mapping]) -> Mapping:
     proof = (meta.get("provenance") or {}).get("valid_to")
     if not meta.get("valid_to") or not proof:
         return meta
     for rel in ended:
-        if target_of(rel)[0] not in (meta.get("doc_id"), meta.get("consolidates")) or target_of(rel)[1] is not None:
+        if not dates_record(rel, meta, metas):
             continue
         last = _shift(rel["effective_from"], -1) if rel["type"] == "ends_guidance" else rel.get("effective_to")
         if meta["valid_to"] == last and quotes(proof, rel):
@@ -116,5 +151,5 @@ def _copied_end(meta: Mapping, ended: list[Mapping]) -> Mapping:
 def retire(metas: Mapping[str, Mapping], relations: list[dict], lapsed: Mapping[str, object]
            ) -> tuple[dict[str, Mapping], list[dict]]:
     ended = [r for r in relations if r.get("relation_id") in lapsed]
-    out = [{**r, "type": LAPSED} if r.get("relation_id") in lapsed else r for r in relations]
-    return {doc_id: _copied_end(meta, ended) for doc_id, meta in metas.items()}, out
+    out = [{**r, "type": LAPSED, "was": r["type"]} if r.get("relation_id") in lapsed else r for r in relations]
+    return {doc_id: _copied_end(meta, ended, metas) for doc_id, meta in metas.items()}, out

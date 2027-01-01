@@ -10,8 +10,9 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from ingestion.v2_lapsed import DECISIONS, LAPSED, guided_texts
-from ingestion.v2_validity_dates import target_of
+from ingestion.v2_lapsed import DECISIONS, LAPSED, guided_texts, on_original
+from ingestion.v2_redate import lapsed_ids
+from ingestion.v2_validity_dates import family_root, target_of
 from intake.b5_review import ApproveError
 from intake.catalog import read_catalog, row_doc_id
 from intake.check_catalog import STATUS
@@ -75,9 +76,15 @@ def own_file_names(sources: Iterable[Mapping | None]) -> set[str]:
                          *source.get("source_snapshot", [])) if name}
 
 
+def targets_of(relations: Iterable[Mapping], rows: Mapping[str, Mapping]) -> set[str]:
+    """What the relations target; a decision on a consolidated text targets the text it consolidates too."""
+    relations = list(relations)
+    return {r["target_doc_id"] for r in (*relations, *on_original(relations, rows))}
+
+
 def reached(rows: Mapping[str, Mapping], relations: Iterable[Mapping]) -> set[str]:
     """Documents the relations target, and every consolidated text of those."""
-    targets = {r["target_doc_id"] for r in relations}
+    targets = targets_of(relations, rows)
     found = targets | {doc_id for doc_id, row in rows.items() if row.get("consolidates") in targets}
     # A separate appendix has no status of its own: it follows its parent (`b5_appendix`).
     return {doc_id for doc_id in found if not _APPENDIX_ID.search(doc_id)}
@@ -108,14 +115,29 @@ def follows_reschedules(changed: Iterable[Mapping], relations: Iterable[Mapping]
             found.append(rel)
             ids.add(rel.get("relation_id"))
     grown = True
-    while grown:  # a decision on a decision follows it
+    while grown:  # a decision on a decision follows it, also on the end a `continues` gave a guided text
         grown = False
+        continued = {family_root(target_of(r)[0], metas or {}) for r in found if r["type"] == "continues"}
         for rel in decisions:
-            if rel["resolves"]["change"] in ids and rel not in found:
+            change = rel["resolves"]["change"]
+            if rel not in found and (change in ids if change is not None
+                                     else continued & guided_texts(target_of(rel)[0], metas or {}, relations)):
                 found.append(rel)
                 ids.add(rel.get("relation_id"))
                 grown = True
     return found
+
+
+def switched_decisions(before: tuple[Mapping, Iterable[Mapping]], after: tuple[Mapping, Iterable[Mapping]]
+                       ) -> list[Mapping]:
+    """The decisions that stop acting, or act again, with this approval, whatever the cause: a `reschedules`, or a
+    text approved again with another day. Their targets are concluded again (FR-041 item 3, R19).
+
+    `before`, `after`: `(metas, relations)` as stored.
+    """
+    relations = list(after[1])
+    switched = lapsed_ids(*before) ^ lapsed_ids(after[0], relations)
+    return [r for r in relations if r.get("relation_id") in switched]
 
 
 def without_derived_end(row: Mapping, relations: Iterable[Mapping]) -> Mapping:
@@ -128,27 +150,39 @@ def without_derived_end(row: Mapping, relations: Iterable[Mapping]) -> Mapping:
     return {**row, "valid_to": None, "provenance": {k: v for k, v in row["provenance"].items() if k != "valid_to"}}
 
 
+def _ended_text(relation: Mapping) -> bool:
+    """A lapsed decision that had ended what it targets."""
+    return relation["type"] == LAPSED and (
+        relation["was"] == "ends_guidance" or relation.get("effective_to") is not None)
+
+
 def moved_end_notice(row: Mapping | None, relations: Iterable[Mapping], moved: Collection[str],
                      moved_by: Mapping[str, Mapping] | None, mark: str) -> str | None:
     """Why a person has to look: `row` is ended on a `valid_to` recorded from a link or a saved page, not from a
-    relation, while the relation that ends the whole text was moved past the mark (R19). Nothing is changed.
+    relation, while the relation that ends the whole text was moved past the mark, or the decision that ended it no
+    longer acts (R19). Nothing is changed.
 
     `relations`: those targeting the document or its original, on the moved days.
     """
     proof = ((row or {}).get("provenance") or {}).get("valid_to") or {}
     if not row or row.get("status") != EXPIRED or not row.get("valid_to") \
             or proof.get("method") not in ("human", "source_page") \
-            or any(quotes(proof, r) for r in relations if r["type"] in (*_ENDING, "continues", "reschedules")):
+            or any(quotes(proof, r) for r in relations if r["type"] in (*_ENDING, LAPSED, "continues", "reschedules")):
         return None
-    ending = [r for r in relations if r["type"] in _ENDING and not r.get("target_locator") and not r.get("partial")
-              and "__pl" not in r["target_doc_id"]]
+    whole = [r for r in relations if not r.get("target_locator") and not r.get("partial")
+             and "__pl" not in r["target_doc_id"]]
+    ending = [r for r in whole if r["type"] in _ENDING]
     if any(r["effective_from"] <= mark for r in ending):
         return None
-    if not any(r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {})
-               for r in ending):
+    if any(map(_ended_text, whole)):
+        why = "quyết định làm văn bản hết hiệu lực nay không còn tác dụng vì thay đổi nó giải quyết đã sang ngày khác"
+    elif any(r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {})
+             for r in ending):
+        why = "quan hệ làm văn bản hết hiệu lực nay đã được dời sang sau mốc xét"
+    else:
         return None
-    return (f"valid_to = {row['valid_to']} do người duyệt ghi theo link hoặc nguồn khác, mà quan hệ làm văn bản hết "
-            "hiệu lực nay đã được dời sang sau mốc xét: không tự đổi, cần kiểm lại valid_to và status")
+    return (f"valid_to = {row['valid_to']} do người duyệt ghi theo link hoặc nguồn khác, mà {why}: không tự đổi, cần "
+            "kiểm lại valid_to và status")
 
 
 def listed_rows(catalogs: Iterable[tuple[Path, Mapping]], doc_id: str) -> list[tuple[Path, Mapping]]:
@@ -220,12 +254,18 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
         return Outcome(current, kept, reason=why, undecided=kept is None, stale=True, notice=True)
     if result.status is None:
         moved = {*moved, *rescheduled(relations)}
-        if not result.conflict and current in (EXPIRED, PARTLY) and any(
-                r["type"] in _EFFECT_CHANGES and r["effective_from"] > mark
-                and (r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {}))
-                for r in hits):
-            return Outcome(current, undecided=True, stale=True, reason="quan hệ làm văn bản hết hiệu lực đã được dời "
-                           "sang sau mốc xét, không đủ căn cứ để tự đổi status")
+        if not result.conflict and current in (EXPIRED, PARTLY):
+            why = None
+            if any(map(_ended_text, hits)):
+                why = ("quyết định làm văn bản hết hiệu lực không còn tác dụng"
+                       " vì thay đổi nó giải quyết đã sang ngày khác")
+            elif any(r["type"] in _EFFECT_CHANGES and r["effective_from"] > mark
+                     and (r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {}))
+                     for r in hits):
+                why = "quan hệ làm văn bản hết hiệu lực đã được dời sang sau mốc xét"
+            if why:
+                return Outcome(current, undecided=True, stale=True,
+                               reason=f"{why}, không đủ căn cứ để tự đổi status")
         return Outcome(current, reason=result.reason if hits or dropped else "", undecided=True,
                        conflict=result.conflict)
     differs = bool(row) and (

@@ -29,31 +29,25 @@ class MissedTests(_Case):
                     f"Từ ngày {DAY}, Nghị định này và các văn bản hướng dẫn hết hiệu lực."), ["valid_to"])
 
     # FR-016 ý 12: "Nghị định này được áp dụng đến hết ngày X"; chữ "chỉ" đứng trước động từ làm câu bị bỏ sót.
-    @unittest.expectedFailure
     def test_only_applied_until_after_what_the_text_regulates(self):
         self._each((f"Nghị định này quy định một số chính sách mẫu, chỉ được áp dụng {_UNTIL}.",), ["valid_to"])
 
     # FR-016 ý 12: như trên, sau "và"; "hướng dẫn" cũng vậy.
-    @unittest.expectedFailure
     def test_only_applied_until_after_and(self):
         self._each((f"Nghị định này hướng dẫn Luật mẫu và chỉ được thực hiện {_UNTIL}.",), ["valid_to"])
 
     # FR-016 ý 12: vế sau dấu ";" không có chủ ngữ thì vẫn nói về văn bản, như đã làm với "hết hiệu lực".
-    @unittest.expectedFailure
     def test_applied_until_after_a_semicolon(self):
         self._each((f"Nghị định này có hiệu lực từ ngày 01/5/2099; được áp dụng {_UNTIL}.",), ["valid_to"])
 
-    @unittest.expectedFailure
     def test_applied_until_as_an_item_under_the_text(self):  # FR-016 ý 12
         lines = ("1. Nghị định này:", "a) Có hiệu lực từ ngày 01/5/2099;", f"b) Được áp dụng {_UNTIL}.")
         self.assertEqual(_own(*lines), ["valid_to"])
 
     # FR-016 ý 12: có hiệu lực (được áp dụng) từ ngày … đến hết ngày …, có thêm thời hạn hoặc trạng từ ở giữa.
-    @unittest.expectedFailure
     def test_a_length_of_time_before_the_two_days(self):
         self._each((f"Nghị định này có hiệu lực thi hành 05 năm, kể từ ngày 01/5/2099 {_UNTIL}.",), ["valid_to"])
 
-    @unittest.expectedFailure
     def test_applied_as_a_trial_or_further(self):  # FR-016 ý 12
         self._each((f"Nghị định này được áp dụng thí điểm từ ngày 01/5/2099 {_UNTIL}.",
                     f"Nghị định này được tiếp tục áp dụng {_UNTIL}."), ["valid_to"])
@@ -65,17 +59,14 @@ class ExceptionFirstTests(_Case):
                     f"Nghị định này hết hiệu lực kể từ ngày {DAY}, trừ Điều 1."), ["valid_to"])
 
     # FR-016 ý 11, 12: cả văn bản hết, Điều 1 là ngoại lệ; code lại đòi ngày hết của Điều 1, không đòi của văn bản.
-    @unittest.expectedFailure
     def test_exception_before_the_text(self):
         self._each((f"Trừ Điều 1, Nghị định này hết hiệu lực kể từ ngày {DAY}.",), ["valid_to"])
 
     # FR-016 ý 12: như trên với mọi vị trí chỉ được dẫn tới ở đầu câu.
-    @unittest.expectedFailure
     def test_a_place_only_referred_to_before_the_text(self):
         self._each((f"Sau thời hạn quy định tại Điều 1, Nghị định này hết hiệu lực kể từ ngày {DAY}.",), ["valid_to"])
 
     # FR-016 ý 11: "được áp dụng (có hiệu lực) đến hết ngày X" cũng là câu làm hết hiệu lực, nên phần "trừ" phải ghi.
-    @unittest.expectedFailure
     def test_exception_of_a_text_applied_until_a_day(self):
         said = f"1. Nghị định này có hiệu lực từ ngày 01/5/2099 {_UNTIL}, trừ Điều 1."
         self.assertIn(EXCEPTION, [i["code"] for i in _items(said)])
@@ -83,12 +74,10 @@ class ExceptionFirstTests(_Case):
 
 class AskedForNothingTests(_Case):
     # FR-016 ý 12: chỉ xét khi chủ ngữ là chính văn bản; cả văn bản đã xử lý ("Nghị định này quy định mức …").
-    @unittest.expectedFailure
     def test_a_thing_regulated_by_one_article(self):
         self._each((f"Điều 1 Nghị định này quy định mức hỗ trợ được áp dụng {_UNTIL}.",
                     f"Hồ sơ theo Điều 1 Nghị định này được thực hiện {_UNTIL}."), [])
 
-    @unittest.expectedFailure
     def test_an_example_after_another_sentence(self):  # FR-016 ý 12: câu nằm trong ví dụ thì không xét
         self._each((f"Nội dung chung. Ví dụ: Nghị định này hết hiệu lực kể từ ngày {DAY}.",), [])
 

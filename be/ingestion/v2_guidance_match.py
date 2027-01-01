@@ -35,6 +35,18 @@ def only_elsewhere(units: Iterable[Unit], here: list[str], elsewhere: list[str])
     return out
 
 
+def says_whole(doc_id: str, metas: Mapping[str, Mapping], units_by_doc: Mapping[str, list[Unit]]) -> bool:
+    """May `doc_id` say that its text waits as a whole? Where consolidated texts are stored, the newest one with Điều
+    does: the original holds no new wording of a rewritten Điều, only its end, so what is left of it looks like all
+    of it (FR-041 item 2). An older consolidated text is behind in the same way."""
+    root = family_root(doc_id, metas)
+    merged = sorted(((meta.get("issued_date") or "", key) for key, meta in metas.items()
+                     if meta.get("doc_type") != "phu_luc" and meta.get("is_consolidated")
+                     and meta.get("consolidates") == root), reverse=True)
+    newest = next((key for _, key in merged if any(unit.locator for unit in units_by_doc[key])), None)
+    return newest in (None, doc_id)
+
+
 def joint_end(waits: Mapping[str, Mapping[Unit, set[Change]]], units_by_doc: Mapping[str, list[Unit]],
               whole_from: Mapping[str, str], metas: Mapping[str, Mapping], changes: Iterable[Change]
               ) -> tuple[str, list[Change]] | None:
@@ -46,6 +58,8 @@ def joint_end(waits: Mapping[str, Mapping[Unit, set[Change]]], units_by_doc: Map
     `waits`: part -> the changes it waits for; `whole_from`: texts already passed on whole, and since when."""
     found = []
     for doc_id, by_unit in waits.items():
+        if not says_whole(doc_id, metas, units_by_doc):
+            continue
         units = units_by_doc[doc_id]
         first = {unit: min(seen, key=change_order) for unit, seen in by_unit.items()}
         start = min(ch.from_date for ch in first.values())
