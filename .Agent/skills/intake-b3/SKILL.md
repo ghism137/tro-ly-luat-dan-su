@@ -165,7 +165,8 @@ Một đầu của quan hệ phải là văn bản đang làm (VBHN: hoặc `tar
   trích (thường là điều hiệu lực của văn bản source, hoặc ngày ghi trong chú thích VBHN). Không có ngày theo luật dưới đây
   thì **không ghi quan hệ đó**, đưa vào `not_found` của `proposed.meta.json` (`"field": "relation"`, `reason` nêu câu trích).
   `guides`, `consolidates`: có thì ghi, không có thì `null`.
-- **Câu trích của quan hệ** phải chứa số hiệu văn bản kia (với chú thích VBHN: số hiệu luật sửa đổi). Riêng khoản của
+- **Câu trích của quan hệ** phải chứa số hiệu văn bản kia (với chú thích VBHN: số hiệu luật sửa đổi); `guides` có một ngoại
+  lệ, xem mục Văn bản hướng dẫn. Riêng khoản của
   văn bản sửa đổi không nêu số hiệu nào: trích chính khoản đó và ghi đúng `source_locator`; B4 lấy số hiệu từ tên Điều
   hoặc câu dẫn gần nhất chứa khoản (spec 002 FR-016). Tên Điều, câu dẫn cũng không nêu số hiệu văn bản kia thì ghi `not_found`.
 - **Ngày trong câu trích** phải đứng sau "hiệu lực …", "thi hành từ", "áp dụng từ" (ngày ký, ngày ban hành không tính), và
@@ -247,8 +248,14 @@ quan hệ `guides`, thiếu thì B4 chặn (`guides_missing`). `effective_from` 
   người duyệt (`guides_unlisted`). Dẫn cả Chương, Mục mà không biết gồm những Điều nào: không đoán, ghi `not_found`.
 - Hướng dẫn hai luật thì ghi riêng từng luật, gồm cả dòng cho cả văn bản.
 - VBHN: `source_doc_id` là chính VBHN.
-- Câu trích phải chứa số hiệu của luật. Văn bản chỉ gọi luật bằng tên, không ghi số hiệu ở chỗ nào thì không ghi quan hệ: đưa
-  vào `not_found` (`"field": "relation"`), `reason` nêu tên luật và câu trích.
+- Câu trích phải chứa số hiệu của luật. Riêng `guides`, khi văn bản không ghi số hiệu của luật ở chỗ nào, câu trích được nêu
+  **đủ tên luật** thay số hiệu nếu đủ ba điều kiện (spec 002 FR-016 ý 2):
+  1. Phần căn cứ của văn bản ghi tên và ngày ban hành của luật đó ("Căn cứ Bộ luật … ngày … tháng … năm …").
+  2. Tên đó khớp đúng một luật trong `catalog.csv`.
+  3. Năm trong số hiệu của luật ở `catalog.csv` bằng năm ban hành ở câu căn cứ.
+
+  Khi đó `target_doc_id` lấy từ `catalog.csv`; không thêm số hiệu vào câu trích. Thiếu một điều kiện thì không ghi quan hệ: đưa
+  vào `not_found` (`"field": "relation"`), `reason` nêu tên luật, câu trích và điều kiện còn thiếu.
 - **Không bao giờ** tự ghi `ends_guidance`, `continues`, `unaffected_by`: ba quyết định này của người duyệt.
 
 ### Chú thích của VBHN
