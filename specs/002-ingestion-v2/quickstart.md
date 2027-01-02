@@ -43,6 +43,15 @@ trong `.Agent/skills/intake-b3/SKILL.md` đạt `proposed-meta.schema.json` và 
    Mong đợi: `.meta.json` đạt `document-meta.schema.json`, `manifest.jsonl` có một dòng, `catalog.csv` đổi `da_duyet`.
 6. Chạy lại bước 2 và 5: không file, dòng nào bị nhân đôi; `git diff` các file đã commit không đổi.
 
+Điều kiện khi chạy trước T095 (chủ dự án duyệt 2027-01-02):
+
+- Không ghi `ends_guidance`, `continues`, `unaffected_by`. LD-31, LD-15b hướng dẫn luật ở LD-24b nên B4 có thể báo
+  `guidance_affected`: để nguyên chờ xác nhận, chép cảnh báo vào `specs/002-ingestion-v2/notes/pilot-5.md`.
+- Sau mỗi lần duyệt, kiểm `relations.jsonl`: không có dòng `ends_guidance`, `continues`, không có `unaffected_by`, không có
+  dòng bị chặn. Có thì dừng.
+- Trước khi duyệt lại, sao `relations.jsonl`; duyệt xong so lại. Mất dòng nào phải giải thích được từ văn bản gốc.
+- Người duyệt đọc từng dòng của mọi danh sách hết hiệu lực, nhất là danh sách ở LD-15b.
+
 ## 5. Ingestion v2 (User Story 1–3)
 
 1. `python -m ingestion.v2_chunker` → xem `ingestion_v2_report.json`: 0 chunk chỉ tiêu đề, 0 trùng (SC-001), 100% có

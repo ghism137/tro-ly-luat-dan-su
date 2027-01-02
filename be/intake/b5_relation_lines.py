@@ -64,8 +64,9 @@ def _validate_unaffected(key: str, added: object, today: dt.date | None) -> list
 
 
 def relation_lines(lines: list[str], review: Review, items: list[dict], *, today: dt.date | None = None,
-                   files=None) -> tuple[list[str], set[int]]:
-    """The lines after the decisions, and the numbers (from 1) of those a reviewer wrote."""
+                   files=None, bare: Collection[str] = ()) -> tuple[list[str], set[int]]:
+    """The lines after the decisions, and the numbers (from 1) of those a reviewer wrote. `bare`: keys of stored rows
+    that a `drop` removes although no line proposes them."""
     out: list[str | None] = list(lines)
     written: set[int] = set()
     rows: dict[int, dict] = {}
@@ -86,6 +87,8 @@ def relation_lines(lines: list[str], review: Review, items: list[dict], *, today
             found = [int(key.removeprefix(_WHERE)) - 1]
         else:
             found = [at for at, row in rows.items() if line_key(row) == key]
+        if not found and action == "drop" and key in bare:
+            continue
         if not found or (action == "override" and not isinstance(decision["value"], Mapping)):
             raise ApproveError(f"{action} {key}: không có dòng quan hệ để sửa, hoặc value không phải một quan hệ "
                                "(thêm quan hệ mới bằng add_relations)")

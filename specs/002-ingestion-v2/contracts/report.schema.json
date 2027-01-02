@@ -74,6 +74,7 @@
               "guides_missing",
               "guides_unlisted",
               "guidance_affected",
+              "decision_lapsed",
               "structure_error",
               "unknown_target",
               "amendment_without_position",

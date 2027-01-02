@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from intake.b4_guidance_refs import article_of
-from intake.locators import contains, overlaps
+from intake.locators import contains, depth, overlaps
 
-from .v2_guidance_dates import Change, Unit, day_after, family_root
-from .v2_validity_dates import target_of
+from .v2_guidance_dates import Change, Unit, family_root
+from .v2_validity_dates import day_after, target_of
 
 
 def _same_article(a: str, b: str) -> bool:
@@ -33,6 +33,23 @@ def only_elsewhere(units: Iterable[Unit], here: list[str], elsewhere: list[str])
         if any(overlaps(p, article) for p in elsewhere) and not any(overlaps(p, article) for p in here):
             out.add(unit)
     return out
+
+
+def newer(unit: Unit, day: str) -> bool:
+    """Do the records show a place of `unit` that starts on `day` or later? The text then does not wait as a whole
+    (FR-041 item 2)."""
+    return any(start >= day for _, start in unit.later)
+
+
+def pointed_at(relations: Iterable[Mapping], root: str, metas: Mapping[str, Mapping], unit: Unit, day: str
+               ) -> list[str]:
+    """Places of the text `root` that `guides` lines of other texts point at, an appendix filed apart included, less
+    those in a Điều or appendix that starts on `day` or later as a whole (a newer Khoản leaves the rest of its Điều):
+    the only Điều known of a text that was not read, when what is below it is looked at Điều by Điều."""
+    places = {position for r in relations if r["type"] == "guides" for doc_id, position in (target_of(r),)
+              if position and family_root(doc_id, metas) == root}
+    newer_wholes = [held for held, start in unit.later if start >= day and depth(held) == 1]
+    return sorted(p for p in places if not any(contains(held, p) for held in newer_wholes))
 
 
 def says_whole(doc_id: str, metas: Mapping[str, Mapping], units_by_doc: Mapping[str, list[Unit]]) -> bool:
@@ -63,12 +80,13 @@ def joint_end(waits: Mapping[str, Mapping[Unit, set[Change]]], units_by_doc: Map
         units = units_by_doc[doc_id]
         first = {unit: min(seen, key=change_order) for unit, seen in by_unit.items()}
         start = min(ch.from_date for ch in first.values())
-        gone = {day_after(u.valid_to) for u in units if u.valid_to}
+        gone = {after for u in units if u.valid_to and (after := day_after(u.valid_to))}
         for day in sorted({ch.from_date for ch in first.values()} | {d for d in gone if d > start}):
             if whole_from.get(doc_id, "9999-12-31") <= day:
                 break
             live = [u for u in units if u.valid_to is None or u.valid_to >= day]
-            if not live or not all(u in first and first[u].from_date <= day for u in live):
+            if not live or any(newer(u, day) for u in live) \
+                    or not all(u in first and first[u].from_date <= day for u in live):
                 continue
             because = [ch for ch in first.values() if ch.from_date == day] or _ending(
                 family_root(doc_id, metas), day, units, changes)
@@ -119,10 +137,7 @@ def matches_guides(guide: Mapping, ch: Change, has_per_article: bool) -> bool:
 
 
 def _decision_covers(dec: Mapping, ch: Change, part: str | None, g_src: str | None) -> bool:
-    if dec.get("partial"):
-        return False
-    res = dec.get("resolves") or {}
-    if res.get("change") != ch.change_id or res.get("from") != ch.from_date:
+    if dec.get("partial") or not _names_change(dec, ch):
         return False
     _, d_loc = target_of(dec)
     if d_loc is None:
@@ -132,13 +147,31 @@ def _decision_covers(dec: Mapping, ch: Change, part: str | None, g_src: str | No
     return contains(d_loc, part)
 
 
+def _names_change(entry: Mapping, ch: Change) -> bool:
+    res = entry.get("resolves") or {}
+    return res.get("change") == ch.change_id and res.get("from") == ch.from_date
+
+
+def released_places(ch: Change, decs: Iterable[Mapping], lines: Iterable[Mapping]) -> set[str]:
+    """Places of a guiding text that a decision, or the `unaffected_by` of its line, clears of a text that ended
+    whole: all that can be taken off a guiding text that was not read (FR-041 item 3)."""
+    if not ch.is_whole_end:
+        return set()
+    out = {loc for dec in decs if not dec.get("partial") and _names_change(dec, ch) and (loc := target_of(dec)[1])}
+    return out | {src for line in lines if (src := guide_src(line))
+                  and any(_names_change(entry, ch) for entry in line.get("unaffected_by") or ())}
+
+
 def is_resolved(unaffected_by: Iterable[Mapping], g_src: str | None, unit: Unit, ch: Change,
                 decs: list[Mapping]) -> bool:
-    """`unaffected_by`, `g_src`: of the line that reaches the unit; empty and `None` when no line names the unit."""
-    for entry in unaffected_by:
-        res = entry["resolves"]
-        if res["change"] == ch.change_id and res["from"] == ch.from_date:
-            return True
+    """`unaffected_by`, `g_src`: of the line that reaches the unit; empty and `None` when no line names the unit.
+
+    A text that was not read is one unit: when the guided text ends whole, what is said of one of its places leaves
+    the others waiting (`released_places` takes that place off what is passed on)."""
+    if unit.locator is None and ch.is_whole_end and g_src is not None:
+        unaffected_by, g_src = (), None
+    if any(_names_change(entry, ch) for entry in unaffected_by):
+        return True
     parts = (None,) if unit.locator is None else (unit.parts or (unit.locator.split("~", 1)[0],))
     return all(any(_decision_covers(dec, ch, part, g_src) for dec in decs) for part in parts)
 

@@ -175,7 +175,8 @@ def moved_end_notice(row: Mapping | None, relations: Iterable[Mapping], moved: C
     if any(r["effective_from"] <= mark for r in ending):
         return None
     if any(map(_ended_text, whole)):
-        why = "quyết định làm văn bản hết hiệu lực nay không còn tác dụng vì thay đổi nó giải quyết đã sang ngày khác"
+        why = ("quyết định làm văn bản hết hiệu lực nay không còn tác dụng vì thay đổi nó giải quyết đã sang ngày"
+               " khác hoặc không còn trong kho")
     elif any(r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {})
              for r in ending):
         why = "quan hệ làm văn bản hết hiệu lực nay đã được dời sang sau mốc xét"
@@ -258,7 +259,7 @@ def judge(doc_id: str, row: Mapping | None, listed: list, relations: Iterable[Ma
             why = None
             if any(map(_ended_text, hits)):
                 why = ("quyết định làm văn bản hết hiệu lực không còn tác dụng"
-                       " vì thay đổi nó giải quyết đã sang ngày khác")
+                       " vì thay đổi nó giải quyết đã sang ngày khác hoặc không còn trong kho")
             elif any(r["type"] in _EFFECT_CHANGES and r["effective_from"] > mark
                      and (r["source_doc_id"].partition("__pl")[0] in moved or r.get("relation_id") in (moved_by or {}))
                      for r in hits):

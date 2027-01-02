@@ -6,7 +6,7 @@ import datetime as dt
 from collections.abc import Iterable, Mapping
 
 from intake.b4_check import same_number
-from intake.b4_expiry import EXCEPTION, OWN, has_self_expiry
+from intake.b4_expiry import EXCEPTION, OWN, ends_own_part, has_self_expiry
 from intake.b4_expiry_dates import effective_exception_failure
 from intake.b4_merge import walk
 from intake.b4_retro_resched import RETROACTIVE, retroactive_failure
@@ -159,7 +159,8 @@ def apply_special_override(meta: dict, key: str, codes: set[str], decision: Mapp
             check_effective_exception(key, decision, files, nodes, meta_valid_from=meta.get("valid_from")))
         return True
     if (EXCEPTION in codes and isinstance(decision["value"], Mapping) and "condition" in decision["value"]):
-        if not has_self_expiry(text, nodes, meta) and meta.get("valid_to") is None:
+        if meta.get("valid_to") is None and not (has_self_expiry(text, nodes, meta)
+                                                 or ends_own_part(text, nodes, meta, key)):
             raise ApproveError(f"override {key}: câu không nói chính văn bản này hết hiệu lực; thêm exceptions "
                                "vào quan hệ repeals/replaces")
         meta.setdefault("expiry_exceptions", []).append(check_expiry_exception(key, decision, files, nodes))

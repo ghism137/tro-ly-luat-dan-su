@@ -11,13 +11,14 @@ from collections.abc import Collection, Iterable, Mapping
 
 from intake.b4_expiry_dates import build_own_items, excepted_targets, numbered_own
 from intake.b4_expiry_examples import example_ranges, in_example
-from intake.b4_expiry_parts import colon_expiry_lead, own_part_locators
-from intake.b4_expiry_subject import ENDED, UNTIL, _A_PART, _DOCUMENT, _NO_SUBJECT, _PAPER
-from intake.b4_expiry_subject import _mentions, _paper_lapses, _subject
+from intake.b4_expiry_parts import colon_expiry_lead, here_locators, own_part_locators
+from intake.b4_expiry_subject import BEYOND_HET, ENDED, _A_PART, _DOCUMENT, _NO_SUBJECT, _PAPER
+from intake.b4_expiry_subject import _here_ends, _mentions, _paper_lapses, _subject
 from intake.b4_items import item
-from intake.b4_merge import walk
-from intake.b4_repeal import mask, outline
+from intake.b4_repeal import mask
 from intake.b4_repeal_text import EXCEPT, KEPT, triggers
+from intake.b4_sentences import flat as _flat, introduces as _introduces, place as _place
+from intake.b4_sentences import sentences as _sentences, words as _words
 from intake.b4_values import _quoted_doc_ids
 from intake.evidence import _ANY_NUMBER
 from intake.locators import overlaps
@@ -25,40 +26,6 @@ from intake.locators import overlaps
 EXCEPTION = "expiry_with_exception"
 OWN = "own_expiry_missing"
 _EXCEPT = re.compile(EXCEPT.pattern, re.I)  # "Trừ" also opens a sentence or a list
-_UNTIL = re.compile(UNTIL, re.I)
-
-
-def _sentences(masked: str, nodes: list[dict]):
-    """`(the leading sentences above, sentence)` of every sentence, inside the Điều and outside them, as spans."""
-    edges, at = [], 0
-    for node in sorted((n for n in nodes if n["level"] == "dieu"), key=lambda n: n["char_start"]):
-        edges += [(at, node["char_start"]), (node["char_start"], node["char_end"])]
-        at = max(at, node["char_end"])
-    for start, end in [*edges, (at, len(masked))]:
-        above: list[tuple[float, tuple[int, int]]] = []
-        for level, spans, leads in outline(masked, start, end):
-            above = [entry for entry in above if entry[0] < level]
-            for span in spans:
-                yield [lead for _, lead in above], span
-            if leads:
-                above.append((level, spans[-1]))
-
-
-def _flat(masked: str, span: tuple[int, int]) -> str:
-    return " ".join(masked[span[0]:span[1]].split())
-
-
-def _words(text: str, spans) -> str:
-    return " ".join(" ".join(text[a:b] for a, b in sorted(spans)).split())
-
-
-def _place(at: int, nodes: list[dict]) -> str:
-    inside = [n for n in walk(nodes) if n["char_start"] <= at < n["char_end"]]
-    return min(inside, key=lambda n: n["char_end"] - n["char_start"])["locator"] if inside else "van-ban"
-
-
-def _introduces(sentence: str) -> bool:
-    return sentence.rstrip(" §”\"").endswith((":", "như sau."))
 
 
 def _names(sentence: str) -> bool:
@@ -67,7 +34,7 @@ def _names(sentence: str) -> bool:
 
 def _ends(sentence: str, own: Collection, leads: Collection[str] = ()) -> bool:
     """One of the ";" parts ends a text or a part of one; a permit or a contract that lapses is neither."""
-    if _UNTIL.search(sentence) and _said_of_self(sentence, leads, own):  # this text "được áp dụng đến hết ngày …"
+    if BEYOND_HET.search(sentence) and _said_of_self(sentence, leads, own):  # "… được áp dụng đến hết ngày …"
         return True
     named = bool(_DOCUMENT.search(sentence) or _ANY_NUMBER.search(sentence))
     for segment in sentence.split(";"):
@@ -119,7 +86,7 @@ def _exceptions(text: str, masked: str, nodes: list[dict], own: Collection) -> l
 
 
 def _said_of_self(sentence: str, leads: list[str], own: Collection) -> set:
-    out = set()
+    out = {"part"} if any(_here_ends(sentence)) else set()
     opens = any(start == 0 for start, _ in _mentions(sentence, own))
     for at, clause in enumerate(sentence.split(";")):
         if at and opens and _NO_SUBJECT.match(clause):
@@ -154,7 +121,8 @@ def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: s
         leads, flat = [_flat(masked, lead) for lead in above], _flat(masked, span)
         if not (what := _said_of_self(flat, leads, own)):
             continue
-        spans = [span] + (above[-1:] if not ENDED.search(flat) or not list(_mentions(flat, own)) else [])
+        named = any(_mentions(flat, own)) or any(_here_ends(flat))
+        spans = [span] + (above[-1:] if not ENDED.search(flat) or not named else [])
         raw, place = _words(text, spans), _place(span[0], nodes)
         if "whole" in what:
             whole.setdefault(place, []).append(raw)
@@ -162,6 +130,7 @@ def _own(text: str, masked: str, nodes: list[dict], meta: Mapping, source_url: s
             locs = own_part_locators(flat, own, ENDED, _mentions, _subject, leads=leads,
                                      except_re=_EXCEPT, paper_fn=_paper_lapses,
                                      has_doc_or_paper=lambda c: bool(_DOCUMENT.search(c) or _PAPER.search(c)))
+            locs |= here_locators(_here_ends(flat), span, masked, nodes)
             for loc in sorted(locs):
                 by_loc.setdefault(loc, []).append(raw)
             if not locs:
@@ -176,13 +145,27 @@ def expiry_items(text: str, nodes: list[dict], meta: Mapping, source_url: str | 
     return [*_exceptions(text, masked, nodes, own), *_own(text, masked, nodes, meta, source_url)]
 
 
+def _told_of_self(masked: str, nodes: list[dict], own: Collection):
+    """`(sentence, what it says of the text itself)` of every sentence outside the examples."""
+    examples = example_ranges(masked)
+    for above, span in _sentences(masked, nodes):
+        if not in_example(examples, span[0]):
+            yield span, _said_of_self(_flat(masked, span), [_flat(masked, lead) for lead in above], own)
+
+
 def has_self_expiry(text: str, nodes: list[dict], meta: Mapping) -> bool:
     """True when `text` has any sentence saying the document itself (or its original) expires."""
     own = {meta.get("doc_id"), meta.get("consolidates")} - {None}
+    return any("whole" in what for _, what in _told_of_self(mask(text), nodes, own))
+
+
+def ends_own_part(text: str, nodes: list[dict], meta: Mapping, key: str) -> bool:
+    """True when a sentence of the `expiry_with_exception` entry `key` says that a place of the text itself ends."""
+    own = {meta.get("doc_id"), meta.get("consolidates")} - {None}
     masked = mask(text)
-    examples = example_ranges(masked)
-    return any("whole" in _said_of_self(_flat(masked, span), [_flat(masked, l) for l in above], own)
-               for above, span in _sentences(masked, nodes) if not in_example(examples, span[0]))
+    listed = {span for anchor, spans in _exception_spans(masked, nodes, own).items()
+              if _place(anchor[0], nodes) == key for span in spans}
+    return any("part" in what for span, what in _told_of_self(masked, nodes, own) if span in listed)
 
 
 def settled_exception_keys(text: str, nodes: list[dict], meta: Mapping, relations: Iterable[Mapping],

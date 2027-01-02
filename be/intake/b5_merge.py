@@ -15,6 +15,7 @@ from intake.b4_affected import KEY_PREFIX
 from intake.b5_appendix import settle
 from intake.b4_check import Inputs, apply_status, catalog_checks, merge_fields, schema_items
 from intake.b4_expiry import EXCEPTION, OWN, expiry_items, has_self_expiry, settled_exception_keys
+from intake.b4_expiry_unread import PREFIX as UNREAD
 from intake.b4_expiry_dates import extra_date_errors, vbhn_original_expiry_items
 from intake.b4_guidance import GUIDES_MISSING, GUIDES_UNLISTED
 from intake.b4_items import BLOCK, structure_key
@@ -26,6 +27,7 @@ from intake.b4_retro_resched import RETROACTIVE, check_retroactive_vs_valid_from
 from intake.b4_suspension import CODE as SUSPENSION, KEY as SUSPENDS, settle_suspensions
 from intake.b4_values import Files
 from intake.b5_fields import apply_field, apply_special_override, blank_fields, check_override
+from intake.b5_lapsed import flagged_links, without_line
 from intake.b5_relation_lines import preserve_unaffected, relation_lines
 from intake.b5_resolves import check_resolves
 from intake.b5_review import ApproveError, Review, check_human
@@ -59,15 +61,16 @@ def _own_docs(inputs: Inputs) -> set[str]:
     return {inputs.intake["doc_id"], *(row.get("consolidates") for row in inputs.stored)} - {None}
 
 
-def linked_rows(inputs: Inputs) -> dict[str, str]:
-    """`{key: relation_id}` of link-recorded rows and `unaffected_by` decisions for this document."""
+def linked_rows(inputs: Inputs, items: Iterable[Mapping]) -> dict[str, str]:
+    """`{key: relation_id}` of link-recorded rows and `unaffected_by` decisions for this document, and of the
+    link-recorded decisions that `items` flags `decision_lapsed`."""
     own = _own_docs(inputs)
     out = {line_key(r): r["relation_id"] for r in inputs.approved_relations
            if not r["provenance"].get("evidence_file") and {r["source_doc_id"], r["target_doc_id"]} & own}
     for r in inputs.approved_relations:
         if r.get("unaffected_by") and {r["source_doc_id"], r["target_doc_id"]} & own:
             out[f"{line_key(r)}|unaffected_by"] = r["relation_id"]
-    return out
+    return out | flagged_links(inputs.approved_relations, items)
 
 
 def _noted(decision: Mapping) -> bool:
@@ -191,14 +194,14 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
             continue
         if apply_special_override(meta, key, codes, decision, files, nodes, inputs.text):
             continue
-        if codes <= _DROPPABLE and decision["action"] == "drop":
+        if decision["action"] == "drop" and (codes <= _DROPPABLE or key.startswith(UNREAD)):
             continue
         if codes & _ACCEPT_ONLY:
             raise ApproveError(f"{decision['action']} {key}: mục này chỉ nhận accept")
         apply_field(meta, provenance, decision, entries, files, nodes, today=today,
                     blank=blank_fields(inputs.structure["issues"]),
                     catalog_number=inputs.catalog_row.get("official_number") or "")
-    all_linked = linked_rows(inputs)
+    all_linked = linked_rows(inputs, items)
     unlinked = {k: rid for k, rid in all_linked.items() if review.decisions.get(k, {}).get("action") == "drop"}
     dropped_links = frozenset(rid for k, rid in unlinked.items() if not k.endswith("|unaffected_by"))
     dropped_unaffected = frozenset(rid for k, rid in unlinked.items() if k.endswith("|unaffected_by"))
@@ -219,7 +222,8 @@ def merge_review(inputs: Inputs, lines: Iterable[str], manifest: list[dict], rep
         seen_unlisted = {e["key"]: e.get("value") for e in items if e["code"] == GUIDES_UNLISTED}
         if now_unlisted != seen_unlisted:
             raise ApproveError("danh sách Điều chưa có guides đã đổi so với report.json, chạy lại B4 rồi accept lại")
-    new_lines, written = relation_lines(raw_lines, review, items, today=today, files=files)
+    bare = without_line(inputs.approved_relations, items, review.decisions, own_files, manifest)
+    new_lines, written = relation_lines(raw_lines, review, items, today=today, files=files, bare=bare)
     ours = replace(inputs, approved_relations=tuple(
         r for r in inputs.approved_relations
         if r["provenance"].get("evidence_file") not in own_files and r["relation_id"] not in dropped_links))

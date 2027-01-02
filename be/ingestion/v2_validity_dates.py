@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from datetime import date, timedelta
 
 from intake.locators import depth, is_range
 
 from .v2_positions import Positions
+
+
+def day_after(day: str) -> str | None:
+    """The day after `day`; `None` after the last day a date can hold (9999-12-31: no day follows)."""
+    value = date.fromisoformat(day)
+    return None if value == date.max else (value + timedelta(days=1)).isoformat()
 
 
 def target_of(relation: dict) -> tuple[str, str | None]:
