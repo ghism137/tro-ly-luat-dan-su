@@ -229,6 +229,7 @@ def extra_document_items(inputs, context, relations: list[dict], stored: list[di
     from ingestion.v2_guidance import b4_guidance_affected
     from intake.b4_body_amend import vbhn_extra_items
     from intake.b4_guidance import guidance_items
+    from intake.b4_lapsed import lapsed_items
     from intake.b4_repeal import repeal_items
 
     all_cats = (*inputs.catalog_rows, inputs.catalog_row)
@@ -239,6 +240,7 @@ def extra_document_items(inputs, context, relations: list[dict], stored: list[di
                             original=context.original, consolidated=context.is_vbhn, catalog_rows=all_cats)
     out += guidance_items(inputs, context, combined, merged_meta)
     out += b4_guidance_affected(inputs, relations, stored, context.manifest, merged_meta, inputs.store)
+    out += lapsed_items(inputs, relations, stored, context.manifest, merged_meta)
     if context.is_vbhn:
         out += vbhn_extra_items(inputs.text, inputs.structure, context.files.text_name, relations, stored,
                                 inputs.approved_relations, doc_id=context.doc_id, original=context.original,

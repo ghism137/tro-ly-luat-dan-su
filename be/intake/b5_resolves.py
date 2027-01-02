@@ -38,6 +38,9 @@ def check_resolves(relations: Iterable[Mapping], stored: Iterable[Mapping], kept
                 raise ApproveError(f"resolves.change {change} không phải relation_id nào trong kho hay trong lượt "
                                    f"đang duyệt ({line_key(row)})")
             if rid in written or change in removed or {row["source_doc_id"], row["target_doc_id"]} & set(own):
+                effect = ("mục unaffected_by này không còn tác dụng" if "unaffected_by" in row else
+                          "quyết định đã lưu không còn hiệu lực (decision_lapsed): drop dòng này, rồi ghi quyết định "
+                          "mới nếu có căn cứ")
                 warnings.append(f"{line_key(row)}: resolves.change {change} không còn là quan hệ nào trong kho; "
-                                "quyết định đã lưu được giữ nguyên, cần kiểm lại")
+                                f"{effect}")
     return tuple(warnings)

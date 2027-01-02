@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 
 from intake.b4_expiry_dates import numbered_own
 from intake.b4_repeal_text import _PAPER, KIND
+from intake.cross_refs_text import ATOM_RE, Atom, read_chain
 from intake.evidence import _ANY_NUMBER
 
 _UNIT = r"(?i:điểm|khoản|điều|chương|mục|phụ\s+lục|mẫu)(?!\w)"
@@ -36,23 +37,37 @@ _PREDICATE = re.compile(r"có\s+hiệu\s+lực|(?<!\w)(?:được|bị|thay\s+th
 # "Nghị định này quy định mức hỗ trợ được áp dụng đến …": what is applied is the thing it regulates. Not when the
 # text goes on about itself ("…, và được áp dụng …") or says it regulates in detail.
 _REGULATED = re.compile(r"^\s*(?:quy\s+định|hướng\s+dẫn)\s+(?!chi\s+tiết(?!\w))(?:về\s+)?\w")
-# "… đến hết ngày X": the verbs by which a text, or a part of it, says until when it lasts. Every reading of such a
-# sentence takes them from here (`intake.b4_expiry`).
+# "… đến hết ngày X", "… đến hết năm N": the verbs by which a text, or a part of it, says until when it lasts. Every
+# reading of such a sentence takes them from here (`intake.b4_expiry`).
 _HOW = r"(?:(?<!\w)(?:chỉ|còn|vẫn|sẽ|cũng|được|tiếp\s+tục|thí\s+điểm)\s+)*"  # before the verb
 _LENGTH = (r"(?:\s+(?:trong\s+)?(?:vòng\s+|(?:thời\s+hạn|thời\s+gian)\s+(?:là\s+)?)?\d+(?:\s*\([^)]*\))?"
            r"\s+(?:năm|tháng|ngày)(?:\s*,)?)?")  # "05 năm, kể từ ngày …"
 _APPLY = _HOW + r"(?:áp\s+dụng|thực\s+hiện)(?:\s+thí\s+điểm)?(?!\w)"
+_FROM = r"(?:\s*,?\s+(?:(?:bắt\s+đầu\s+)?(?:kể\s+)?từ|trong)\s[^;.]*?)?"  # "… từ ngày A", before "đến"
+_TO_END = r"(?:\s*,)?\s*(?:cho\s+)?đến"
+_YEAR_END = r"\s+hết\s+năm\s+\d{4}(?!\d)"
+_LAST_DAY = rf"(?:\s+hết\s+ngày(?!\w)|{_YEAR_END})"
+_HAS_VALUE = _HOW + r"có\s+giá\s+trị(?!\w)"
+# "được áp dụng đến ngày X": only so, with "được"; without it the sentence needs "đến hết".
+_IS_APPLIED = _HOW + r"(?<!\w)được\s+(?:(?:tiếp\s+tục|thí\s+điểm)\s+)?áp\s+dụng(?:\s+thí\s+điểm)?(?!\w)"
 UNTIL = (_HOW + r"có\s+hiệu\s+lực(?:\s+thi\s+hành)?" + _LENGTH + r"(?:\s+(?:(?:kể\s+)?từ|trong)[^,;.]*)?"
-         r"(?:\s*,)?\s*(?:cho\s+)?đến(?:\s+hết|\s+trước)?\s+(?:ngày|khi)(?!\w)"
-         r"|" + _APPLY + _LENGTH + r"(?:\s*,?\s+(?:(?:bắt\s+đầu\s+)?(?:kể\s+)?từ|trong)\s[^;.]*?)?"
-         r"(?:\s*,)?\s*(?:cho\s+)?đến\s+hết\s+ngày(?!\w)")
-ENDED = re.compile(r"hết\s+hiệu\s+lực|" + UNTIL, re.I)  # every verb by which a text says it ends
-_APPLIED = re.compile(_APPLY, re.I)
+         + _TO_END + rf"(?:(?:\s+hết|\s+trước)?\s+(?:ngày|khi)(?!\w)|{_YEAR_END})"
+         r"|" + _APPLY + _LENGTH + _FROM + _TO_END + _LAST_DAY
+         + r"|" + _IS_APPLIED + _LENGTH + _FROM + _TO_END + r"\s+ngày(?!\w)"
+         r"|" + _HAS_VALUE + _LENGTH + _FROM + _TO_END + _LAST_DAY)
+# "chấm dứt hiệu lực từ ngày X", "không còn hiệu lực từ ngày X". Only so: "… hiệu lực của Thông tư …" ends another
+# text, and without the day the words say nothing of when.
+_GONE = (r"(?:chấm\s+dứt|không\s+còn)\s+hiệu\s+lực(?:\s+thi\s+hành)?"
+         r"(?=\s*,?\s*(?:kể\s+)?từ\s+ngày(?!\w))")
+ENDED = re.compile(rf"hết\s+hiệu\s+lực|{_GONE}|{UNTIL}", re.I)  # every verb by which a text says it ends
+BEYOND_HET = re.compile(rf"{_GONE}|{UNTIL}", re.I)  # those that `b4_repeal_text.triggers` does not know
+# Verbs also said of a thing the text regulates: "… quy định mức hỗ trợ được áp dụng đến …".
+_OF_THINGS = re.compile(rf"{_APPLY}|{_HAS_VALUE}|(?:chấm\s+dứt|không\s+còn)(?!\w)", re.I)
 _GOES_ON = re.compile(r"(?:,|(?<!\w)(?:và|nhưng|rồi|thì|sau\s+đó|đồng\s+thời))\s*$")
 _YEAR = re.compile(r"\d{4}\s*$")  # "… đến ngày 01/3/2100 hết hiệu lực"; after a number it dates that other text
 # A part after ";" that opens with the verb: its subject is that of the sentence.
 _NO_SUBJECT = re.compile(r"\s*(?:(?:và|nhưng|sau\s+đó|đồng\s+thời)\s+)?(?:(?:sẽ|cũng|chỉ)\s+)?"
-                         rf"(?:hết\s+hiệu\s+lực|{UNTIL})", re.I)
+                         rf"(?:hết\s+hiệu\s+lực|{_GONE}|{UNTIL})", re.I)
 _NEW_SUBJECT = re.compile(r"(?:,|(?<!\w)và(?!\w))\s*(?:(?:các|những|mọi|toàn\s+bộ)\s+)?(?:(?i:quy\s+định|hợp\s+đồng"
                           rf"|giấy|chứng|thẻ|thỏa\s+ước|văn\s+bản)(?!\w)|{_UNIT}|{KIND.pattern})")
 
@@ -110,21 +125,71 @@ def _subject(before: str, start: int, end: int, verb: str = "") -> str | None:
             between = _ADVERBS.sub("", after)
             if _PREDICATE.search(between) or _PAPER.search(between):
                 return None
-            if _APPLIED.match(verb) and (_regulated(between)
-                                         or _MADE_UNDER.search(clause) and not _PROVISIONS.match(clause)):
+            if _OF_THINGS.match(verb) and (_regulated(between)
+                                           or _MADE_UNDER.search(clause) and not _PROVISIONS.match(clause)):
                 return None
             return "part"
     if _REFERS.search(prefix) and not _WHOLE_BEFORE.search(prefix):
         return None
-    between = _ADVERBS.sub("", before[end:])
+    return "whole" if _said_of(before[end:], verb) else None
+
+
+def _said_of(after: str, verb: str) -> bool:
+    """`after`: what stands between the subject and `verb`. Is the verb still said of that subject?"""
+    between = _ADVERBS.sub("", after)
     said = _PREDICATE.search(between)
-    if _APPLIED.match(verb) and _regulated(between):
-        return None
+    if _OF_THINGS.match(verb) and _regulated(between):
+        return False
     if not said and not _PAPER.search(between):
-        return "whole"
+        return True
     if not between.strip():
-        return "whole"
+        return True
     goes_on = _GOES_ON.search(between) or (_YEAR.search(between) and not _ANY_NUMBER.search(between))
-    if goes_on and not _NEW_SUBJECT.search(between[said.start() if said else 0:]):
-        return "whole"
-    return None
+    return bool(goes_on and not _NEW_SUBJECT.search(between[said.start() if said else 0:]))
+
+
+# "khoản 1 Điều này", "Khoản này", "Điều này" with no other text named: a place of this text (FR-016 ý 12).
+_ELSEWHERE = re.compile(rf"\s*,?\s*(?:(?:của|tại|trong|thuộc)\s+)?(?:{KIND.pattern}|(?i:văn\s+bản))(?!\s+này(?!\w))")
+# What may stand before such a place, in its clause, when it is the subject: the place itself or its provisions,
+# not something made under it ("Hợp đồng quy định tại khoản này …").
+_OPENS = re.compile(r"\s*(?:(?:\d+[a-zđ]?[.)]|[a-zđ]\)|[-+–•])\s*)?"
+                    r"(?:(?:và|còn|riêng|nhưng|đồng\s+thời|sau\s+đó|thì)\s+)*"
+                    r"(?:(?:kể\s+)?từ\s+ngày\s[^;]*?\d{4}\s+)?(?:(?:toàn\s+bộ|các|những|mọi)\s+)*"
+                    r"(?:(?:(?:quy\s+định|nội\s+dung)\s+)*(?:(?:nêu\s+)?(?:tại|của|trong))?)?\s*", re.I)
+# "…, riêng khoản 1 Điều này …", "…, trong đó khoản 1 Điều này …": the words set apart what comes right after.
+_SET_APART = re.compile(r".*,\s*(?:riêng|trong\s+đó)(?!\w)\s*,?(?P<rest>[^,]*)", re.I | re.S)
+
+
+def _opens(head: str) -> bool:
+    if (apart := _SET_APART.fullmatch(head)) and _OPENS.fullmatch(apart["rest"]):
+        return True
+    *above, clause = head.split(",")
+    return bool(_OPENS.fullmatch(clause)) and all(
+        _OPENS.fullmatch(part) or _INTRODUCTORY.match(part) for part in above)
+
+
+def _here_places(text: str) -> Iterator[tuple[int, int, list[Atom]]]:
+    """`(start, end, atoms)` of each phrase of `text` that names a place as "Khoản này" or "Điều này"."""
+    at = 0
+    while found := ATOM_RE.search(text, at):
+        chain = read_chain(text, found.start())
+        if not chain:
+            at = found.end()
+            continue
+        atoms, start, at = chain
+        if any(atom.value is None and atom.level > 1 for atom in atoms) and not _ELSEWHERE.match(text, at):
+            yield start, at, atoms
+
+
+def _here_ends(sentence: str) -> Iterator[list[Atom]]:
+    """The atoms of every "… này" place of `sentence` that an ending verb is said of."""
+    opening: list[list[Atom]] = []
+    for number, clause in enumerate(sentence.split(";")):
+        if not number:
+            opening = [atoms for start, _, atoms in _here_places(clause) if _opens(clause[:start])]
+        elif _NO_SUBJECT.match(clause):  # "Khoản này có hiệu lực từ …; hết hiệu lực từ …"
+            yield from opening
+        for verb in ENDED.finditer(clause):
+            before = clause[:verb.start()]
+            yield from (atoms for start, end, atoms in _here_places(before)
+                        if _opens(before[:start]) and _said_of(before[end:], verb[0]))

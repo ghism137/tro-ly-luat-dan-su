@@ -15,6 +15,7 @@ from pathlib import Path
 from ingestion.v2_redate import movers, redate
 from intake.b4_appendix import appendix_items
 from intake.b4_expiry import EXCEPTION, expiry_items, settled_exception_keys
+from intake.b4_expiry_unread import unread_items
 from intake.b4_items import BLOCK, WARN, item, proof_extra, sort_items, structure_key
 from intake.b4_merge import Merge, merge_sources, usable_proposal
 from intake.b4_retro_resched import retroactive_items
@@ -276,7 +277,11 @@ def build_report(inputs: Inputs, *, relation_items: Iterable[dict] = (), relatio
     settled_exc = settled_exception_keys(inputs.text, inputs.structure["nodes"], check.merged_meta, all_rels,
                                          doc_id=inputs.intake["doc_id"], original=check.merged_meta.get("consolidates"))
     base_items = [i for i in base_items if not (i["code"] == EXCEPTION and i["key"] in settled_exc)]
-    items = sort_items([*base_items, *relation_items])
+    found = [*base_items, *relation_items]
+    found += unread_items(inputs.text, inputs.structure["nodes"], check.merged_meta, found,
+                          [*all_rels, *inputs.approved_relations],
+                          {inputs.intake["doc_id"], check.merged_meta.get("consolidates")} - {None})
+    items = sort_items(found)
     report = {
         "id": inputs.intake["id"],
         "doc_id": inputs.intake["doc_id"],

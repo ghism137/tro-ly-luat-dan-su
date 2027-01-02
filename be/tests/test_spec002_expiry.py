@@ -167,8 +167,6 @@ class OwnExpiryTests(unittest.TestCase):
 
     def test_own_expiry_false_positives_and_existing_valid_to(self):
         for sentence in (
-            "Điều này hết hiệu lực từ ngày 01/3/2100.",
-            "Khoản này hết hiệu lực từ ngày 01/3/2100.",
             "Hợp đồng này hết hiệu lực từ ngày 01/3/2100.",
             "Giấy phép này hết hiệu lực sau 12 tháng.",
             "Hợp đồng lao động hết hiệu lực khi Nghị định này có hiệu lực.",
@@ -182,6 +180,13 @@ class OwnExpiryTests(unittest.TestCase):
                                footnotes=("Nghị định này hết hiệu lực từ 01/3/2100.",)), [])
         self.assertEqual(_keys(OWN, article("1. Nghị định này hết hiệu lực từ ngày 01/3/2100."),
                                meta={"doc_id": OWN_DOC, "valid_to": "2100-02-28"}), [])
+
+    def test_own_expiry_of_this_dieu_and_this_khoan(self):
+        """Ignored until the owner's decision of 2027-01-02 (FR-016 ý 12)."""
+        for sentence, place in (("Điều này hết hiệu lực từ ngày 01/3/2100.", "d1"),
+                                ("Khoản này hết hiệu lực từ ngày 01/3/2100.", "d1k1")):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(_keys(OWN, article("1. " + sentence)), [f"effective_exceptions|{place}"])
 
     def test_own_expiry_false_positive_for_regulated_decision(self):
         sentence = "Nghị định này quy định trường hợp quyết định xử phạt hết hiệu lực."

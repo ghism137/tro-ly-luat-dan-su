@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
+from ingestion.v2_lapsed import CODE as LAPSED_DECISION
 from intake.b4_affected import KEY_PREFIX, affected_items
 from intake.b4_check import build_report, check_fields
 from intake.b4_relations import check_relations
@@ -17,6 +18,7 @@ def check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping, 
     """The reviewer saw every entry B4 gives today: a new one (a later run date, an edited report) needs B4 again.
 
     What the report says about other documents must still be exactly so: their status changes without a decision.
+    So must the `decision_lapsed` entries: they say which stored rows a `drop` removes.
     """
     check = check_fields(inputs)
     items, relations = check_relations(inputs, lines, merged_meta=check.merged_meta, manifest=manifest)
@@ -24,7 +26,8 @@ def check_seen(inputs, lines: list[str], manifest: list[dict], report: Mapping, 
                             meta=check.merged_meta)
 
     def others(entries: list) -> list[str]:
-        return sorted(json.dumps(e, sort_keys=True) for e in entries if e["key"].startswith(KEY_PREFIX))
+        return sorted(json.dumps(e, sort_keys=True) for e in entries
+                      if e["key"].startswith(KEY_PREFIX) or e["code"] == LAPSED_DECISION)
 
     if others(items) != others(report["items"]):
         raise ApproveError("tình trạng văn bản bị tác động đã khác lúc chạy B4, chạy lại B4 rồi duyệt lại")

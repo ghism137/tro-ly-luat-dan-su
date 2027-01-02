@@ -45,20 +45,19 @@ Nhật ký:
 <!-- phien:parser:begin -->
 ### Phiên `parser`
 
-**Cập nhật:** 2027-01-02 · **Nhánh:** `ide/fix-parser-hieu-luc` (PR #129) · **Handoff:** [2027-01-02-01](docs/handoffs/2027-01-02-01-parser-recheck-fixed-t094-next.md)
+**Cập nhật:** 2027-01-02 · **Nhánh:** `ide/fix-t094-hieu-luc` (PR #132) · **Handoff:** [2027-01-02-02](docs/handoffs/2027-01-02-02-parser-t094-done-t024-next.md)
 
-- **Đang dở:** không có. Lượt kiểm lại T092, T093 ra thêm 16 lỗi, đã sửa (`9dbb9ec`), phần sửa này chưa kiểm độc lập.
-- **Tiếp theo:** chủ dự án merge PR #129; nhánh mới: spec cho bảy điểm chốt 02/01, T094, kiểm độc lập một lượt; sau đó là T024.
-- **Chờ người khác:** người lập đáp án T074; phiên `crawl` lo bản lưu trang nguồn của LD-111 trước T024.
+- **Đang dở:** không có. T094 xong; lượt kiểm hẹp ra 11 lỗi, không lỗi nặng, sửa ở T095.
+- **Tiếp theo:** chủ dự án merge PR #132; chạy T024 với bốn điều kiện ở `quickstart.md` mục 4 (spec 002); sau đó T095.
+- **Chưa được làm trước khi T095 xong và được kiểm:** ghi `ends_guidance`, `continues`, `unaffected_by` vào kho; duyệt lại văn bản ngoài lô T024; nhập toàn bộ dữ liệu.
+- **Chờ người khác:** người lập đáp án T074; phiên `crawl` lo bản lưu trang nguồn của LD-111 trước T024; hạn mức Gemini đặt lại 05/01.
 
 Nhật ký:
+- 02/01: xong T094 (PR #132), kiểm độc lập hai lượt ra 16 rồi 11 lỗi, đã sửa 8; 2070 ca đạt, 12 văn bản mẫu không đổi; chủ dự án cho chạy T024 trước T095.
 - 02/01: kiểm lại phần sửa T092, T093 ra 16 lỗi, đã sửa hết; 1948 ca đạt, 12 văn bản mẫu không đổi; chủ dự án chốt bảy điểm spec (T094).
 - 01/01: xong T093; kiểm độc lập T092, T093 ra 16 lỗi, đã sửa hết; thêm năm điểm vào spec 002 (`acb0064`); 1899 ca đạt, 12 văn bản mẫu không đổi.
 - 01/01: phiên `kiem-pr` review PR #129, ra một lỗi bỏ sót câu tự hết hiệu lực; chủ dự án chốt ba điểm về hiệu lực (T093).
 - 01/01: chủ dự án duyệt cả 14 câu (31/12), đã vào spec 002; xong code T092, mở PR #129; 1783 ca đạt, 12 văn bản mẫu không đổi.
-- 31/12: xong T085: luật đổi thì phần hướng dẫn được đánh dấu chờ xác nhận; kiểm độc lập ra 13 lỗi, sửa 12, một lỗi chờ quyết cách tính `relation_id`; 1730 ca, còn 2 ca hỏng chờ quyết.
-- 31/12: xong T085a, sửa lỗi T080, T084 sau kiểm độc lập; 1676 ca, còn 2 ca hỏng chờ quyết; thêm 20 ca hồi quy. LD-15, LD-15b, LD-31 chưa ghi được `guides` vì chỉ gọi luật bằng tên.
-- 30/12: PR #125 vào `main`; mở nhánh mới, viết T090, T091, T079, T080, T084 bằng Gemini; bổ sung spec 002 (FR-016 ý 17, FR-017, FR-041).
 <!-- phien:parser:end -->
 
 <!-- phien:kien-truc:begin -->
@@ -127,78 +126,82 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2027-01-02 01:00, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2027-01-02 11:37, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 2 PR mở · 4 worktree trên máy này
+**Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 2 PR mở · 5 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-graphify` | chore-graphify | — | 0/0 | +1 / −0 | [#131](https://github.com/ghism137/tro-ly-luat-dan-su/pull/131) | xanh | — |
-| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −91 | — | — | — |
-| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −91 | — | — | — |
-| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | opus (T093) | 5/74 | +46 / −0 | [#129](https://github.com/ghism137/tro-ly-luat-dan-su/pull/129) | xanh | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-parser-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/chore-graphify` | chore-graphify | — | 0/0 | +1 / −48 | [#131](https://github.com/ghism137/tro-ly-luat-dan-su/pull/131) | xanh | — |
+| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −139 | — | — | — |
+| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −139 | — | — | — |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | — | 0/0 | +0 / −1 | — | — | — |
+| `ide/fix-t094-hieu-luc` | fix-t094-hieu-luc | — | 5/76 | +8 / −0 | [#132](https://github.com/ghism137/tro-ly-luat-dan-su/pull/132) | đang chạy | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-t094-hieu-luc/specs/002-ingestion-v2/tasks.md) |
 
 ### Agent đang giữ việc
 
 | Agent | Loại | Job | Trạng thái | Nhánh |
 |---|---|---|---|---|
-| gemini | code | T076 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T077 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T079 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T080 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T084 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T085 | review | `ide/fix-parser-hieu-luc` |
-| gemini | code | T090 | review | `ide/fix-parser-hieu-luc` |
-| gemini | search | T044 | review | `ide/fix-parser-hieu-luc` |
-| gemini | test | T091 | review | `ide/fix-parser-hieu-luc` |
-| opus | code | T010 | review | `ide/fix-parser-hieu-luc` |
-| opus | code | T012 | review | `ide/fix-parser-hieu-luc` |
-| opus | test | T059 | chạy | `ide/fix-parser-hieu-luc` |
-| opus | think | T058 | chạy | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T001 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T004 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T006 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T007 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T011 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T013 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T014 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T016 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T017 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T018 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T019 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T020 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T021 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T022 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T023 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T025 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T032 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T033 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T034 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T038 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T041 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T057 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T060 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T064 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T065 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T066 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T067 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T068 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T069 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T070 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T071 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T072 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T073 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T075 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T078 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T092 | review | `ide/fix-parser-hieu-luc` |
-| sonnet | code | T093 | review | `ide/fix-parser-hieu-luc` |
+| gemini | code | T076 | review | `ide/fix-t094-hieu-luc` |
+| gemini | code | T077 | review | `ide/fix-t094-hieu-luc` |
+| gemini | code | T079 | review | `ide/fix-t094-hieu-luc` |
+| gemini | code | T080 | review | `ide/fix-t094-hieu-luc` |
+| gemini | code | T084 | review | `ide/fix-t094-hieu-luc` |
+| gemini | code | T085 | review | `ide/fix-t094-hieu-luc` |
+| gemini | code | T090 | review | `ide/fix-t094-hieu-luc` |
+| gemini | search | T044 | review | `ide/fix-t094-hieu-luc` |
+| gemini | test | T091 | review | `ide/fix-t094-hieu-luc` |
+| opus | code | T010 | review | `ide/fix-t094-hieu-luc` |
+| opus | code | T012 | review | `ide/fix-t094-hieu-luc` |
+| opus | test | T059 | chạy | `ide/fix-t094-hieu-luc` |
+| opus | think | T058 | chạy | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T001 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T004 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T006 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T007 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T011 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T013 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T014 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T016 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T017 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T018 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T019 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T020 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T021 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T022 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T023 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T025 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T032 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T033 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T034 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T038 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T041 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T057 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T060 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T064 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T065 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T066 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T067 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T068 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T069 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T070 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T071 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T072 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T073 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T075 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T078 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T092 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T093 | review | `ide/fix-t094-hieu-luc` |
+| sonnet | code | T094 | review | `ide/fix-t094-hieu-luc` |
 
 ### Cảnh báo
 
-- `ide/chore-handoff-crawl` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-kiem-pr` lệch main 91 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
+- `ide/chore-graphify` lệch main 48 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-crawl` lệch main 139 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-kiem-pr` lệch main 139 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
+- `ide/fix-t094-hieu-luc` T095 có 1 commit nhưng tasks.md chưa ghi trạng thái
 <!-- status:end -->
 
 ## Đi sâu

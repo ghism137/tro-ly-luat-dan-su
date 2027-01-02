@@ -132,9 +132,7 @@ class OwnExpiryTests(unittest.TestCase):
         self.assertEqual(len(entries(OWN, article("1. Nghị định này:", "a) Hết hiệu lực từ ngày 01/3/2100."))), 1)
 
     def test_what_is_not_this_text(self):
-        for sentence in ("Điều này hết hiệu lực từ ngày 01/3/2100.",
-                         "Quy định tại khoản này hết hiệu lực từ ngày 01/3/2100.",
-                         "Hợp đồng lao động hết hiệu lực khi người lao động chết.",
+        for sentence in ("Hợp đồng lao động hết hiệu lực khi người lao động chết.",
                          "Giấy phép này hết hiệu lực sau 12 tháng.",
                          "Giấy phép cấp theo Nghị định này hết hiệu lực.",
                          "Giấy phép cấp theo quy định tại Nghị định này hết hiệu lực.",
@@ -149,6 +147,13 @@ class OwnExpiryTests(unittest.TestCase):
             with self.subTest(sentence):
                 self.assertEqual(own(sentence), [])
         self.assertEqual(own("Nội dung thử.[^1]", footnotes=("Nghị định này hết hiệu lực.",)), [])
+
+    def test_this_dieu_and_this_khoan_are_places_of_this_text(self):
+        """Ignored until the owner's decision of 2027-01-02 (FR-016 ý 12)."""
+        for sentence, place in (("Điều này hết hiệu lực từ ngày 01/3/2100.", "d1"),
+                                ("Quy định tại khoản này hết hiệu lực từ ngày 01/3/2100.", "d1k1")):
+            with self.subTest(sentence):
+                self.assertEqual(own(sentence), [f"effective_exceptions|{place}"])
 
     def test_a_part_of_the_text_only_warns(self):
         for sentence, exp_own, exp_warn in (
