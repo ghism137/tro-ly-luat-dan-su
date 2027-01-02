@@ -10,7 +10,7 @@ là **điểm vào**: nó nói đọc gì, theo luật nào, và giữ vài quy 
 2. **`.specify/memory/constitution.md`**: nguyên tắc dự án. Đứng trên mọi hướng dẫn khác.
 3. **Spec của việc được giao**: `specs/NNN-*/spec.md`, `plan.md`, `tasks.md` (job của bạn là một dòng trong đó).
 4. **Luật làm việc** trong `.Agent/rules/`: `jobs.md` (mục, job, worktree, khóa), `branching.md` (nhánh, PR, CI),
-   `model-routing.md` (ai làm gì), `catalog-check.md` (khi sửa hay kiểm danh mục).
+   `model-routing.md` (ai làm gì), `catalog-check.md` (khi sửa hay kiểm danh mục), `code-graph.md` (tra code bằng đồ thị).
 5. Khi cần: `docs/plan.md` (hướng đi, ngân sách, lộ trình), handoff mới nhất của phiên mình (link trong khối phiên ở `STATE.md`).
 
 **Khi mâu thuẫn:** constitution > `.Agent/rules/` > spec/plan của việc > `AGENTS.md` > hành vi của code cũ.
@@ -41,6 +41,8 @@ biểu mẫu); mọi thay đổi mới đi theo spec trong `specs/`. Dữ liệu
 - **Kết quả để ở chỗ cố định:** commit trên nhánh của bạn; ghi chú dài (tìm hiểu, phân tích) ở `specs/NNN-*/notes/<job>.md`.
 - **Code Google AI Studio** đi nhánh `ais/*`, không bao giờ merge nguyên nhánh (`branching.md` mục 5).
 - **Vấn đề mới** (lỗi, nợ, câu hỏi) thành issue GitHub, không chỉ nằm trong lời báo cáo. Cuối phiên: skill `handoff`.
+- **Sửa hàm hay class dùng ở nhiều file:** tra nơi dùng bằng `python .Agent/scripts/codegraph.py callers|affected NAME` trước
+  (`code-graph.md`). Chưa cài thì dùng grep.
 - Thao tác công khai (đẩy nhánh, mở PR, tạo/đóng issue) chỉ khi người điều phối hoặc chủ dự án cho phép.
 
 ## 4. Quy tắc pháp lý trong code
@@ -108,6 +110,7 @@ uv run --no-project --python 3.14 --with-requirements /tmp/req-ci.txt python -m 
 | Hướng đi, quyết định, ngân sách, lộ trình | `docs/plan.md` |
 | Đặc tả từng tính năng | `specs/README.md`, `specs/NNN-*/` |
 | Luật làm việc | `.Agent/rules/` |
+| Ai gọi hàm này, sửa thì ảnh hưởng đâu | `.Agent/scripts/codegraph.py`, luật ở `.Agent/rules/code-graph.md` |
 | Agent con của Claude Code, skills | `.Agent/agents/`, `.Agent/skills/` |
 | Review một PR (mọi model dùng được) | `.Agent/skills/review-pr/SKILL.md` |
 | Vấn đề, nợ kỹ thuật | GitHub Issues + Project #5; mã ISS cũ ở `docs/issues.md` |
