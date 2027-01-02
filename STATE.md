@@ -92,12 +92,13 @@ Nhật ký:
 <!-- phien:dieu-phoi:begin -->
 ### Phiên `dieu-phoi`
 
-**Cập nhật:** 2026-12-28 · **Nhánh:** `ide/chore-handoff-1228b` · **Handoff:** [2026-12-28-03](docs/handoffs/2026-12-28-03-dieu-phoi-model-plan-rule.md)
+**Cập nhật:** 2027-01-02 · **Nhánh:** `ide/chore-handoff-0102` · **Handoff:** [2027-01-02-03](docs/handoffs/2027-01-02-03-dieu-phoi-code-graph.md)
 
 - **Đang dở:** không có việc đang giữ.
-- **Tiếp theo:** theo dõi lượt kiểm T069 của phiên `parser` có được duyệt trước khi chạy không.
+- **Tiếp theo:** khoảng 09/01 xem lại việc dùng `codegraph.py` ở các phiên, quyết giữ hay gỡ.
 
 Nhật ký:
+- 02/01: tra code bằng đồ thị vào `main` (PR #131): `.Agent/scripts/codegraph.py`, luật `.Agent/rules/code-graph.md`.
 - 28/12: luật R-duyệt-model vào `main` (PR #114): báo model, số lượng, effort và chờ duyệt trước mọi lần gọi model.
 - 28/12: mở phiên `dieu-phoi`; giao vai `crawl` cho phiên mới.
 <!-- phien:dieu-phoi:end -->
@@ -111,7 +112,6 @@ Nhật ký:
 | `crawl` | — | LD-43: vai trò "Hướng dẫn" không khớp tình trạng hiệu lực, sửa cột nào? |
 | `crawl` | #5, #9, #10 | Cho phép ghi tiến triển ngày 28/12 vào ba issue này? |
 | `parser` | #117 | Chốt năm điểm còn lại (4, 6, 7, 8, 9) |
-| `dieu-phoi` | T069 | Duyệt kế hoạch dùng model của phiên `parser` cho lượt kiểm tự duyệt, trước khi chạy |
 | `kien-truc` | T074, T083, T086 | Ai lập đáp án? Người này không xem kết quả của máy, và không duyệt B5 của cùng văn bản |
 | `kien-truc` | Spec 004, 012 | Ai có chuyên môn pháp lý duyệt bảng loại việc (012 data-model §14) và bảng ưu tiên (004 FR-007)? |
 | `kien-truc` | Spec 012 | Phiên nào viết code truy xuất (T081, T082, T087–T089)? |
@@ -126,82 +126,28 @@ Nhật ký:
 | chung | — | Vai trò thành viên (`docs/plan.md` mục 10, `Data/danh_muc/members.csv`, trường `Owner` trên Project #5) |
 
 <!-- status:begin -->
-## Số liệu kỹ thuật (tự sinh 2027-01-02 11:37, `python .Agent/scripts/status.py --write`)
+## Số liệu kỹ thuật (tự sinh 2027-01-02 12:16, `python .Agent/scripts/status.py --write`)
 
-**Sức khỏe:** CI main xanh · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 2 PR mở · 5 worktree trên máy này
+**Sức khỏe:** CI main đang chạy · 37 issue mở · P0 mở 8 · chờ quyết 13 · quá hạn 0 · 1 PR mở · 5 worktree trên máy này
 
 ### Mục đang mở
 
 | Nhánh | Worktree | Đang giữ | Job xong | So với main | PR | CI | tasks.md |
 |---|---|---|---|---|---|---|---|
-| `ide/chore-graphify` | chore-graphify | — | 0/0 | +1 / −48 | [#131](https://github.com/ghism137/tro-ly-luat-dan-su/pull/131) | xanh | — |
-| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −139 | — | — | — |
-| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −139 | — | — | — |
-| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | — | 0/0 | +0 / −1 | — | — | — |
-| `ide/fix-t094-hieu-luc` | fix-t094-hieu-luc | — | 5/76 | +8 / −0 | [#132](https://github.com/ghism137/tro-ly-luat-dan-su/pull/132) | đang chạy | [002-ingestion-v2](https://github.com/ghism137/tro-ly-luat-dan-su/blob/ide/fix-t094-hieu-luc/specs/002-ingestion-v2/tasks.md) |
+| `ide/chore-handoff-0102` | chore-handoff-0102 | — | 0/0 | +1 / −10 | [#133](https://github.com/ghism137/tro-ly-luat-dan-su/pull/133) | xanh | — |
+| `ide/chore-handoff-crawl` | chore-handoff-crawl | — | 0/0 | +0 / −151 | — | — | — |
+| `ide/chore-handoff-kiem-pr` | chore-handoff-kiem-pr | — | 0/0 | +0 / −151 | — | — | — |
+| `ide/fix-parser-hieu-luc` | fix-parser-hieu-luc | — | 0/0 | +0 / −13 | — | — | — |
+| `ide/fix-t094-hieu-luc` | fix-t094-hieu-luc | — | 0/0 | +0 / −3 | — | — | — |
 
 ### Agent đang giữ việc
 
-| Agent | Loại | Job | Trạng thái | Nhánh |
-|---|---|---|---|---|
-| gemini | code | T076 | review | `ide/fix-t094-hieu-luc` |
-| gemini | code | T077 | review | `ide/fix-t094-hieu-luc` |
-| gemini | code | T079 | review | `ide/fix-t094-hieu-luc` |
-| gemini | code | T080 | review | `ide/fix-t094-hieu-luc` |
-| gemini | code | T084 | review | `ide/fix-t094-hieu-luc` |
-| gemini | code | T085 | review | `ide/fix-t094-hieu-luc` |
-| gemini | code | T090 | review | `ide/fix-t094-hieu-luc` |
-| gemini | search | T044 | review | `ide/fix-t094-hieu-luc` |
-| gemini | test | T091 | review | `ide/fix-t094-hieu-luc` |
-| opus | code | T010 | review | `ide/fix-t094-hieu-luc` |
-| opus | code | T012 | review | `ide/fix-t094-hieu-luc` |
-| opus | test | T059 | chạy | `ide/fix-t094-hieu-luc` |
-| opus | think | T058 | chạy | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T001 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T004 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T006 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T007 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T011 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T013 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T014 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T016 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T017 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T018 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T019 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T020 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T021 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T022 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T023 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T025 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T032 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T033 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T034 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T038 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T041 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T057 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T060 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T064 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T065 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T066 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T067 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T068 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T069 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T070 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T071 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T072 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T073 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T075 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T078 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T092 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T093 | review | `ide/fix-t094-hieu-luc` |
-| sonnet | code | T094 | review | `ide/fix-t094-hieu-luc` |
+Không có job nào đang giao/chạy/review/kẹt.
 
 ### Cảnh báo
 
-- `ide/chore-graphify` lệch main 48 commit, commit cuối 0 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-crawl` lệch main 139 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
-- `ide/chore-handoff-kiem-pr` lệch main 139 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
-- `ide/fix-t094-hieu-luc` T095 có 1 commit nhưng tasks.md chưa ghi trạng thái
+- `ide/chore-handoff-crawl` lệch main 151 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
+- `ide/chore-handoff-kiem-pr` lệch main 151 commit, commit cuối 4 ngày trước: chạy `wt.py sync`
 <!-- status:end -->
 
 ## Đi sâu
